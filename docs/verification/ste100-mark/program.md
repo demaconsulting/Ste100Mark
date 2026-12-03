@@ -16,6 +16,10 @@ N/A - standard test environment.
 - All unit tests pass with zero failures.
 - Exit code 0 is returned for all valid flag combinations.
 - Exit code 1 is returned when invalid arguments are supplied to `Program.Main`.
+- Exit code 1 and one `Error:` line on stderr are returned by `Program.Main` for an invalid
+  argument and for a log file that cannot be opened.
+- Argument, operation, file-system, bad-data, and YAML parse exceptions are classed as expected
+  errors; other exceptions are not.
 - `Program.Version` returns a non-empty, non-null string.
 - `--list-rules` displays the rule catalog as a single parseable JSON document with no banner
   text, and exits with code 0.
@@ -68,6 +72,31 @@ assembly attributes. This scenario is tested by `Program_Version_ReturnsNonEmpty
 `["--invalid-argument"]`; the exit code is 1, confirming that invalid arguments are caught and
 handled without re-throwing. This scenario is tested by
 `Program_Main_WithInvalidArgs_ReturnsNonZeroExitCode`.
+
+**Program_IsExpectedError_ExpectedFailure_ReturnsTrue**: `Program.IsExpectedError` is called
+with an `ArgumentException`, `InvalidOperationException`, `IOException`,
+`FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`,
+`FormatException`, `InvalidDataException`, and YamlDotNet's `YamlException`; it returns true for
+each. This verifies only the classification: these types take the expected-error catch of
+`Program.Main`, whose report and exit code are verified end to end by the two `Program_Main_*`
+error scenarios. This scenario is tested by
+`Program_IsExpectedError_ExpectedFailure_ReturnsTrue`.
+
+**Program_IsExpectedError_UnexpectedFailure_ReturnsFalse**: `Program.IsExpectedError` is
+called with a `NullReferenceException`; it returns false, so the failure is not classed as
+expected and stays on the unexpected-error path. This scenario is tested by
+`Program_IsExpectedError_UnexpectedFailure_ReturnsFalse`.
+
+**Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne**: `Program.Main` is invoked
+with a `--log` path whose folder name is taken by an existing file; standard error holds one
+line that starts with `Error: Failed to open log file` and the exit code is 1, confirming a
+file failure goes through the expected-error catch of `Main`. This scenario is tested by
+`Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne`.
+
+**Program_Main_WithInvalidArgs_ReportsErrorWithoutParameterName**: `Program.Main` is invoked
+with `["--invalid-argument"]`; the exit code is 1 and standard error is exactly
+`Error: Unsupported argument '--invalid-argument'`, with no `(Parameter 'args')` suffix. This
+scenario is tested by `Program_Main_WithInvalidArgs_ReportsErrorWithoutParameterName`.
 
 **Program_Run_WithShortVersionFlag_DisplaysVersion**: `Program.Run` is called with a context
 from `["-v"]`; the output contains the version string and exit code is 0. This scenario is

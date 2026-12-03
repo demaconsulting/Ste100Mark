@@ -1,0 +1,24 @@
+---
+# TestResults OTS Software Requirements
+#
+# Requirements for the DemaConsulting.TestResults library, which collects the self-validation
+# results of the tool and writes them as TRX or JUnit XML files.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: TestResults Requirements
+        requirements:
+          - id: Ste100Mark-OTS-TestResults
+            title: >-
+              TestResults shall write a collection of test results to a TRX file or a JUnit XML
+              file.
+            justification: |
+              The Validation unit collects the self-validation results of the tool with
+              DemaConsulting.TestResults and serializes them with its TRX and JUnit serializers, so
+              `ste100mark --validate --results` produces evidence that ReqStream and CI systems can
+              read.
+            tags: [ots]
+            tests:
+              - Validation_Run_WithTrxResultsFile_WritesTrxFile
+              - Validation_Run_WithXmlResultsFile_WritesXmlFile

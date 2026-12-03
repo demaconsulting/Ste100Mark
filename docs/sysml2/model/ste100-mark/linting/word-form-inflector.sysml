@@ -16,5 +16,5 @@ package Ste100Mark_WordFormInflector {
     }
 
     // The inflector confirms generated word forms against the OTS tagger lexicon.
-    dependency WordFormInflector to PartOfSpeech;
+    dependency WordFormInflector to OtsDependencies::PartOfSpeech;
 }

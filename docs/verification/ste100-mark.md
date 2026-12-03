@@ -47,6 +47,7 @@ combinations. Temporary files and directories are created and cleaned up within 
   `Ste100Mark_ValidateWithXmlResults_Requested_GeneratesJUnitFile`; schema validation is out of
   scope for these tests. Unsupported result-file extensions are verified separately by
   `Ste100Mark_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero`.
+- Missing folders of `--log` and `--results` files are created.
 - Silent mode (`--silent`) produces empty combined output.
 - The `help` command lists the topics with exit code 0, and exits with code 2 for an unknown
   topic.
@@ -99,6 +100,28 @@ output that also appears in the combined console output. This scenario is tested
 (`--unknown`) is passed; the tool exits with a non-zero code and the combined output contains
 an error message identifying the unknown argument. This scenario is tested by
 `Ste100Mark_UnknownArgument_Provided_ReturnsError`.
+
+**Ste100Mark_OutputFiles_MissingFolder_CreatesFolders**: The `--validate` flag is
+combined with `--log` and `--results` paths below folders that do not exist; the tool exits
+with code 0, and the log file and the TRX file are written into the newly created folders. This
+scenario is tested by `Ste100Mark_OutputFiles_MissingFolder_CreatesFolders`.
+
+**Ste100Mark_LogFlag_FolderCannotBeCreated_ReportsError**: The `--log` path names a
+folder that is an existing file; the tool exits with code 1 and the combined output is a single
+`Error: Failed to open log file ...` line with no `Unexpected error`. This scenario is tested by
+`Ste100Mark_LogFlag_FolderCannotBeCreated_ReportsError`.
+
+**Ste100Mark_ResultsFlag_FolderCannotBeCreated_ReportsError**: The `--validate` flag is
+combined with a `--results` path whose folder is an existing file; the self-tests run, the
+combined output contains `Error: Failed to write results file:` and no `Unexpected error`, and
+the tool exits with code 1. This scenario is tested by
+`Ste100Mark_ResultsFlag_FolderCannotBeCreated_ReportsError`.
+
+**Ste100Mark_LogFlag_FollowedByOption_ReportsMissingValue**: The arguments
+`--log --silent` are passed in an empty working folder; the tool exits with code 1, the
+combined output is exactly `Error: --log requires a filename argument` (no parameter-name
+suffix), and no file is created. This scenario is tested by
+`Ste100Mark_LogFlag_FollowedByOption_ReportsMissingValue`.
 
 **Ste100Mark_ValidateWithDepth_DepthThree_OutputsCorrectHeadingLevel**: The `--validate`
 flag is combined with `--depth 3`; the combined output contains `###` (heading at depth 3) and

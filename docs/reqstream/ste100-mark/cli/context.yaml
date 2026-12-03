@@ -29,6 +29,7 @@ sections:
                   - Context_Create_ResultsFlag_SetsResultsFile
                   - Context_Create_LogFlag_OpensLogFile
                   - Context_Create_ResultAliasFlag_SetsResultsFile
+                  - Context_Create_ResultsFlag_DashPrefixedValue_SetsResultsFile
                   - Context_Create_DepthFlag_SetsHeadingDepth
                   - Context_Create_NoDepthFlag_ReturnsDefaultHeadingDepth
                   - Context_Create_NoArguments_ReturnsLintingDefaults
@@ -128,6 +129,9 @@ sections:
                   mistakes and prevents silent misconfiguration.
                 tests:
                   - Context_Create_UnknownArgument_ThrowsArgumentException
+                  - Context_Create_UnknownArgument_MessageHasNoParameterName
+                  - Context_Create_LogFlag_FollowedByOption_ThrowsArgumentException
+                  - Context_Create_ResultsFlag_FollowedByOption_ThrowsArgumentException
                   - Context_Create_LogFlag_WithoutValue_ThrowsArgumentException
                   - Context_Create_ResultsFlag_WithoutValue_ThrowsArgumentException
                   - Context_Create_ResultAliasFlag_WithoutValue_ThrowsArgumentException
@@ -136,6 +140,7 @@ sections:
                   - Context_Create_DepthFlag_ZeroValue_ThrowsArgumentException
                   - Context_Create_DepthFlag_ExceedsMaxValue_ThrowsArgumentException
                   - Context_Create_ConfigFlag_WithoutValue_ThrowsArgumentException
+                  - Context_Create_ConfigFlag_FollowedByOption_ThrowsArgumentException
                   - Context_Create_FormatFlag_UnsupportedValue_ThrowsArgumentException
                   - Context_Create_FormatFlag_WithoutValue_ThrowsArgumentException
 
@@ -156,6 +161,7 @@ sections:
                 tests:
                   - Context_Create_LogFlag_OpensLogFile
                   - Context_WriteError_WritesToLogFile
+                  - Context_Create_LogFlag_MissingFolder_CreatesLogFile
 
               - id: Ste100Mark-Context-Silent
                 title: The Context class shall suppress console output when the silent flag is set.
@@ -206,3 +212,4 @@ sections:
                   compliance workflows.
                 tests:
                   - Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException
+                  - Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException

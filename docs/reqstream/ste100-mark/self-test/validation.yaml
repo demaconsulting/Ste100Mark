@@ -19,6 +19,7 @@ sections:
                   in the deployment environment. A summary is printed for human review.
                 tests:
                   - Validation_Run_WithSilentContext_PrintsSummary
+                  - Validation_Run_InformationTable_AllRowsHaveSameWidth
                   - Validation_Run_WithSilentContext_ExitCodeIsZero
 
               - id: Ste100Mark-Validation-TrxResults
@@ -28,8 +29,12 @@ sections:
                 justification: |
                   TRX format is compatible with MSTest and ReqStream requirements traceability tools,
                   enabling integration with CI/CD systems that process MSTest output.
+                children:
+                  - Ste100Mark-OTS-TestResults
                 tests:
                   - Validation_Run_WithTrxResultsFile_WritesTrxFile
+                  - Validation_Run_WithResultsFileInMissingFolder_WritesFile
+                  - Validation_Run_WithResultsFolderBlockedByFile_ReportsError
 
               - id: Ste100Mark-Validation-XmlResults
                 title: >-
@@ -38,6 +43,8 @@ sections:
                 justification: |
                   JUnit XML format is compatible with many CI tools (Jenkins, GitHub Actions, GitLab CI),
                   enabling broad integration with CI/CD pipelines that process JUnit output.
+                children:
+                  - Ste100Mark-OTS-TestResults
                 tests:
                   - Validation_Run_WithXmlResultsFile_WritesXmlFile
 

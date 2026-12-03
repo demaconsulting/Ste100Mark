@@ -2,8 +2,9 @@
 
 #### Verification Approach
 
-`Context` is verified with unit tests defined in `ContextTests.cs`. Because `Context` depends
-only on .NET BCL types (`Console`, `StreamWriter`), no mocking or test doubles are required.
+`Context` is verified with unit tests defined in `ContextTests.cs`. `Context` depends on .NET
+BCL types (`Console`, `StreamWriter`) and on `PathHelpers` for creating the log folder; these
+are used as they are, so no mocking or test doubles are required.
 Tests call `Context.Create` with controlled argument arrays, inspect the resulting properties
 and exit codes, and verify output written to captured streams.
 
@@ -15,7 +16,10 @@ N/A - standard test environment.
 
 - All unit tests pass with zero failures.
 - All flag properties are correctly set for each recognized argument.
-- `ArgumentException` is thrown for all unknown or malformed arguments.
+- `ArgumentException` is thrown for all unknown or malformed arguments, including an option of
+  the tool given in place of a required value, and its message has no parameter-name suffix.
+- A missing folder of the log file is created; a folder that cannot be created is reported as an
+  `InvalidOperationException`.
 - `ExitCode` is 0 for a freshly created `Context` with no reported errors or empty-selection
   outcome. `ExitCode` is 1 after `WriteError` is called. `ExitCode` is
   `NoFilesMatchedExitCode` (2) after `WriteNoFilesMatchedError` or `MarkNoFilesMatched` is
@@ -67,6 +71,26 @@ created and contains the test message. This scenario is tested by
 **Context_Create_UnknownArgument_ThrowsArgumentException**: `Context.Create` is called with
 `["--unknown"]`; an `ArgumentException` containing "Unsupported argument" is thrown. This
 scenario is tested by `Context_Create_UnknownArgument_ThrowsArgumentException`.
+
+**Context_Create_UnknownArgument_MessageHasNoParameterName**: `Context.Create` is called with
+`["--unknown"]`; the `ArgumentException` message is exactly `Unsupported argument '--unknown'`,
+with no `(Parameter 'args')` suffix. This scenario is tested by
+`Context_Create_UnknownArgument_MessageHasNoParameterName`.
+
+**Context_Create_LogFlag_FollowedByOption_ThrowsArgumentException**: `Context.Create` is called
+with `["--log", "--silent"]`; the option `--silent` is not taken as the file name, and an
+`ArgumentException` with the message `--log requires a filename argument` is thrown. This
+scenario is tested by `Context_Create_LogFlag_FollowedByOption_ThrowsArgumentException`.
+
+**Context_Create_ResultsFlag_FollowedByOption_ThrowsArgumentException**: `Context.Create` is
+called with `["--results", "--validate"]`; an `ArgumentException` with the message
+`--results requires a results filename argument` is thrown. This scenario is tested by
+`Context_Create_ResultsFlag_FollowedByOption_ThrowsArgumentException`.
+
+**Context_Create_ResultsFlag_DashPrefixedValue_SetsResultsFile**: `Context.Create` is called
+with `["--results", "-results.trx"]`; a value that starts with `-` but is not an option of the
+tool is accepted, and `ResultsFile` equals `"-results.trx"`. This scenario is tested by
+`Context_Create_ResultsFlag_DashPrefixedValue_SetsResultsFile`.
 
 **Context_Create_LogFlag_WithoutValue_ThrowsArgumentException**: `Context.Create` is called
 with `["--log"]` (value missing); an `ArgumentException` is thrown. This scenario is tested by
@@ -153,9 +177,26 @@ in the log file, confirming errors are always written to the log regardless of `
 scenario is tested by `Context_WriteError_WritesToLogFile`.
 
 **Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException**:
-`Context.Create` is called with `["--log", "/invalid/\x00path.log"]`; an
-`InvalidOperationException` is thrown because the log file cannot be opened. This
+`Context.Create` is called with the temporary folder itself as the `--log` path; an
+`InvalidOperationException` is thrown because a folder cannot be opened as a log file. This
 scenario is tested by `Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException`.
+
+**Context_Create_LogFlag_MissingFolder_CreatesLogFile**: `Context.Create` is called with a
+`--log` path below a folder that does not exist, and `WriteLine` is called; the folder is
+created and the log file contains the message. This scenario is tested by
+`Context_Create_LogFlag_MissingFolder_CreatesLogFile`.
+
+**Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException**:
+`Context.Create` is called with a `--log` path whose folder name is taken by an existing file;
+an `InvalidOperationException` whose message starts with `Failed to open log file` is thrown.
+This scenario is tested by
+`Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException`.
+
+**Context_Create_ConfigFlag_FollowedByOption_ThrowsArgumentException**: `Context.Create` is
+called with `["--config", "--strict"]`; the option `--strict` is not taken as the file name,
+and an `ArgumentException` with the message `--config requires a lint configuration file
+argument` is thrown. This scenario is tested by
+`Context_Create_ConfigFlag_FollowedByOption_ThrowsArgumentException`.
 
 **Context_Create_AllowEmptyFlag_SetsAllowEmptyTrue**: `Context.Create` is called with
 `["--allow-empty"]`; the `AllowEmpty` property is true and `ExitCode` is 0. This scenario is

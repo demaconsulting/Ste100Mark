@@ -276,4 +276,101 @@ public class ValidationTests
             }
         }
     }
+
+    /// <summary>
+    ///     Test that the header, separator, and every row of the validation information table have the same width.
+    /// </summary>
+    [Fact]
+    public void Validation_Run_InformationTable_AllRowsHaveSameWidth()
+    {
+        // Arrange: setup unique log file path to capture silent context output
+        var logFile = Path.Combine(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
+        try
+        {
+            using (var context = Context.Create(["--silent", "--log", logFile]))
+            {
+                // Act: run validation, which writes the information table
+                Validation.Run(context);
+            }
+
+            // Assert: the header, separator, and all five value rows have one width
+            var rows = File.ReadAllLines(logFile).Where(line => line.StartsWith("| ", StringComparison.Ordinal)).ToList();
+            var tableRows = rows.SkipWhile(row => !row.StartsWith("| Information", StringComparison.Ordinal)).Take(7).ToList();
+            Assert.Equal(7, tableRows.Count);
+            Assert.All(tableRows, row => Assert.Equal(tableRows[0].Length, row.Length));
+            Assert.StartsWith("| :", tableRows[1], StringComparison.Ordinal);
+            Assert.Contains(tableRows, row => row.StartsWith("| Time Stamp", StringComparison.Ordinal));
+        }
+        finally
+        {
+            if (File.Exists(logFile))
+            {
+                File.Delete(logFile);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that Run writes the results file into a folder that does not exist yet.
+    /// </summary>
+    [Fact]
+    public void Validation_Run_WithResultsFileInMissingFolder_WritesFile()
+    {
+        // Arrange: a TRX path below a folder that does not exist
+        var rootDir = Path.Combine(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}");
+        var trxFile = Path.Combine(rootDir, "results", "validation.trx");
+        try
+        {
+            using var context = Context.Create(["--silent", "--results", trxFile]);
+
+            // Act: run validation with the results file in the missing folder
+            Validation.Run(context);
+
+            // Assert: the folder and the TRX file were created, and no error was reported
+            Assert.Contains("<TestRun", File.ReadAllText(trxFile));
+            Assert.Equal(0, context.ExitCode);
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir))
+            {
+                Directory.Delete(rootDir, true);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that Run reports an error and sets exit code 1 when the results folder cannot be created.
+    /// </summary>
+    [Fact]
+    public void Validation_Run_WithResultsFolderBlockedByFile_ReportsError()
+    {
+        // Arrange: a file that stands where the folder of the results file must be, and a log to capture errors
+        var blockingFile = Path.Combine(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.txt");
+        var logFile = Path.Combine(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
+        File.WriteAllText(blockingFile, "not a folder");
+        try
+        {
+            var trxFile = Path.Combine(blockingFile, "validation.trx");
+            using (var context = Context.Create(["--silent", "--log", logFile, "--results", trxFile]))
+            {
+                // Act: run validation with the results file below the blocking file
+                Validation.Run(context);
+
+                // Assert: the error sets exit code 1
+                Assert.Equal(1, context.ExitCode);
+            }
+
+            // Assert: the error is reported in the usual form
+            Assert.Contains("Error: Failed to write results file:", File.ReadAllText(logFile));
+        }
+        finally
+        {
+            File.Delete(blockingFile);
+            if (File.Exists(logFile))
+            {
+                File.Delete(logFile);
+            }
+        }
+    }
 }

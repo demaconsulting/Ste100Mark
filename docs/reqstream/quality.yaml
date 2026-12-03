@@ -79,6 +79,7 @@ sections:
           - Ste100Mark-OTS-SarifMark
           - Ste100Mark-OTS-SarifMark-Enforcement
           - Ste100Mark-OTS-SonarMark
+          - Ste100Mark-OTS-SonarScanner-Analysis
         tests:
           - SarifMark_SarifReading
           - SarifMark_MarkdownReportGeneration
@@ -87,6 +88,7 @@ sections:
           - SonarMark_IssuesRetrieval
           - SonarMark_HotSpotsRetrieval
           - SonarMark_MarkdownReportGeneration
+          - SonarScanner_AnalysisSubmitted
 
       - id: Ste100Mark-Quality-PeerReview
         title: >-
@@ -135,6 +137,8 @@ sections:
           - Ste100Mark-OTS-Pandoc
           - Ste100Mark-OTS-WeasyPrint
           - Ste100Mark-OTS-FileAssert
+          - Ste100Mark-OTS-CanvasNet-PandocFilter
+          - Ste100Mark-OTS-CanvasNet-Render
         tests:
           - Pandoc_BuildNotesHtml
           - Pandoc_CodeQualityHtml
@@ -155,6 +159,10 @@ sections:
           - FileAssert_Text
           - FileAssert_Html
           - FileAssert_Pdf
+          - CanvasNetTool_PandocFilter
+          - CanvasNetTool_RenderSvg
+          - CanvasNetTool_RenderPng
+          - CanvasNetTool_Compare
 
       - id: Ste100Mark-Quality-TestInfrastructure
         title: >-
@@ -229,3 +237,39 @@ sections:
           - SysML2Tools_LintSelfTest
           - SysML2Tools_RenderSvgSelfTest
           - SysML2Tools_DesignDiagramsSvg
+
+      - id: Ste100Mark-Quality-Linting
+        title: >-
+          The repository shall lint its YAML, Markdown, spelling, and architecture model on every
+          CI run and fail the build on any finding.
+        justification: |
+          Lint outcomes (well-formed YAML, consistent Markdown, correct spelling, and a resolvable
+          architecture model) keep the configuration and the compliance documents trustworthy for
+          maintainers and reviewers. CI only lints and fails on findings; it never changes files.
+          Repairing fixable formatting problems is a local step that developers run with fix.ps1
+          before committing, so only problems that need a human decision reach the CI gate.
+          This requirement is satisfied by its children: it is a non-atomic (grouping)
+          requirement, and verification evidence is carried by each atomic child
+          requirement's tests.
+        tags: [quality]
+        children:
+          - Ste100Mark-OTS-YamlLint-Lint
+          - Ste100Mark-OTS-YamlLint-Fix
+          - Ste100Mark-OTS-LintMark-Lint
+          - Ste100Mark-OTS-LintMark-Fix
+          - Ste100Mark-OTS-TextLint-SpellCheck
+          - Ste100Mark-OTS-SysML2Tools-Lint
+        tests:
+          - YamlLintTool_LintDetectsProblems
+          - YamlLintTool_LintAcceptsCleanFile
+          - YamlLintTool_LintHonorsConfiguration
+          - YamlLintTool_FixRepairsProblems
+          - LintMark_CleanFileNoFindings
+          - LintMark_ViolationsReported
+          - LintMark_ConfigurationHonored
+          - LintMark_FixRewritesToCanonicalForm
+          - TextLintTool_CheckCleanFile
+          - TextLintTool_CheckMisspelling
+          - TextLintTool_CheckSettingsFile
+          - TextLintTool_CheckTechnicalTerms
+          - SysML2Tools_LintSelfTest

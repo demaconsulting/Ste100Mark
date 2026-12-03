@@ -44,6 +44,7 @@ flowchart TD
     Program --> RuleCatalog
     Validation --> Program
     Validation --> PathHelpers
+    Context --> PathHelpers
     Linter --> LintConfig
     Linter --> LintDictionary
     Linter --> LintGlossary
@@ -71,7 +72,8 @@ otherwise, and returns the exit code from `Context`. `Validation` is therefore a
 Program dispatch mode, not a recursive call path back into `Program`; within its own workflow
 it may create additional `Context` instances and invoke `Program.Run` to exercise specific
 behaviors during self-testing. `Validation` also uses `PathHelpers` to construct safe
-temporary file paths. Output ownership is shared through the supplied `Context`: `Program`
+temporary file paths, and `Context` and `Validation` both use `PathHelpers` to create the folder of
+an output file before writing it. Output ownership is shared through the supplied `Context`: `Program`
 writes banner, help, and version text through `context.WriteLine`; `Validation` writes
 validation progress, summaries, and failures through the same context; and `Linter` writes
 diagnostics and summaries through `DiagnosticReporter` into that context's output channels.
@@ -93,9 +95,15 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
   warn-severity findings when `--strict` is active, and exit code 2 when the resolved file
   selection matched zero files and `--allow-empty` was not specified (unless a genuine error
   was also reported, which always takes precedence over the empty-selection code).
-- *Constraints*: Unknown flags are rejected. Argument errors are found before `--silent` and
-  `--log` take effect, so they are always printed and never logged. Positional globs replace the
-  configured `include`/`exclude` file-selection patterns for that invocation.
+- *Constraints*: Unknown flags are rejected, and an option that takes a value does not accept
+  another option of the tool as that value. Positional globs replace the configured
+  `include`/`exclude` file-selection patterns for that invocation.
+  *Error reporting and `--silent`/`--log`*: argument errors, and a log file that cannot be
+  opened, are found while the `Context` is being created, before `--silent` and `--log` take
+  effect, so they are always printed to stderr and never logged. Every error found after that
+  is reported through `Context.WriteError`: `--silent` hides it from the console, `--log`
+  records it, and the exit code is 1 either way. An expected failure that escapes to
+  `Program.Main` is printed to stderr like an argument error.
 
 **Help Command**: Built-in help, answered from help cards embedded in the tool assembly.
 
@@ -127,7 +135,9 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 - *Contract*: Writes expected errors such as invalid arguments, configuration-file failures,
   dictionary-file failures, validation-output failures, and the final text-mode lint failure
   summary.
-- *Constraints*: Suppressed when `--silent` is active. In JSON lint mode, additional error
+- *Constraints*: Errors reported through the context are suppressed when `--silent` is active,
+  but the exit code is still set to 1; argument errors are always written (see *Error reporting*
+  under Command-Line Interface). In JSON lint mode, additional error
   lines are intentionally avoided so machine consumers can parse the single JSON document.
 
 **Log File**: Optional persistent output file.
@@ -135,9 +145,10 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 - *Type*: File.
 - *Role*: Provider.
 - *Contract*: When `--log <file>` is supplied, all `Context.WriteLine` and `Context.WriteError`
-  output is written to the file regardless of `--silent`. The file is truncated at open.
-- *Constraints*: The path must be writable; failure to open the file raises an
-  `InvalidOperationException` and causes exit code 1.
+  output is written to the file regardless of `--silent`. The file is truncated at open, and its
+  folder is created when it does not exist.
+- *Constraints*: The path must be writable; failure to create the folder or open the file raises
+  an `InvalidOperationException` and causes exit code 1.
 
 **Results File**: Optional self-validation results file.
 
@@ -145,9 +156,10 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 - *Role*: Provider.
 - *Contract*: When `--results <file>` is supplied alongside `--validate`, self-validation
   results are serialized to the file. Extension `.trx` selects MSTest TRX format; `.xml`
-  selects JUnit XML format.
+  selects JUnit XML format. The folder of the file is created when it does not exist.
 - *Constraints*: Any other extension causes an error message and exit code 1; no file is
-  written.
+  written. A folder that cannot be created, or a file that cannot be written, is reported
+  through `Context.WriteError` and causes exit code 1.
 
 **Lint Configuration File**: Optional YAML file controlling lint scope and rule tuning.
 
@@ -179,9 +191,8 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 ## Dependencies
 
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
-  accumulating self-validation results.
-- **DemaConsulting.TestResults.IO**: provides `TrxSerializer` and `JUnitSerializer` for writing
-  results files.
+  accumulating self-validation results, and `TrxSerializer` and `JUnitSerializer`
+  (`DemaConsulting.TestResults.IO`) for writing results files. See *TestResults*.
 - **YamlDotNet**: provides YAML deserialization for `.ste100mark.yaml` and project dictionary
   files. See *YamlDotNet*.
 - **DemaConsulting.PartOfSpeech**: provides the part-of-speech
@@ -221,7 +232,11 @@ N/A - not a safety-classified software item.
    structural and dictionary rules, and reports diagnostics through `DiagnosticReporter`.
 6. `Validation.Run` or `Linter.Run` drives `Context.ExitCode` by calling `WriteError` or
    `MarkFailure` when a failure condition is detected.
-7. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise).
+7. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise). An
+   expected failure that escapes to `Program.Main` (an argument, operation, file-system,
+   bad-data, or YAML parse exception; see `Program.IsExpectedError`) is written to stderr as
+   `Error: {message}` and causes exit code 1; any other exception is written as
+   `Unexpected error: {message}` and re-thrown.
 
 ## Design Constraints
 
@@ -234,6 +249,9 @@ N/A - not a safety-classified software item.
   close any open log file handle.
 - Path safety: all caller-supplied path components are validated by `PathHelpers.SafePathCombine`
   before file-system use in the self-validation workflow.
+- Output folders: every output file path (log file and results file) is passed to
+  `PathHelpers.CreateParentDirectory` before the file is written, so a missing folder is created
+  the same way for every output.
 - Configuration format: lint configuration and project dictionary files use YAML parsed through
   YamlDotNet's hyphenated naming convention.
 - File selection semantics: include, exclude, and override pattern matching uses

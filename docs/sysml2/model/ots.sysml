@@ -1,6 +1,8 @@
 package OtsDependencies {
     private import SoftwareItemMetadata::*;
 
+    doc /* Off-the-shelf (OTS) runtime dependencies that ship with Ste100Mark. */
+
     part def YamlDotNet {
         doc /* YAML deserialization library used to parse lint configuration and dictionary files. */
 
@@ -38,6 +40,16 @@ package OtsDependencies {
             designFiles = ("docs/design/ots/help-cards.md");
             verificationFiles = ("docs/verification/ots/help-cards.md");
             requirementFiles = ("docs/reqstream/ots/help-cards.yaml");
+        }
+    }
+
+    part def TestResults {
+        doc /* Test results library (DemaConsulting.TestResults) used to collect self-validation results and write them as TRX or JUnit XML. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/test-results.md");
+            verificationFiles = ("docs/verification/ots/test-results.md");
+            requirementFiles = ("docs/reqstream/ots/test-results.yaml");
         }
     }
 }
