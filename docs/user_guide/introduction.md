@@ -684,10 +684,10 @@ Example validation report:
 
 | Information         | Value                                              |
 | :------------------ | :------------------------------------------------- |
-| Tool Version        | 1.0.0                                              |
+| Tool Version        | 0.0.0                                              |
 | Machine Name        | BUILD-SERVER                                       |
-| OS Version          | Ubuntu 22.04.3 LTS                                 |
-| DotNet Runtime      | .NET 10.0.0                                        |
+| OS Version          | Ubuntu LTS                                         |
+| DotNet Runtime      | .NET                                               |
 | Time Stamp          | 2024-01-15 10:30:00 UTC                            |
 
 ✓ Ste100Mark_VersionDisplay - Passed
