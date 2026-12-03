@@ -686,8 +686,8 @@ Example validation report:
 | :------------------ | :------------------------------------------------- |
 | Tool Version        | 0.0.0                                              |
 | Machine Name        | BUILD-SERVER                                       |
-| OS Version          | Ubuntu 0.0.0 LTS                                   |
-| DotNet Runtime      | .NET 0.0.0                                         |
+| OS Version          | Ubuntu LTS                                         |
+| DotNet Runtime      | .NET                                               |
 | Time Stamp          | 2024-01-15 10:30:00 UTC                            |
 
 ✓ Ste100Mark_VersionDisplay - Passed
