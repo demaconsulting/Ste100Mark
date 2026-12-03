@@ -32,5 +32,6 @@ package Ste100Mark {
         part partOfSpeech : PartOfSpeech;
         part fileSystemGlobbing : FileSystemGlobbing;
         part helpCards : HelpCards;
+        part testResults : TestResults;
     }
 }

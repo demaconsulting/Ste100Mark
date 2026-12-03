@@ -5,32 +5,41 @@ used by the Ste100Mark.
 
 ## Scope
 
-Each OTS item is verified by a combination of:
+Each OTS item is verified according to its category:
 
-- The OTS tool's own self-validation suite (where the tool supports `--validate`)
-- Pipeline output assertions performed by FileAssert on documents produced by the tool
-- Transitive evidence from the project's own passing test suite (for library-type OTS items
-  with no self-validation suite of their own, such as xUnit, YamlDotNet, PartOfSpeech,
-  Microsoft.Extensions.FileSystemGlobbing, and HelpCards)
+- **Runtime OTS items** ship with the tool and are verified by its tests, which use the real
+  packages (none of them has a self-validation suite of its own)
+- **OTS tools** never ship and are verified by the evidence they produce in CI: their own
+  self-validation results (where the tool supports `--validate`), FileAssert assertions on the
+  files they produce, or, for a test framework such as xUnit, the test run itself
 
-Internal OTS tool design is out of scope; only integration and usage evidence is documented.
+Internal OTS design is out of scope; only integration and usage evidence is documented.
 
-## OTS Items
+## Runtime OTS Items
 
-The following OTS items have verification evidence in this section:
-
-- BuildMark (*buildmark.md*) — build-notes documentation tool
-- FileAssert (*fileassert.md*) — document assertion tool
 - HelpCards (*help-cards.md*) — built-in help library
 - Microsoft.Extensions.FileSystemGlobbing (*file-system-globbing.md*) — glob matching library
+- PartOfSpeech (*part-of-speech.md*) — part-of-speech tagging library
+- TestResults (*test-results.md*) — test results library
+- YamlDotNet (*yamldotnet.md*) — YAML parsing library
+
+## OTS Tools
+
+The verification evidence of the OTS tools is in `ots/tools/`:
+
+- BuildMark (*buildmark.md*) — build-notes documentation tool
+- CanvasNet (*canvasnet.md*) — diagram rendering Pandoc filter and image tool
+- FileAssert (*fileassert.md*) — document assertion tool
+- LintMark (*lintmark.md*) — Markdown lint and auto-fix tool
 - Pandoc (*pandoc.md*) — Markdown-to-HTML conversion tool
 - ReqStream (*reqstream.md*) — requirements traceability tool
 - ReviewMark (*reviewmark.md*) — file review enforcement tool
 - SarifMark (*sarifmark.md*) — SARIF report conversion tool
 - SonarMark (*sonarmark.md*) — SonarCloud quality report tool
+- SonarScanner (*sonarscanner.md*) — SonarCloud static analysis submission tool
 - SysML2Tools (*sysml2tools.md*) — architecture model validation and diagram rendering tool
+- TextLint (*textlint.md*) — spell-checking tool
 - VersionMark (*versionmark.md*) — tool-version documentation tool
 - WeasyPrint (*weasyprint.md*) — HTML-to-PDF conversion tool
-- PartOfSpeech (*part-of-speech.md*) — part-of-speech tagging library
 - xUnit (*xunit.md*) — unit-testing framework
-- YamlDotNet (*yamldotnet.md*) — YAML parsing library
+- YamlLint (*yamllint.md*) — YAML lint and auto-fix tool

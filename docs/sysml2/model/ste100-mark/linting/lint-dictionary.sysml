@@ -20,5 +20,5 @@ package Ste100Mark_LintDictionary {
     // LintDictionary merges the dictionary configuration from LintConfig with the
     // YAML dictionary files it deserializes.
     dependency LintDictionary to LintConfig;
-    dependency LintDictionary to YamlDotNet;
+    dependency LintDictionary to OtsDependencies::YamlDotNet;
 }

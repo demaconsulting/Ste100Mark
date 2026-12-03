@@ -22,7 +22,7 @@ package Ste100Mark_LintGlossary {
     // patterns through Linter.ResolvePatterns. Linter imports LintGlossary, so Linter is qualified.
     dependency LintGlossary to LintConfig;
     dependency LintGlossary to LintDictionary;
-    dependency LintGlossary to YamlDotNet;
-    dependency LintGlossary to PartOfSpeech;
+    dependency LintGlossary to OtsDependencies::YamlDotNet;
+    dependency LintGlossary to OtsDependencies::PartOfSpeech;
     dependency LintGlossary to Ste100Mark_Linter::Linter;
 }

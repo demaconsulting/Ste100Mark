@@ -30,23 +30,32 @@ This document covers the verification design for the following software items:
   - **Utilities** subsystem
     - **PathHelpers** — safe path combination utilities
 
-**OTS items:**
+**Runtime OTS items:**
+
+- **HelpCards** — built-in help library
+- **Microsoft.Extensions.FileSystemGlobbing** — glob pattern matching library
+- **PartOfSpeech** — part-of-speech tagging library
+- **TestResults** — test results library
+- **YamlDotNet** — YAML parsing library
+
+**OTS tools:**
 
 - **BuildMark** — build-notes documentation tool
+- **CanvasNet** — diagram rendering Pandoc filter and image tool
 - **FileAssert** — document assertion tool
-- **HelpCards** — built-in help library (runtime dependency)
-- **Microsoft.Extensions.FileSystemGlobbing** — glob pattern matching library
+- **LintMark** — Markdown lint and auto-fix tool
 - **Pandoc** — Markdown-to-HTML conversion tool
-- **PartOfSpeech** — part-of-speech tagging library (runtime dependency)
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
 - **SonarMark** — SonarCloud quality report tool
+- **SonarScanner** — SonarCloud static analysis submission tool
 - **SysML2Tools** — architecture model validation and diagram rendering tool
+- **TextLint** — spell-checking tool
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework
-- **YamlDotNet** — YAML parsing library
+- **YamlLint** — YAML lint and auto-fix tool
 
 The following topics are out of scope:
 
@@ -82,10 +91,15 @@ In-house items have corresponding artifacts in parallel directory trees:
 - Source code: `src/{System}/.../{Item}.cs` (PascalCase for C#)
 - Tests: `test/{System}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 
-OTS items have parallel artifacts in:
+Runtime OTS items have parallel artifacts in:
 
 - Requirements: `docs/reqstream/ots/{ots-name}.yaml` (kebab-case)
 - Verification: `docs/verification/ots/{ots-name}.md` (kebab-case)
+
+OTS tools have parallel artifacts in:
+
+- Requirements: `docs/reqstream/ots/tools/{tool-name}.yaml` (kebab-case)
+- Verification: `docs/verification/ots/tools/{tool-name}.md` (kebab-case)
 
 Review-sets: defined in `.reviewmark.yaml`
 

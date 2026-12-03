@@ -179,9 +179,8 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 ## Dependencies
 
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
-  accumulating self-validation results.
-- **DemaConsulting.TestResults.IO**: provides `TrxSerializer` and `JUnitSerializer` for writing
-  results files.
+  accumulating self-validation results, and `TrxSerializer` and `JUnitSerializer`
+  (`DemaConsulting.TestResults.IO`) for writing results files. See *TestResults*.
 - **YamlDotNet**: provides YAML deserialization for `.ste100mark.yaml` and project dictionary
   files. See *YamlDotNet*.
 - **DemaConsulting.PartOfSpeech**: provides the part-of-speech

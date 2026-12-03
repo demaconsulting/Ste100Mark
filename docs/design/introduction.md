@@ -19,23 +19,16 @@ Local items:
 
 - **Ste100Mark**: system, subsystem, and unit design for all local components.
 
-OTS items:
+Runtime OTS items (integration and usage design):
 
-- **BuildMark**: integration and usage design.
-- **FileAssert**: integration and usage design.
-- **HelpCards**: integration and usage design.
-- **Microsoft.Extensions.FileSystemGlobbing**: integration and usage design.
-- **Pandoc**: integration and usage design.
-- **PartOfSpeech**: integration and usage design.
-- **ReqStream**: integration and usage design.
-- **ReviewMark**: integration and usage design.
-- **SarifMark**: integration and usage design.
-- **SonarMark**: integration and usage design.
-- **SysML2Tools**: integration and usage design.
-- **VersionMark**: integration and usage design.
-- **WeasyPrint**: integration and usage design.
-- **xUnit**: integration and usage design.
-- **YamlDotNet**: integration and usage design.
+- **HelpCards**, **Microsoft.Extensions.FileSystemGlobbing**, **PartOfSpeech**, **TestResults**, and
+  **YamlDotNet**.
+
+OTS tools (integration and usage design):
+
+- **BuildMark**, **CanvasNet**, **FileAssert**, **LintMark**, **Pandoc**, **ReqStream**, **ReviewMark**,
+  **SarifMark**, **SonarMark**, **SonarScanner**, **SysML2Tools**, **TextLint**, **VersionMark**,
+  **WeasyPrint**, **xUnit**, and **YamlLint**.
 
 The following topics are out of scope:
 
@@ -50,11 +43,11 @@ for the system, subsystem, and unit hierarchy. AI agents should query the SysML2
 (see the `sysml2tools-query` skill) rather than parsing this diagram or the prose elsewhere in
 this document. Any hand-maintained prose in this introduction that describes structure or item
 relationships is illustrative and explanatory only; if it differs from the model, the model takes
-precedence. The model captures the shipped system's runtime composition, including the OTS runtime
-dependencies (PartOfSpeech, YamlDotNet, FileSystemGlobbing, and HelpCards), which are modeled as OTS parts in
-`docs/sysml2/model/ots.sysml`. The remaining OTS items listed in Scope above are build-time or
-pipeline tooling and are not modeled as SysML2 parts; all OTS items are documented in
-`docs/design/ots.md`.
+precedence. The model captures the shipped system's runtime composition, including the runtime OTS
+items (HelpCards, FileSystemGlobbing, PartOfSpeech, TestResults, and YamlDotNet), which are modeled as
+parts of the system in `docs/sysml2/model/ots.sysml`. The OTS tools that build, test, and document the
+tool never ship; they are parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, shown by the
+`ToolchainView` diagram in `docs/design/ots.md`.
 
 ![Software Structure](SoftwareStructureView.svg)
 
@@ -105,11 +98,17 @@ Local software items have corresponding artifacts in parallel directory trees:
 - Source code: `src/{System}/.../{Item}.cs` (PascalCase for C#)
 - Tests: `test/{System}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 
-OTS items have integration/usage design documentation parallel to system folders:
+Runtime OTS items have integration/usage design documentation parallel to system folders:
 
 - Requirements: `docs/reqstream/ots/{ots-name}.yaml`
 - Design: `docs/design/ots/{ots-name}.md`
 - Verification: `docs/verification/ots/{ots-name}.md`
+
+OTS tools have the same artifacts under `ots/tools/`:
+
+- Requirements: `docs/reqstream/ots/tools/{tool-name}.yaml`
+- Design: `docs/design/ots/tools/{tool-name}.md`
+- Verification: `docs/verification/ots/tools/{tool-name}.md`
 
 Review-sets: defined in `.reviewmark.yaml`
 

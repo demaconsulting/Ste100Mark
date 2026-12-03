@@ -18,6 +18,6 @@ package Ste100Mark_PartOfSpeechResolver {
 
     // The resolver tags sentences with the OTS tagger and reuses the sentence split pattern
     // of SentenceAnalyzer to find sentence boundaries.
-    dependency PartOfSpeechResolver to PartOfSpeech;
+    dependency PartOfSpeechResolver to OtsDependencies::PartOfSpeech;
     dependency PartOfSpeechResolver to SentenceAnalyzer;
 }

@@ -17,7 +17,9 @@ package Ste100Mark_Validation {
 
     // Validation writes results through Context, builds log paths with PathHelpers, and
     // runs Program in each self-test. Program imports Validation, so Program is qualified.
+    // The TestResults OTS library collects the results and writes the TRX or JUnit file.
     dependency Validation to Context;
     dependency Validation to PathHelpers;
     dependency Validation to Ste100Mark_Program::Program;
+    dependency Validation to OtsDependencies::TestResults;
 }
