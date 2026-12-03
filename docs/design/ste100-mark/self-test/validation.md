@@ -12,7 +12,9 @@ tool's requirements; it verifies that the tool behaves correctly in the deployme
 #### Data Model
 
 `Validation` holds no instance state. The class is `internal static`; all state is local to
-`Run` and the private test methods.
+`Run` and the private test methods. **MinimumNameWidth**: `int` constant (19) and
+**MinimumValueWidth**: `int` constant (50) — the minimum widths of the name and value columns of
+the information table.
 
 #### Key Methods
 
@@ -29,6 +31,17 @@ Calls `PrintValidationHeader`, constructs a `TestResults` object named
 `RunHelpTest`, `RunLintCleanFileTest`, `RunLintViolationFileTest`, and
 `RunLintJsonOutputTest`), prints totals (using `WriteError` if any tests failed), and calls
 `WriteResultsFile` if `context.ResultsFile` is set.
+
+**PrintValidationHeader**: Writes the report heading and the information table.
+
+- *Parameters*: `Context context` — the output channel and heading depth.
+- *Returns*: `void`.
+
+Writes a heading at `context.HeadingDepth`, then a two-column Markdown table of the tool
+version, machine name, OS version, .NET runtime, and UTC time stamp. The name column is
+`MinimumNameWidth` (19) characters wide and the value column `MinimumValueWidth` (50), or as wide
+as the longest entry when one is longer. The header, the separator, and every row are padded to
+these same computed widths, so all lines of the table have the same width.
 
 **RunVersionTest**: Verifies that `--version` produces a version string. Expected outcome: the
 self-check passes when `Program.Run` exits with code `0` and the captured log contains a
@@ -106,7 +119,9 @@ reads the log content, and parses it with `System.Text.Json.JsonDocument.Parse`.
 
 Determines the format from the file extension: `.trx` uses `TrxSerializer.Serialize`; `.xml`
 uses `JUnitSerializer.Serialize`. Any other extension calls `context.WriteError` with a
-descriptive message and returns without writing. File-write exceptions are caught by a broad
+descriptive message and returns without writing. Before writing, it calls
+`PathHelpers.CreateParentDirectory` so the folder of the results file is created when it does
+not exist. Folder-creation and file-write exceptions are caught by a broad
 `catch (Exception)` and reported via `context.WriteError`.
 
 **CreateTestResult**: Creates a `TestResult` pre-populated with class and code-base metadata.
@@ -152,7 +167,8 @@ the method returns without writing a file, causing `context.ExitCode` to return 
 
 - **Context** — output channel for header lines, test result lines, and summary totals.
 - **Program** — `Program.Run` is called within each test runner to exercise the tool.
-- **PathHelpers** — `SafePathCombine` constructs log file paths inside temporary directories.
+- **PathHelpers** — `SafePathCombine` constructs log file paths inside temporary directories;
+  `CreateParentDirectory` creates the folder of the results file.
 - **DemaConsulting.TestResults** — `TestResults`, `TestResult`, and `TestOutcome` types for
   accumulating and representing self-validation results.
 - **DemaConsulting.TestResults.IO** — `TrxSerializer` and `JUnitSerializer` for serializing

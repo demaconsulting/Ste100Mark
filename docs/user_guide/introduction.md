@@ -660,7 +660,7 @@ ste100mark --validate --results results.trx
 The `--result` option is an accepted alias for `--results`.
 
 The results file format is determined by the file extension: `.trx` for TRX (MSTest) format,
-or `.xml` for JUnit format.
+or `.xml` for JUnit format. The folder of the results file is created when it does not exist.
 
 ### Heading Depth
 
@@ -729,6 +729,9 @@ Write output to a log file:
 ste100mark --log output.log
 ```
 
+The folder of the log file is created when it does not exist, for example with
+`--log artifacts/logs/ste100mark.log`.
+
 ## Error Handling
 
 Unrecognized arguments cause the tool to print an error message to standard error and exit
@@ -741,7 +744,9 @@ Error: Unsupported argument '--unknown'
 
 This behavior enables automated scripts and CI/CD pipelines to detect and surface
 misconfiguration failures automatically. Argument errors are found before `--silent` and `--log`
-take effect, so they are always printed and never logged.
+take effect, so they are always printed and never logged. Errors found later, such as a results
+file that cannot be written, follow `--silent` and `--log`: they are hidden from the console by
+`--silent`, written to the log file by `--log`, and still give exit code 1.
 
 Exit codes are: `0` for a clean pass (including a pass with only warn-severity findings when
 `--strict` is not active), `1` when an error-severity lint finding was reported, a warn-severity

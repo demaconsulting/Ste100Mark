@@ -72,8 +72,11 @@ takes precedence so a genuine reported error is never masked by the zero-files e
   if `--log` was supplied.
 
 Delegates to the private `ArgumentParser` helper to parse flags, then opens the log file by
-calling `OpenLogFile` if `--log` was present. Throws `ArgumentException` for unknown or
-malformed arguments; throws `InvalidOperationException` if the log file cannot be opened.
+calling `OpenLogFile` if `--log` was present. `OpenLogFile` first calls
+`PathHelpers.CreateParentDirectory` so that a log file in a folder that does not exist yet can
+be written. Throws `ArgumentException` for unknown or
+malformed arguments; throws `InvalidOperationException` if the folder cannot be created or the
+log file cannot be opened.
 
 **WriteLine**: Writes a message to standard output and to the log file.
 
@@ -121,9 +124,15 @@ with a stderr line (mirrors `MarkFailure`).
 
 #### Error Handling
 
-`Create` throws `ArgumentException` ("Unsupported argument '{arg}'") for any unrecognized flag
-or missing required value. It throws `InvalidOperationException`
-("Failed to open log file '{path}': {detail}") when the `--log` file cannot be opened. Both
+`Create` throws `ArgumentException` for any unrecognized flag ("Unsupported argument '{arg}'")
+or missing required value ("{option} requires {description}"). A token that is one of the
+tool's own option names (an exact match against the parser's list of known options) is treated
+as a missing value, so `--log --silent` is an error rather than a log file named `--silent`;
+any other value, including one that starts with `-`, is accepted. The exception is created
+without a parameter name, so its message is exactly the text above with no
+`(Parameter 'args')` suffix. It throws `InvalidOperationException`
+("Failed to open log file '{path}': {detail}") when the folder of the `--log` file cannot be
+created or the file cannot be opened. Both
 exceptions propagate to `Program.Main`.
 
 `WriteLine` and `WriteError` do not throw; they write to whichever output channels are
@@ -134,8 +143,8 @@ silently ignored.
 
 #### Dependencies
 
-- **.NET BCL** — `Console`, `StreamWriter`, and `Path` are the only dependencies. No other
-  tool units are used.
+- **PathHelpers** — `CreateParentDirectory` creates the folder of the log file.
+- **.NET BCL** — `Console`, `StreamWriter`, and `Path`.
 
 #### Callers
 

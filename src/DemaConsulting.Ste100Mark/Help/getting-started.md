@@ -72,8 +72,8 @@ examples:
 {{tool}} {{version}} is a .NET tool.
 It reads only the Markdown, configuration, dictionary, and glossary files
 that you name or that its configuration names. It writes only the files
-of `--log` and `--results`, apart from a temporary folder that
-`--validate` uses.
+of `--log` and `--results` (creating their folders), apart from a
+temporary folder that `--validate` uses.
 
 1. **Install it.** The tool needs the .NET 10 SDK or later. For a
    repository or CI, install it as a local tool. Run the commands

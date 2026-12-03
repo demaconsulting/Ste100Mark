@@ -49,7 +49,7 @@ settings of the configuration. Options may be given in any order.
 | `-v`, `--version` | Print only the version. |
 | `-?`, `-h`, `--help` | Print the short usage text. |
 | `--silent` | Hide console output. Errors still set the exit code. |
-| `--log <file>` | Also write the output to a file. |
+| `--log <file>` | Also write the output to a file. A missing folder is created. |
 | `--config <file>` | The configuration file; see [[configuration]]. |
 | `--format <name>` | `text` (default), `json`, or `json-detailed`. |
 | `--context-lines <n>` | Context lines for `json-detailed`, 0 to 10; default 2. |
@@ -72,8 +72,10 @@ or `json-detailed` leaves out, then handles the first of `--help`,
 **Errors.** An unknown argument, an option without its value, or a number
 out of range prints `Error: ...` and exits 1 ([[#unknown-option]]). These
 errors are found before `--silent` and `--log` take effect, so they are
-always printed and never logged. `--silent` hides all other output,
-including the errors of a check.
+always printed and never logged. Errors found later, such as the errors
+of a check or a results file that cannot be written, follow `--silent`
+and `--log`: `--silent` hides them, `--log` records them, and they still
+exit 1.
 
 **Help.** `help` is a command, not an option, and must be the first
 argument. `--silent` and `--log` do not apply to it, and an unknown topic

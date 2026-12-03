@@ -1,5 +1,6 @@
 package Ste100Mark_Context {
     private import SoftwareItemMetadata::*;
+    private import Ste100Mark_PathHelpers::*;
 
     part def Context {
         doc /* Command-line argument parser and I/O owner for one tool invocation. */
@@ -12,4 +13,7 @@ package Ste100Mark_Context {
             requirementFiles = ("docs/reqstream/ste100-mark/cli/context.yaml");
         }
     }
+
+    // Context creates the folder of the log file through PathHelpers before opening it.
+    dependency Context to PathHelpers;
 }

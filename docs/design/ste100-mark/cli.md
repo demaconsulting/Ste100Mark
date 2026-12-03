@@ -17,7 +17,8 @@ contains two units: `Context` and `HelpCommand`.
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
 - *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is
-  present. Returns a fully initialized `Context`. Accepts `--result` as a legacy alias for
+  present, creating the folder of the log file when it does not exist. Returns a fully
+  initialized `Context`. Accepts `--result` as a legacy alias for
   `--results`, stores an explicit lint configuration path from `--config`, stores `text` or
   `json` or `json-detailed` output-format selection from `--format`, stores the number of context
   lines from `--context-lines` (0-10, default 2, accepted only with `--format json-detailed`),
@@ -25,7 +26,8 @@ contains two units: `Context` and `HelpCommand`.
   records whether `--allow-empty` was requested, and records whether `--list-rules` was
   requested.
 - *Constraints*: Throws `ArgumentException` for unknown or malformed arguments; throws
-  `InvalidOperationException` when the log file cannot be opened.
+  `InvalidOperationException` when the folder of the log file cannot be created or the log file
+  cannot be opened.
 
 **Context.WriteLine**: Writes a message to stdout and to the log file.
 
@@ -111,9 +113,10 @@ passes it to all other units that produce output.
 `HelpCommand` writes its answers to the console itself. It is the one exception to `Context`
 owning all output, because the `help` command is answered before a `Context` exists.
 
-The subsystem has no dependencies on other tool subsystems. `Context` uses only .NET BCL types
-(`Console`, `StreamWriter`); `HelpCommand` uses the HelpCards OTS library and reads the
-tool version from `Program.Version`.
+The subsystem depends on one other tool subsystem: `Context` calls
+`PathHelpers.CreateParentDirectory` (see *Utilities*) to create the folder of the log file.
+Otherwise `Context` uses only .NET BCL types (`Console`, `StreamWriter`); `HelpCommand` uses
+the HelpCards OTS library and reads the tool version from `Program.Version`.
 
 `Program.Run` dispatches in priority order: `--version`, then `--list-rules`, then help, then
 self-validation, then the

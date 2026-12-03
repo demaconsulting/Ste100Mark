@@ -30,9 +30,24 @@ locally.
 First calls `HelpCommand.Default.TryRun(args, out exitCode)`. The `help` command is not an
 option, so `Context.Create` would treat it as a glob; when the help command answers, `Main`
 returns its exit code. Otherwise creates a `Context` using `Context.Create(args)`, calls
-`Run(context)`, and returns `context.ExitCode`. Catches `ArgumentException` and `InvalidOperationException` — writes
-`"Error: {message}"` to stderr and returns 1. Catches any other `Exception` — writes
-`"Unexpected error: {message}"` to stderr and re-throws so the runtime can record it.
+`Run(context)`, and returns `context.ExitCode`. Catches any exception for which `IsExpectedError`
+returns true — writes `"Error: {message}"` to stderr and returns 1. Catches any other `Exception`
+— writes `"Unexpected error: {message}"` to stderr and re-throws so the runtime can record it.
+
+**IsExpectedError**: Classifies an exception that reached `Main`.
+
+- *Parameters*: `Exception ex` — the exception; not null.
+- *Returns*: `bool` — true for `ArgumentException`, `InvalidOperationException`, `IOException`
+  (and its subclasses, such as `FileNotFoundException`), `UnauthorizedAccessException`,
+  `FormatException`, `InvalidDataException`, and YamlDotNet's `YamlException`; false otherwise.
+- *Preconditions*: None.
+- *Postconditions*: None; the method has no side effects.
+
+The listed failures are caused by what the user supplied (arguments, files, or data), so they
+are reported as a plain error rather than as a defect. The tool parses YAML configuration and
+dictionary files with YamlDotNet, so `YamlException` is in the list; it has no network code, so
+no HTTP exception is listed. A new parser or network dependency adds its exceptions to this
+single list.
 
 **Run**: Dispatches execution based on parsed flags.
 
@@ -80,10 +95,11 @@ linter.
 
 ### Error Handling
 
-`Main` handles errors at two levels. Expected errors (`ArgumentException` and
-`InvalidOperationException`) are written to stderr as `"Error: {message}"` and cause exit
-code 1 without a stack trace. Unexpected errors (`Exception`) are written to stderr as
-`"Unexpected error: {message}"` and re-thrown so the runtime can record them in event logs.
+`Main` handles errors at two levels. Expected errors (those for which `IsExpectedError` returns
+true: argument, operation, file-system, bad-data, and YAML parse exceptions) are written to stderr as
+`"Error: {message}"` and cause exit code 1 without a stack trace. Unexpected errors
+(`Exception`) are written to stderr as `"Unexpected error: {message}"` and re-thrown so the
+runtime can record them in event logs.
 `Run`, `PrintBanner`, `PrintHelp`, and `RunToolLogic` do not catch exceptions; all errors
 propagate to `Main`.
 
