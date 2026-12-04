@@ -77,7 +77,8 @@ name or that its configuration names. It writes only the files of --log and
 --validate uses.
 
 1. Install it in your repository as a local tool (needs the .NET 10 SDK or
-   later). A local tool runs as `dotnet {{tool}}`, as in every command below:
+   later). A local tool runs as `dotnet {{tool}}`, as in every command of
+   these steps:
 
    ```shell
    dotnet new tool-manifest
@@ -105,10 +106,13 @@ name or that its configuration names. It writes only the files of --log and
    file (more in [[configuration]]), and accept a false positive only in the
    narrowest scope (more in [[suppressions]]).
 
-The other topics write commands as `{{tool}} ...`, the global form; with a
-local tool, start them with `dotnet {{tool}}`. Print any topic with
-`{{tool}} help TOPIC`, find one with `{{tool}} help --search WORDS`, and add
---json to get any help answer as JSON. --version prints the version, and
+Most other topics write commands as `{{tool}} ...`, the global form, and so
+does this paragraph; with a local tool, start them with `dotnet {{tool}}`.
+The CI topic uses the
+local form, because the pipeline restores the tool from the manifest (more
+in [[ci]]). Print any topic with `{{tool}} help TOPIC`, find one with
+`{{tool}} help --search WORDS`, and add --json to get any help answer as
+JSON. --version prints the version, and
 --validate runs the self-tests (more in [[self-validation]]).
 
 ## Install details
