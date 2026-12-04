@@ -39,44 +39,57 @@ examples:
     exit: 1
     expect: "Error: Unsupported argument '--unknown'"
 ---
+{{tool}} takes globs of the Markdown files to check and options, in any
+order. Every operation is an option; the only command is `{{tool}} help`.
+Common runs:
+
+```shell
+{{tool}} "docs/**/*.md"
+{{tool}} "docs/**/*.md" --strict --format json
+{{tool}} --config ste100mark.yaml README.md
+```
+
+## Files
+
 Arguments that do not start with `-` are globs of the Markdown files to
-check ([[#glob]]). A plain path is a glob without wildcards, and either
-may be relative or absolute. Globs replace the `include` and `exclude`
-settings of the configuration. Options may be given in any order.
+check (example: [[#glob]]). A plain path is a glob without wildcards, and
+either may be relative or absolute. Quote a glob so that the shell does not
+expand it. Globs replace the `include` and `exclude` settings of the
+configuration.
 
-| Option | Meaning |
-| --- | --- |
-| `-v`, `--version` | Print only the version. |
-| `-?`, `-h`, `--help` | Print the short usage text. |
-| `--silent` | Hide console output. Errors still set the exit code. |
-| `--log <file>` | Also write the output to a file. A missing folder is created. |
-| `--config <file>` | The configuration file; see [[configuration]]. |
-| `--format <name>` | `text` (default), `json`, or `json-detailed`. |
-| `--context-lines <n>` | Context lines for `json-detailed`, 0 to 10; default 2. |
-| `--strict` | Warnings also fail the run (exit 1). |
-| `--allow-empty` | An empty file selection passes (exit 0). |
-| `--list-rules` | Print the rule catalog as JSON; see [[rules]]. |
-| `--validate` | Run the self-tests; see [[self-validation]]. |
-| `--results <file>` | Self-test results as `.trx` or `.xml`. |
-| `--depth <n>` | First heading level of the self-test report, 1 to 6. |
+## Options
 
-`--result` also works for `--results`. [[output]] explains the formats.
+- -v, --version: Print only the version.
+- -?, -h, --help: Print the short usage text (example: [[#usage]]).
+- --silent: Hide console output. Errors still set the exit code.
+- --log FILE: Also write the output to a file. A missing folder is created.
+- --config FILE: The configuration file (more in [[configuration]]).
+- --format NAME: text (default), json, or json-detailed (more in [[output]]).
+- --context-lines N: Context lines for json-detailed, 0 to 10; default 2.
+- --strict: Warnings also fail the run (exit 1).
+- --allow-empty: An empty file selection passes (exit 0).
+- --list-rules: Print the rule catalog as JSON (more in [[rules]]).
+- --validate: Run the self-tests (more in [[self-validation]]).
+- --results FILE: Self-test results as .trx or .xml. --result also works.
+- --depth N: First heading level of the self-test report, 1 to 6.
 
-**Order.** `--version`, when all arguments are valid, prints only the
-version and skips everything else. Else `--list-rules` prints the rule
-catalog. Else the tool prints a banner, which a check with `--format json`
-or `json-detailed` leaves out, then handles the first of `--help`,
-`--validate`, or the check of the files. The command that
-[[#silent-log]] prints writes the version to the log file only.
+## Order
 
-**Errors.** An unknown argument, an option without its value, or a number
-out of range prints `Error: ...` and exits 1 ([[#unknown-option]]). These
-errors are found before `--silent` and `--log` take effect, so they are
-always printed and never logged. Errors found later, such as the errors
-of a check or a results file that cannot be written, follow `--silent`
-and `--log`: `--silent` hides them, `--log` records them, and they still
-exit 1.
+--version, when all arguments are valid, prints only the version and skips
+everything else. Else --list-rules prints the rule catalog. Else the tool
+prints a banner, which a check with --format json or json-detailed leaves
+out, then handles the first of --help, --validate, or the check of the
+files. `{{tool}} --silent --log output.log --version` writes the version to
+the log file only (example: [[#silent-log]]).
 
-**Help.** `help` is a command, not an option, and must be the first
-argument. `--silent` and `--log` do not apply to it, and an unknown topic
-exits 2.
+## Errors
+
+An unknown argument, an option without its value, or a number out of range
+prints `Error: ...` and exits 1 (example: [[#unknown-option]]). These errors
+are found before --silent and --log take effect, so they are always printed
+and never logged. Errors found later, such as the errors of a check or a
+results file that cannot be written, follow --silent and --log: --silent
+hides them, --log records them, and they still exit 1.
+
+`help` is a command, not an option, and must be the first argument.
+--silent and --log do not apply to it, and an unknown topic exits 2.

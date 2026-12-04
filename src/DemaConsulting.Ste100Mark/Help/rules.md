@@ -28,38 +28,33 @@ examples:
     exit: 1
     expect: '[WARN] STE100-ADV-PASSIVE'
 ---
-Each finding names a rule code. Official rules are ASD-STE100 rules and
-are errors. The mechanical rule `STE100-DICT` is a word check of this
-tool, not a numbered ASD-STE100 rule, and is an error. Advisory rules are
-heuristics of this tool, not ASD-STE100 rules, and are warnings by
-default. The Kind column is the `classification` that [[#list]] reports.
+Each finding names a rule code. Official rules are ASD-STE100 rules and are
+errors. STE100-DICT is a mechanical word check of this tool, not a numbered
+ASD-STE100 rule, and is an error. Advisory rules are heuristics of this
+tool, not ASD-STE100 rules, and are warnings by default. Errors fail the
+run (exit 1); warnings fail it only with --strict.
 
-| Code | Kind | Severity | Change it in `rules` |
-| --- | --- | --- | --- |
-| `STE100-4.1` | official | error | `max-words-descriptive`, `max-words-procedure` |
-| `STE100-8.1` | official | error | `allow-semicolons: true` |
-| `STE100-4.2` | official | error | `allow-contractions: true` |
-| `STE100-DICT` | mechanical | error | `enabled: false` in `dictionary` |
-| `STE100-ADV-PARA` | advisory | warn | `max-sentences-paragraph: 0` |
-| `STE100-ADV-PASSIVE` | advisory | warn | `passive-voice: off`, `warn`, `error` |
-| `STE100-ADV-COMPLEXVERB` | advisory | warn | `complex-verb: off`, `warn`, `error` |
-| `STE100-ADV-INGFORM` | advisory | warn | `ing-form: off`, `warn`, `error` |
+## Codes
 
-`STE100-4.1` has no off switch; raise the limit instead. `STE100-ADV-PARA`
-is always a warning. Errors fail the run (exit 1). Warnings fail it only
-with `--strict`.
+Each code with its kind (the `classification` that --list-rules reports,
+example: [[#list]]), its severity, and how to change it in `rules`:
 
-**What is checked.** Headings, paragraphs, list items, and each table
-cell. Fenced code, YAML front matter, and link URLs are skipped. Inline
-code counts as one word, and no rule checks the text inside it.
+- STE100-4.1: Official, error. Raise `max-words-descriptive` or `max-words-procedure`; there is no off switch (more in
+  [[rules/length]]).
+- STE100-8.1: Official, error. Set `allow-semicolons: true` (more in [[rules/punctuation]]).
+- STE100-4.2: Official, error. Set `allow-contractions: true` (more in [[rules/punctuation]]).
+- STE100-DICT: Mechanical, error. Set `enabled: false` in `dictionary` (more in [[rules/dictionary]]).
+- STE100-ADV-PARA: Advisory, always a warning. Set `max-sentences-paragraph: 0` (more in [[rules/length]]).
+- STE100-ADV-PASSIVE: Advisory, warn. Set `passive-voice` to off, warn, or error (more in [[rules/verbs]]).
+- STE100-ADV-COMPLEXVERB: Advisory, warn. Set `complex-verb` to off, warn, or error (more in [[rules/verbs]]).
+- STE100-ADV-INGFORM: Advisory, warn. Set `ing-form` to off, warn, or error (more in [[rules/verbs]]).
 
-**How to fix each rule.** Look up a code in lower case, as in
-`{{tool}} help rules ste100-adv-passive`.
+Look up a code in lower case, as in `{{tool}} help rules ste100-adv-passive`.
+A draft that breaks most of the rules shows them at once (example:
+[[#draft]]).
 
-- Sentence and paragraph length: [[rules/length]].
-- Semicolons and contractions: [[rules/punctuation]].
-- Word findings (`STE100-DICT`): [[rules/dictionary]].
-- Passive voice, complex verbs, and `-ing` forms: [[rules/verbs]].
+## What is checked
 
-[[#draft]] shows most of the rules at once.
-[[#list]] prints the catalog, with the modes that each rule applies to.
+Headings, paragraphs, list items, and each table cell. Fenced code, YAML
+front matter, and link URLs are skipped. Inline code counts as one word,
+and no rule checks the text inside it.

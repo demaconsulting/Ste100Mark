@@ -194,15 +194,17 @@ jobs:
           --configuration Release
           --property:Version="$VERSION"
 
+      # The tests keep PowerShell (the Windows default shell) and read the version as $env:VERSION: Git Bash enables
+      # a backup privilege that changes ACL behavior, so a bash test step would not test what users run.
       - name: Test
         env:
           VERSION: ${{ inputs.version }}
-        shell: bash
+        shell: pwsh
         run: >
           dotnet test
           --no-build
           --configuration Release
-          --property:Version="$VERSION"
+          --property:Version=$env:VERSION
           --coverlet
           --coverlet-output-format opencover
           --report-trx

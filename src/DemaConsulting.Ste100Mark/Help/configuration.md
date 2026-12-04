@@ -84,34 +84,42 @@ examples:
     exit: 1
     expect: "Lint configuration file 'missing.yaml' not found."
 ---
-The tool reads `.ste100mark.yaml` from the current folder only, or the
-file that `--config` names. Without one, it checks `**/*.md` with the
-defaults. [[#sample]] prints a complete file; its `rules` and
-`dictionary` values are the defaults, apart from the lists and the
-glossary.
+The tool reads .ste100mark.yaml from the current folder only, or the file
+that --config names. Without one, it checks `**/*.md` with the defaults. In
+the complete sample file (full file: [[#sample]]), the `rules` and
+`dictionary` values are the defaults, apart from the lists and the glossary.
 
-| Key | Meaning |
-| --- | --- |
-| `include` | Globs of the files to check; default `**/*.md`. |
-| `exclude` | Globs of files to leave out. |
-| `default-mode` | `descriptive` (25 words) or `procedure` (20 words). |
-| `profiles` | Settings for the files that a `glob` matches. |
-| `rules` | Limits, switches, and severities; see [[rules]]. |
-| `dictionary` | Word lists and files; see [[dictionaries]]. |
+```shell
+{{tool}} --config ste100mark.yaml procedure.md
+```
 
-**Paths.** The globs of `include`, `exclude`, and `profiles` are relative
-to the current folder, so run the tool from the repository root. The
-file paths in `dictionary` are relative to the folder of the
-configuration file. Globs on the command line replace `include`, and
-`exclude` is then not applied.
+## Keys
 
-**Profiles.** A profile has a `glob` and any of `mode`, `rules`, and
-`dictionary`. The first matching profile that sets a `mode` decides the
-mode ([[#procedure]]). The `rules` of every matching profile apply in
-order ([[#profile-rules]]). The `dictionary` of a profile takes only
+- include: Globs of the files to check; default `**/*.md`.
+- exclude: Globs of files to leave out.
+- default-mode: descriptive (25 words, the default) or procedure (20 words).
+- profiles: Settings for the files that a glob matches.
+- rules: Limits, switches, and severities (more in [[rules]]).
+- dictionary: Word lists and files (more in [[dictionaries]]).
+
+## Paths
+
+The globs of `include`, `exclude`, and `profiles` are relative to the
+current folder, so run the tool from the repository root. The file paths in
+`dictionary` are relative to the folder of the configuration file. Globs on
+the command line replace `include`, and `exclude` is then not applied.
+
+## Profiles
+
+A profile has a `glob` and any of `mode`, `rules`, and `dictionary`. The
+first matching profile that sets a `mode` decides the mode (example:
+[[#procedure]]). The `rules` of every matching profile apply in order
+(example: [[#profile-rules]]). The `dictionary` of a profile takes only
 `allow`, `ignore`, and `allow-in-phrase`.
 
-**Mistakes.** An unknown key is silently ignored, so check the spelling
-of every key. A wrong value, such as `passive-voice: sometimes`, fails
-with `Failed to parse lint configuration file`. A missing file named by
-`--config` is an error ([[#missing]]).
+## Mistakes
+
+An unknown key is silently ignored, so check the spelling of every key. A
+wrong value, such as `passive-voice: sometimes`, fails with
+`Failed to parse lint configuration file`. A missing file named by --config
+is an error (example: [[#missing]]).

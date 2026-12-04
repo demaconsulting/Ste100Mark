@@ -55,21 +55,25 @@ examples:
     expect: '"kind": "allow-in-phrase"'
 ---
 There are no inline suppression comments: an HTML comment is checked as
-prose like any other text. Accept a finding in the configuration
-instead ([[#config]]), and choose the narrowest scope that works:
+prose like any other text. Accept a finding in the configuration instead
+(full file: [[#config]]), and choose the narrowest scope that works:
 
 1. Rewrite the text. This is the best fix.
-2. Add an approved project term to a glossary; see [[dictionaries]].
+2. Add an approved project term to a glossary (more in [[dictionaries]]).
 3. Allow a phrase with `allow-in-phrase`, such as `trail mix`. The word
-   `mix` stays reported everywhere else ([[#words]]).
+   `mix` stays reported everywhere else (example: [[#words]]).
 4. Allow a word for some files with the `dictionary` of a profile.
-5. Allow a word for all files with `allow` or `ignore`. An allowed word
-   also gets no `STE100-ADV-INGFORM` warning.
-6. Change a rule switch or severity, such as `ing-form: off`
-   ([[#rule-off]]), for all files or in a profile; see [[rules]].
+5. Allow a word for all files with `allow` or `ignore`. An allowed word also
+   gets no STE100-ADV-INGFORM warning.
+6. Change a rule switch or severity, such as `ing-form: off`, for all files
+   or in a profile (example: [[#rule-off]]; more in [[rules]]).
 7. Leave files out with `exclude`. Globs on the command line replace
    `include`, and `exclude` is then not applied.
 
-`--format json-detailed` prints, for each word finding, ready-made
-`allow` and `allow-in-phrase` entries with the warning
-`Use only for a true false positive` ([[#snippets]]).
+With --format json-detailed, the tool prints ready-made `allow` and
+`allow-in-phrase` entries for each word finding, with the warning
+`Use only for a true false positive` (example: [[#snippets]]):
+
+```shell
+{{tool}} vocabulary.md --format json-detailed
+```

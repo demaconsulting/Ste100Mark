@@ -57,35 +57,35 @@ examples:
     exit: 2
     expect: 'no-such-topic'
 ---
+Find the exit code or the message you see, then apply the fix.
 
-| Exit code | Meaning |
-| --- | --- |
-| 0 | Success: no errors, or warnings only without `--strict`. |
-| 1 | Errors in the text, or an argument or configuration error. |
-| 2 | No file matched, or an unknown help topic ([[#unknown-topic]]). |
+- Exit code 0: Success: no errors, or warnings only without --strict.
+- Exit code 1: Errors in the text, or an argument or configuration error.
+- Exit code 2: No file matched, or an unknown help topic (example: [[#unknown-topic]]).
 
-**Argument errors** print `Error: ...` and exit 1, even with `--silent`,
-and are never logged ([[#unknown-option]]). `--version` prints only when
-every argument is valid ([[#version-bad-argument]]).
-`--context-lines` needs `--format json-detailed` ([[#context-lines]]).
+## Messages
 
-**No files matched** ([[#no-files]]). Quote the globs, run from the
-folder that the globs start at, or add `--allow-empty` when an empty
-selection is expected.
+Argument and configuration errors exit 1.
 
-**Configuration errors** exit 1. `Lint configuration file ... not found`
-names a missing `--config` file ([[#missing-config]]).
-`Failed to parse lint configuration file` means a wrong value. A
-misspelled key is silently ignored, so a setting that has no effect may
-be misspelled. `Dictionary file ... was not found` names the full path:
-paths in `dictionary` are relative to the configuration file. A glossary
-or deprecated file can fail with `matched no files`, a missing
-`definition`, or a `Conflict`.
+- `Error: ...`: An argument error, such as an unknown option. It is printed even with --silent, and never logged
+  (example: [[#unknown-option]]). --version prints only when every argument is valid (example:
+  [[#version-bad-argument]]).
+- `--context-lines is only valid with --format json-detailed`: Add `--format json-detailed`, or drop --context-lines
+  (example: [[#context-lines]]).
+- `found no files to check`: No file matched (example: [[#no-files]]). Quote the globs, run from the folder that the
+  globs start at, or add --allow-empty when an empty selection is expected.
+- `Lint configuration file ... not found`: The file that --config names does not exist (example: [[#missing-config]]).
+- `Failed to parse lint configuration file`: A wrong value in the configuration.
+- `Dictionary file ... was not found`: The message names the full path; paths in `dictionary` are relative to the
+  configuration file.
+- `matched no files`, a missing `definition`, or a `Conflict`: A glossary or deprecated file has a problem.
 
-**Quiet failures.** `--silent` hides the findings and the configuration
-errors; only the exit code remains. `--format json` prints no failure
-line; read `errorCount`.
+## Other symptoms
 
-**Surprises.** A file named `help` must be written `./help`, because
-`help` as the first argument asks for help. HTML comments are checked as
-prose. To accept a false positive, see [[suppressions]].
+A setting that has no effect may be misspelled: an unknown key is silently
+ignored. --silent hides the findings and the configuration errors; only the
+exit code remains. --format json prints no failure line; read `errorCount`.
+
+A file named help must be written ./help, because `help` as the first
+argument asks for help. HTML comments are checked as prose. To accept a
+false positive, choose the narrowest scope (more in [[suppressions]]).
