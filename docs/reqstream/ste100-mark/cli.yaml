@@ -239,5 +239,6 @@ sections:
               - Ste100Mark-HelpCommand-HelpVerb
               - Ste100Mark-HelpCommand-ValidCards
               - Ste100Mark-HelpCommand-LineWidth
+              - Ste100Mark-HelpCommand-TerminalWidth
             tests:
               - CliSubsystem_HelpCommand_TopicRequested_PrintsTopic
