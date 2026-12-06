@@ -64,12 +64,10 @@ sections:
                   The PartOfSpeechResolver class shall treat a tagger answer with a confidence below 0.90
                   as inconclusive and a tagger answer with a confidence of exactly 0.90 as confident.
                 justification: |
-                  The threshold is the strict threshold documented by the PartOfSpeech package. The
-                  package's figures come from an earlier beta model than the version pinned in
-                  src/DemaConsulting.Ste100Mark/DemaConsulting.Ste100Mark.csproj: on the package's open
-                  test split that model answers 89.7% of noun-verb decisions with 4.6 harmful errors per
-                  1,000 answered decisions. A hand check of 110 samples, made with a still earlier beta
-                  model of the package and not repeated for the model behind those figures, found no
+                  The threshold is the strict threshold documented by the PartOfSpeech package. On the
+                  package's open test split its model answers 89.7% of noun-verb decisions with 4.6
+                  harmful errors per 1,000 answered decisions. A hand check of 110 samples, made with an
+                  earlier beta model of the package and not repeated for the current model, found no
                   error at or above 0.90, while low-confidence verb answers on noun-noun compounds were
                   wrong about half the time. The inclusive boundary must be exact so the documented value
                   behaves as documented.

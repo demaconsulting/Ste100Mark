@@ -117,11 +117,9 @@ The tagging path of both constructors flattens tokens through one helper.
 #### Threshold selection
 
 `MinimumConfidence` is the strict threshold documented by the `DemaConsulting.PartOfSpeech`
-package. The package's figures come from an earlier beta model than the version pinned in
-`src/DemaConsulting.Ste100Mark/DemaConsulting.Ste100Mark.csproj`: on the package's open test split
-that model answers 89.7% of noun-verb decisions with 4.6 harmful errors per 1,000 answered
-decisions. In the project's own hand check of 110 samples, made with a still earlier beta model of
-the package and not repeated for the model behind those figures, no error was found
+package. On the package's open test split its model answers 89.7% of noun-verb decisions with 4.6
+harmful errors per 1,000 answered decisions. In the project's own hand check of 110 samples, made
+with an earlier beta model of the package and not repeated for the current model, no error was found
 at a confidence of 0.90 or higher, while low-confidence VERB answers on noun-noun compounds were
 wrong about half the time. A strict value is preferred because a wrong answer either hides a real
 violation or reports a false one, whereas an inconclusive answer only makes the checker report

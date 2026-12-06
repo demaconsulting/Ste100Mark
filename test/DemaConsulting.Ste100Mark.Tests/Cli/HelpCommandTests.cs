@@ -62,13 +62,11 @@ public class HelpCommandTests
         // Act: run the help verb
         var answered = command.TryRun(["help"], out var exitCode);
 
-        // Assert: the command answered, succeeded, and listed every root topic with its command
+        // Assert: the command answered, succeeded, printed the index header, and listed every root
+        // topic as an id followed by its description
         Assert.True(answered);
         Assert.Equal(0, exitCode);
-        foreach (var topic in HelpCommand.RootCardIds)
-        {
-            Assert.Contains($"{HelpCommand.ToolName} help {topic}", output.ToString());
-        }
+        HelpIndexAssert.ContainsTopicIndex(output.ToString());
     }
 
     /// <summary>

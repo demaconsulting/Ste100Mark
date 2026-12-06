@@ -1229,7 +1229,7 @@ public class IntegrationTests
     }
 
     /// <summary>
-    ///     Test that the help verb lists the help topics.
+    ///     Test that the help verb prints the topic index: the header, then an id and description row per topic.
     /// </summary>
     [Fact]
     public void Ste100Mark_HelpTopics_HelpVerb_ListsTopics()
@@ -1243,12 +1243,10 @@ public class IntegrationTests
             _dllPath,
             "help");
 
-        // Assert: every topic is listed with its command, without the banner
+        // Assert: the index header names the command and every topic is listed as an id with its
+        // description, without the banner
         Assert.Equal(0, exitCode);
-        foreach (var topic in HelpCommand.RootCardIds)
-        {
-            Assert.Contains($"{HelpCommand.ToolName} help {topic}", output);
-        }
+        HelpIndexAssert.ContainsTopicIndex(output);
 
         Assert.DoesNotContain("Copyright", output);
     }
@@ -1295,7 +1293,7 @@ public class IntegrationTests
             Assert.Equal(1, fileExit);
             Assert.Contains("STE100-8.1", fileOutput);
             Assert.Equal(0, helpExit);
-            Assert.Contains($"{HelpCommand.ToolName} help {HelpCommand.RootCardIds[0]}", helpOutput);
+            HelpIndexAssert.ContainsTopicIndex(helpOutput);
             Assert.DoesNotContain("STE100-8.1", helpOutput);
         }
         finally
