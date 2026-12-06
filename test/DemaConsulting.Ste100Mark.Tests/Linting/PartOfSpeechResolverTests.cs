@@ -413,7 +413,7 @@ public class PartOfSpeechResolverTests
     }
 
     /// <summary>
-    ///     Test that the minimum confidence is the strict threshold documented by the beta.3 package.
+    ///     Test that the minimum confidence is the strict threshold documented by the package.
     /// </summary>
     [Fact]
     public void MinimumConfidence_IsPackageStrictThreshold()

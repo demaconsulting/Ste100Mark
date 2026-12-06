@@ -109,7 +109,8 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 
 - *Type*: CLI.
 - *Role*: Provider.
-- *Contract*: `ste100mark help` prints the topic index and `ste100mark help <topic>` prints a
+- *Contract*: `ste100mark help` prints the topic index (a `Help topics (ste100mark help <topic>):`
+  header, then an id and description row for each topic) and `ste100mark help <topic>` prints a
   topic card with its examples; HelpCards adds `--example`, `--search`, and `--json`. Returns exit
   code 0 for success, 2 for a wrong help argument or an unknown topic, and 70 for a defective card
   catalog. Exit code 2 therefore has two meanings: in a lint run it means that the file selection

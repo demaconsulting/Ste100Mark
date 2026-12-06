@@ -166,7 +166,8 @@ named). This scenario is tested by
 `Ste100Mark_LintWithEmptyGlossaryGlob_ReturnsNonZero`.
 
 **Ste100Mark_HelpTopics_HelpVerb_ListsTopics**: The `help` command is passed as the
-sole argument; the combined output lists every root topic with its command, contains no banner, and
+sole argument; the combined output starts the index with the `Help topics (ste100mark help <topic>):`
+header, lists every root topic as an id followed by its description, contains no banner, and
 the tool exits with code 0. This scenario is tested by
 `Ste100Mark_HelpTopics_HelpVerb_ListsTopics`.
 

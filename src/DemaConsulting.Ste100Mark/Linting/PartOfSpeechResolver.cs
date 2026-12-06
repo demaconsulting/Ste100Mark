@@ -78,11 +78,11 @@ internal sealed class PartOfSpeechResolver : IPartOfSpeechResolver
     ///     Minimum tagger confidence (0 to 1) for a supported answer to be accepted.
     /// </summary>
     /// <remarks>
-    ///     This is the strict threshold documented by the package: on its open test split the 0.1.0-beta.3
-    ///     model answers 89.7% of noun-verb decisions with 4.6 harmful errors per 1,000 answered decisions.
+    ///     This is the strict threshold documented by the package: on its open test split the model
+    ///     answers 89.7% of noun-verb decisions with 4.6 harmful errors per 1,000 answered decisions.
     ///     A 110-sample hand check of this project, made with an earlier beta model of the package, found
     ///     no error at a confidence of 0.90 or higher, whereas low-confidence VERB answers on noun-noun
-    ///     compounds were wrong about half the time; it was not repeated for the 0.1.0-beta.3 model. A strict
+    ///     compounds were wrong about half the time; it was not repeated for the current model. A strict
     ///     value is preferred because a wrong answer hides a real violation or reports a false one, while
     ///     an inconclusive answer only makes the checker report the term as ambiguous.
     /// </remarks>
