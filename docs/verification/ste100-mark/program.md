@@ -48,7 +48,9 @@ line, and ends with the pointer to the help command. Exit code is 0. This scenar
 `Program_Run_WithHelpFlag_DisplaysUsageInformation`.
 
 **Program_Main_WithHelpVerb_PrintsHelpIndex**: `Program.Main` is invoked with `["help"]`, which
-is not an option; the captured console output contains the help topic index and no banner, and
+is not an option; the captured console output contains the help topic index (the
+`Help topics (ste100mark help <topic>):` header and an id and description row for every root topic) and no
+banner, and
 the exit code is 0, confirming the help command is answered before the options are parsed. This
 scenario is tested by `Program_Main_WithHelpVerb_PrintsHelpIndex`.
 

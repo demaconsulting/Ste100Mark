@@ -66,11 +66,7 @@ public class HelpCommandTests
         // topic as an id followed by its description
         Assert.True(answered);
         Assert.Equal(0, exitCode);
-        Assert.Contains($"Help topics ({HelpCommand.ToolName} help <topic>):", output.ToString());
-        foreach (var topic in HelpCommand.RootCardIds)
-        {
-            Assert.Matches($@"(?m)^{System.Text.RegularExpressions.Regex.Escape(topic)}\s{{2,}}\S", output.ToString());
-        }
+        HelpIndexAssert.ContainsTopicIndex(output.ToString());
     }
 
     /// <summary>
