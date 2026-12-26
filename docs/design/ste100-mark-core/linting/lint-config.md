@@ -247,16 +247,19 @@ profile, so each glob is evaluated independently.
 
 #### Error Handling
 
-`FromFile` and `FromYaml` raise `LintConfigurationException` when the file does not exist, cannot be
-read, is not valid YAML, has a value of the wrong type (including a glossary key of the wrong shape
-when the dictionary check is enabled), or has an invalid profile glob. The parser wraps every
-YamlDotNet failure, so a host has one exception type to catch. A YAML parse error carries the path or
-source name, the line, and the column in `FilePath`, `Line`, and `Column`; the message names the file
-or the source. `FromFile` and `FromYaml` reject a null or empty argument with `ArgumentNullException`
-or `ArgumentException`. The `Resolve*` methods and `Matches` raise the same
-`LintConfigurationException` for an invalid profile glob when a configuration was never snapshotted,
-and `ArgumentNullException` propagates for a null path. A `LintConfig` is plain mutable data and is not
-thread-safe while it is edited.
+`FromFile` and `FromYaml` raise `LintConfigurationException` when the file does not exist, cannot be read, is not valid
+YAML, has a value of the wrong type (including a glossary key of the wrong shape when the dictionary check is enabled),
+or has an invalid profile glob. The parser wraps every YamlDotNet failure, so a host has one exception type to catch. A
+YAML parse error carries the path or source name, the line, and the column in `FilePath`, `Line`, and `Column`; the
+message names the file or the source. A value of the wrong type (an unknown enum name such as `glossary-mode: strict`,
+or text where a number is expected) is reported by YamlDotNet with only the generic text "Exception during
+deserialization"; the parser replaces that text with the real cause, which names the value, and adds the line and column
+and the trimmed text of that YAML line, which names the key. The message keeps the prefix
+`Failed to parse lint configuration` and the source. `FromFile` and `FromYaml` reject a null or empty argument with
+`ArgumentNullException` or `ArgumentException`. The `Resolve*` methods and `Matches` raise the same
+`LintConfigurationException` for an invalid profile glob when a configuration was never snapshotted, and
+`ArgumentNullException` propagates for a null path. A `LintConfig` is plain mutable data and is not thread-safe while it
+is edited.
 
 #### Dependencies
 

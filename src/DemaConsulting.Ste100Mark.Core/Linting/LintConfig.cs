@@ -83,6 +83,11 @@ public sealed class LintConfig
     internal const string DefaultIncludePattern = "**/*.md";
 
     /// <summary>
+    ///     Longest part of a YAML line that an error message quotes.
+    /// </summary>
+    private const int MaxQuotedLineLength = 120;
+
+    /// <summary>
     ///     Gets or sets the glob patterns that select the Markdown files to lint when the caller
     ///     names no patterns. An empty list means <c>**/*.md</c>. Patterns are relative to the base
     ///     directory of the run (or absolute), use <c>*</c>, <c>**</c>, <c>?</c>, and <c>[...]</c>
@@ -220,6 +225,8 @@ public sealed class LintConfig
     /// <exception cref="LintConfigurationException">The YAML cannot be read, parsed, or validated.</exception>
     private static LintConfig Parse(Func<string> readYaml, string subject, string? sourcePath)
     {
+        // Kept outside the try block so the error handling can quote the line of a bad value
+        string? yaml = null;
         try
         {
             var deserializer = new DeserializerBuilder()
@@ -227,7 +234,7 @@ public sealed class LintConfig
                 .IgnoreUnmatchedProperties()
                 .Build();
 
-            var yaml = readYaml();
+            yaml = readYaml();
 
             // An empty or comment-only document deserializes to null; treat it as all-defaults
             // rather than a null-reference failure downstream.
@@ -244,12 +251,48 @@ public sealed class LintConfig
             // configuration failures, with the position when the parser knows it.
             var position = ex as YamlException ?? ex.InnerException as YamlException;
             throw new LintConfigurationException(
-                $"Failed to parse {subject}: {ex.Message}",
+                $"Failed to parse {subject}: {DescribeFailure(ex, position, yaml)}",
                 sourcePath,
                 position is null ? null : (int)position.Start.Line,
                 position is null ? null : (int)position.Start.Column,
                 ex);
         }
+    }
+
+    /// <summary>
+    ///     Describes why configuration YAML failed to load, in a form that names the offending key and value.
+    /// </summary>
+    /// <remarks>
+    ///     YamlDotNet reports a value of the wrong type (an unknown enum name such as
+    ///     <c>glossary-mode: strict</c>, text where a number is expected) with the generic message
+    ///     "Exception during deserialization" and the real cause one level down. The real cause names the
+    ///     value, and the line of the YAML at the reported position names the key, so both go into the message.
+    ///     Plain YAML syntax errors already carry their position in the YamlDotNet message and are not changed.
+    /// </remarks>
+    /// <param name="failure">The exception that stopped the load.</param>
+    /// <param name="position">The YAML position of the failure, or <see langword="null"/> when it has none.</param>
+    /// <param name="yaml">The YAML text, or <see langword="null"/> when it could not be read.</param>
+    /// <returns>The description of the failure.</returns>
+    private static string DescribeFailure(Exception failure, YamlException? position, string? yaml)
+    {
+        if (failure is not YamlException { InnerException: { } cause } || position is null)
+        {
+            return failure.Message;
+        }
+
+        var line = (int)position.Start.Line;
+        var column = (int)position.Start.Column;
+        var where = $"line {line}, column {column}";
+
+        // Quote the line of the bad value (trimmed and bounded) so that the key is named too
+        var lines = yaml?.Split('\n');
+        if (lines is not null && line >= 1 && line <= lines.Length)
+        {
+            var text = lines[line - 1].Trim();
+            where += $": '{(text.Length > MaxQuotedLineLength ? text[..MaxQuotedLineLength] + "..." : text)}'";
+        }
+
+        return $"{cause.Message} ({where})";
     }
 
     /// <summary>

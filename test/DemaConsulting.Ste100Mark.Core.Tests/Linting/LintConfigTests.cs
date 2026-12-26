@@ -635,6 +635,40 @@ public class LintConfigTests
     }
 
     /// <summary>
+    ///     Test that the message of an invalid enum value names the key and the value that is wrong, and
+    ///     gives the position of the value, instead of the generic deserialization text alone.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_GlossaryModeInvalid_MessageNamesKeyValueAndPosition()
+    {
+        // Act: an unknown glossary-mode value on the second line of a named YAML text
+        var ex = Assert.Throws<LintConfigurationException>(() =>
+            LintConfig.FromYaml("dictionary:\n  glossary-mode: strict\n", "inline.yaml"));
+
+        // Assert: the key and the value are in the message, with the source and the position
+        Assert.Contains("glossary-mode: strict", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("inline.yaml", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("line 2", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(2, ex.Line);
+        Assert.Equal("inline.yaml", ex.FilePath);
+    }
+
+    /// <summary>
+    ///     Test that the message of a value of the wrong type in a profile names the key and the value.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_ProfileModeInvalid_MessageNamesKeyAndValue()
+    {
+        // Act: an unknown mode in the first profile
+        var ex = Assert.Throws<LintConfigurationException>(() =>
+            LintConfig.FromYaml("profiles:\n  - glob: docs/**\n    mode: Bogus\n"));
+
+        // Assert: the message quotes the line with the key and the value
+        Assert.Contains("mode: Bogus", ex.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Failed to parse lint configuration YAML text", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that a mapping given for glossary-file is kept as a deferred error, which the
     ///     glossary loader raises when the dictionary check is enabled, so a configuration that
     ///     disables the check still loads.
