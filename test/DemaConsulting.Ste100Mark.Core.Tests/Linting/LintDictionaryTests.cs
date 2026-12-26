@@ -275,6 +275,39 @@ public class LintDictionaryTests
     }
 
     /// <summary>
+    ///     Test that an absolute dictionary file path is used as written, not combined with the
+    ///     configuration directory.
+    /// </summary>
+    [Fact]
+    public void Load_AbsoluteDictionaryFilePath_UsedAsIs()
+    {
+        // Arrange: a dictionary file in one folder, and a configuration directory in another
+        var tempDir = Directory.CreateTempSubdirectory("ste100mark-dict-test-");
+        try
+        {
+            var dictFile = Path.Combine(tempDir.FullName, "elsewhere", "absolute-dictionary.yaml");
+            Directory.CreateDirectory(Path.GetDirectoryName(dictFile)!);
+            File.WriteAllText(dictFile, "froobnicate:\n  - pos: verb\n    alternatives: [configure]\n");
+            var configDirectory = Path.Combine(tempDir.FullName, "config");
+            Directory.CreateDirectory(configDirectory);
+            var config = new LintConfig
+            {
+                Dictionary = new DictionaryConfig { File = dictFile }
+            };
+
+            // Act
+            var dictionary = LintDictionary.Load(config, configDirectory);
+
+            // Assert: the entry from the file at the absolute path is in the dictionary
+            Assert.True(dictionary.TryGetEntry("froobnicate", out _));
+        }
+        finally
+        {
+            Directory.Delete(tempDir.FullName, true);
+        }
+    }
+
+    /// <summary>
     ///     Test that a missing project dictionary file throws InvalidOperationException.
     /// </summary>
     [Fact]

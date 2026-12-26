@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -217,9 +218,16 @@ internal sealed class LintDictionary
         // where projects needing true ASD-STE100 compliance supply their own licensed content.
         if (!string.IsNullOrWhiteSpace(dictionaryConfig?.File))
         {
-            var path = Path.IsPathRooted(dictionaryConfig.File)
-                ? dictionaryConfig.File
-                : Path.Combine(configDirectory, dictionaryConfig.File);
+            string path;
+            try
+            {
+                path = FsPath.Resolve(Path.GetFullPath(configDirectory), dictionaryConfig.File);
+            }
+            catch (PathException ex)
+            {
+                throw new InvalidOperationException(
+                    $"The dictionary file path '{dictionaryConfig.File}' is not valid: {ex.Message}", ex);
+            }
 
             foreach (var entry in LoadDictionaryFile(path))
             {

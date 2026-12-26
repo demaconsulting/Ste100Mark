@@ -10,7 +10,7 @@
   engine is the separate `DemaConsulting.Ste100Mark.Core` library, which the tool references.
 - **languages**: C#
 - **technologies**: .NET 10/11, YamlDotNet, DemaConsulting.PartOfSpeech,
-  Microsoft.Extensions.FileSystemGlobbing, xUnit, Pandoc, WeasyPrint
+  DemaConsulting.FileScope, xUnit, Pandoc, WeasyPrint
 - **packages**: `DemaConsulting.Ste100Mark` → `ste100mark`. The `DemaConsulting.Ste100Mark.Core`
   library is not published on its own yet: it is an internal part of the tool package, and every
   type in it is `internal`.
