@@ -64,6 +64,9 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 /// <example>
 ///     Read the fields of a finding, and the approved terms that back its suggestion:
 ///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     LintResult result = new Linter().Lint("Utilize the tool.", "docs/guide.md");
 ///     foreach (Diagnostic finding in result.Diagnostics)
 ///     {
 ///         string where = finding.Column is int column ? $"{finding.Line}:{column}" : $"{finding.Line}";

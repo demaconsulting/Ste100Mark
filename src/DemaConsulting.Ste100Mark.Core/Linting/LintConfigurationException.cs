@@ -30,8 +30,22 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     a configuration file that does not exist or is not valid YAML, an unknown or ill-typed
 ///     key, a dictionary or glossary file that cannot be read or that conflicts with another
 ///     entry, an invalid profile glob, a malformed file pattern, and an undefined <c>${VAR}</c>
-///     reference. The <see cref="Exception.Message"/> is a complete, human-readable sentence that
-///     already names the offending file or key; a host can show it to the user unchanged.
+///     reference. The <see cref="Exception.Message"/> is a complete, human-readable sentence that a
+///     host can show to the user unchanged. What it names depends on the failure:
+///     </para>
+///     <para>
+///     A message names the file or the source of the configuration where the failure is tied to one: the path
+///     of a file, or the <c>sourceName</c> given to <see cref="LintConfig.FromYaml"/>. A key is named where the
+///     loader checks the key itself, for example <c>dictionary.glossary-file</c> that is neither a path nor
+///     a list of paths, an unknown key of a glossary entry, a <c>pos</c> that is not a part of speech, or a
+///     profile without a <c>glob</c>. A value of the wrong type in a configuration file (an unknown
+///     <c>glossary-mode</c> or <c>default-mode</c> name, or text where a number is expected) is checked by the
+///     YAML reader and not by the key: the message then has the cause, which names the value (for example
+///     "Requested value 'strict' was not found."), the line and column, and the trimmed text of that
+///     line of the YAML in quotes, which names the key (for example <c>glossary-mode: strict</c>). For a
+///     value that is an item of a list, that line holds only the item. A YAML syntax error carries the
+///     position in the message of the YAML reader. Only <see cref="FilePath"/>, <see cref="Line"/>, and
+///     <see cref="Column"/> are structured; do not parse the message.
 ///     </para>
 ///     <para>
 ///     <see cref="FilePath"/>, <see cref="Line"/>, and <see cref="Column"/> are set when the
@@ -49,6 +63,8 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 /// </remarks>
 /// <example>
 ///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
 ///     try
 ///     {
 ///         var linter = Linter.FromConfigFile("docs/.ste100mark.yaml");

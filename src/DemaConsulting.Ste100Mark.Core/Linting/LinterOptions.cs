@@ -31,6 +31,8 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 /// </remarks>
 /// <example>
 ///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
 ///     var options = new LinterOptions { Strict = true, DetailedFindings = true, ContextLines = 3 };
 ///     var linter = Linter.FromDirectory("C:/work/project", options);
 ///     </code>

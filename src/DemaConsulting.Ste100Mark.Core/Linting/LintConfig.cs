@@ -52,6 +52,8 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 /// </remarks>
 /// <example>
 ///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
 ///     var config = new LintConfig { DefaultMode = LintMode.Procedure };
 ///     config.Include.Add("docs/**/*.md");
 ///     config.Exclude.Add("docs/generated/**");
@@ -109,12 +111,38 @@ public sealed class LintConfig
     ///     Gets or sets the writing mode for files that no <see cref="Profile.Mode"/> selects.
     ///     Default <see cref="LintMode.Descriptive"/>. YAML key: <c>default-mode</c>.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The effective mode of a document is decided in this order: the <see cref="Profile.Mode"/>
+    ///     of the first entry of <see cref="Profiles"/>, in declaration order, whose
+    ///     <see cref="Profile.Glob"/> matches the display path of the document and whose mode is not
+    ///     <see langword="null"/>; otherwise this default. A matching profile without a mode is skipped
+    ///     for this decision, but it still adds its rule and dictionary changes. Later profiles that
+    ///     also match are ignored for the mode, even when their mode is different.
+    ///     </para>
+    ///     <para>
+    ///     The display path is the <c>displayPath</c> of <see cref="Linter.Lint"/> (<c>document.md</c>
+    ///     when it is omitted), or, for files, the path relative to the base directory of the run;
+    ///     both are written with forward slashes. The mode only selects the sentence word limit:
+    ///     <see cref="RulesConfig.MaxWordsProcedure"/> or <see cref="RulesConfig.MaxWordsDescriptive"/>.
+    ///     A <see cref="LintResult"/> has no property for the mode that applied; the message of a
+    ///     <c>STE100-4.1</c> finding names it, for example "exceeding the 20-word limit for procedure mode".
+    ///     </para>
+    /// </remarks>
     public LintMode DefaultMode { get; set; } = LintMode.Descriptive;
 
     /// <summary>
     ///     Gets or sets the glob-scoped profiles, evaluated in declaration order. A
     ///     <see langword="null"/> value is treated as empty. YAML key: <c>profiles</c>.
     /// </summary>
+    /// <remarks>
+    ///     Each profile is matched against the display path of the document (see
+    ///     <see cref="Profile.Glob"/>). The first matching profile that has a
+    ///     <see cref="Profile.Mode"/> decides the mode (see <see cref="DefaultMode"/>); the
+    ///     <see cref="Profile.Rules"/> and <see cref="Profile.Dictionary"/> changes of every
+    ///     matching profile apply, in declaration order, with the later profile winning for a rule
+    ///     both set.
+    /// </remarks>
     public IList<Profile> Profiles { get; set; } = new List<Profile>();
 
     /// <summary>

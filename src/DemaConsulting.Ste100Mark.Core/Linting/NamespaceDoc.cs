@@ -41,9 +41,17 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     detailed findings. A <see cref="LintResult"/> carries the <see cref="Diagnostic"/> list and the
 ///     <see cref="LintOutcome"/>, which equals the exit code of the <c>ste100mark</c> tool.
 ///     <see cref="DiagnosticReporter"/> writes the same text and JSON report as the tool.
-///     <see cref="RuleCatalog"/> and <see cref="RuleCodes"/> describe the rules. Every problem the
+///     <see cref="RuleCatalog"/> and <see cref="RuleCodes"/> describe the rules; the remarks of
+///     <see cref="RuleCatalog"/> hold the table of every rule code with its default severity and the
+///     setting that changes it. Every problem the
 ///     user can correct in a configuration, dictionary, or glossary raises a
 ///     <see cref="LintConfigurationException"/>.
+///     </para>
+///     <para>
+///     Three questions that the types answer. Which mode applies to a file: the first matching profile that
+///     has a mode, else the default mode (<see cref="LintConfig.DefaultMode"/>). How to combine several
+///     results into one pass or fail decision and one report: <see cref="LintResult"/>. What a glossary file
+///     and a deprecated-terms file look like: <see cref="DictionaryConfig"/>.
 ///     </para>
 ///     <para>
 ///     The type <see cref="PartOfSpeech"/> in this namespace has the same name as the

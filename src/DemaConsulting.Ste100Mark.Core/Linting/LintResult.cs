@@ -24,6 +24,16 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     The pass or fail outcome of a lint run. The numeric values equal the exit codes of the
 ///     command-line tool, so a host can reproduce them with a cast.
 /// </summary>
+/// <remarks>
+///     <para>
+///     The mapping to the exit code of the <c>ste100mark</c> tool is exact: <see cref="Success"/> is
+///     0, <see cref="Failed"/> is 1, and <see cref="NoFilesMatched"/> is 2. The tool also exits with 1
+///     for an invalid argument and for a <see cref="LintConfigurationException"/>, which the library
+///     throws and does not return as an outcome. The tool makes one lint run, so it never combines
+///     outcomes; see <see cref="LintResult"/> for the rule that gives the same decision for several
+///     results.
+///     </para>
+/// </remarks>
 public enum LintOutcome
 {
     /// <summary>
@@ -62,10 +72,40 @@ public enum LintOutcome
 ///     <see cref="ErrorCount"/> is above 0, or, in strict mode, when <see cref="WarningCount"/> is
 ///     above 0; otherwise <see cref="LintOutcome.Success"/>.
 ///     </para>
+///     <para>
+///     <b>Combining results.</b> Each call of the <see cref="Linter"/> returns its own result. There is no
+///     method that merges results, and a result cannot be created outside the <see cref="Linter"/>.
+///     The <c>ste100mark</c> tool does not combine anything: it makes one run (<c>LintFiles</c> when
+///     the command line has globs, else <c>LintConfiguredFiles</c>) and maps the
+///     <see cref="Outcome"/> of that run to its exit code. To get the decision that one run over all
+///     the documents of several calls would give (the calls must use the same
+///     <see cref="LinterOptions"/>), apply this rule to the results:
+///     <see cref="LintOutcome.Failed"/> when any result is <see cref="LintOutcome.Failed"/> (the error
+///     counts and, in strict mode, the warning counts add up, so this is the same as testing the
+///     sums); otherwise <see cref="LintOutcome.NoFilesMatched"/> when every result is
+///     <see cref="LintOutcome.NoFilesMatched"/>, which means that nothing at all was checked; otherwise
+///     <see cref="LintOutcome.Success"/>. "The worst outcome wins" is therefore not the exact rule: a
+///     <see cref="LintOutcome.NoFilesMatched"/> result next to a result that checked a file does not
+///     fail the combined run, just as one run over both selections would not. If an empty selection
+///     must still fail, test <see cref="NoFilesMatched"/> on each result yourself. In the tool,
+///     <see cref="LintOutcome.Failed"/> (exit code 1) also takes precedence over
+///     <see cref="LintOutcome.NoFilesMatched"/> (exit code 2).
+///     </para>
+///     <para>
+///     For one report, note that <see cref="DiagnosticReporter"/> formats one result. Use one report for each
+///     result (each is complete, and each text report ends with its own summary line), or lint all the files
+///     in one <c>LintFiles</c> call: a configured run plus an explicit run is the list of the include
+///     patterns, then the exclude patterns with a <c>!</c>, then the explicit patterns, because the last
+///     matching pattern wins. Several strings cannot be put into one result; the pass or fail rule above
+///     still applies to them, and the second example shows the reports.
+///     </para>
 /// </remarks>
 /// <example>
 ///     Check a result, list each finding, and reproduce the exit code of the tool:
 ///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     var linter = new Linter();
 ///     LintResult result = linter.Lint("Do not utilize the tool.", "docs/guide.md");
 ///     foreach (Diagnostic finding in result.Diagnostics)
 ///     {
@@ -74,6 +114,53 @@ public enum LintOutcome
 ///
 ///     Console.WriteLine($"{result.ErrorCount} errors, {result.WarningCount} warnings");
 ///     return (int)result.Outcome; // 0 = success, 1 = failed, 2 = no files matched
+///     </code>
+///     Combine several results into one decision. Each result has its own report, and the exit code is the
+///     one that a single run over all the documents would give:
+///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     string root = "C:/work/project";
+///     Linter linter = Linter.FromDirectory(root, new LinterOptions { Strict = true });
+///
+///     // Several calls, one result each: the configured files, some explicit files, and one string.
+///     var results = new List&lt;LintResult&gt;
+///     {
+///         linter.LintConfiguredFiles(root),
+///         linter.LintFiles(["generated/**/*.md"], root),
+///         linter.Lint("Close the valve.", "release-notes.md")
+///     };
+///
+///     // Failed if any result failed; NoFilesMatched only when nothing at all was checked; else Success.
+///     LintOutcome outcome =
+///         results.Any(r => r.Outcome == LintOutcome.Failed) ? LintOutcome.Failed
+///         : results.All(r => r.Outcome == LintOutcome.NoFilesMatched) ? LintOutcome.NoFilesMatched
+///         : LintOutcome.Success;
+///
+///     foreach (LintResult result in results)
+///     {
+///         Console.WriteLine(DiagnosticReporter.Format(result));
+///     }
+///
+///     return (int)outcome;
+///     </code>
+///     Get one report and one outcome for the configured files plus explicit files by linting them in one call:
+///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     string root = "C:/work/project";
+///     LintConfig config = LintConfig.FromFile(Path.Combine(root, LintConfig.DefaultFileName));
+///     var linter = new Linter(config, new LinterOptions { ConfigDirectory = root, Strict = true });
+///
+///     // The include patterns (or every Markdown file), the excludes with a "!", then the explicit patterns:
+///     // the last matching pattern wins, so an explicit file stays selected even when an exclude names it.
+///     var patterns = new List&lt;string&gt;(config.Include.Count > 0 ? config.Include : ["**/*.md"]);
+///     patterns.AddRange(config.Exclude.Select(pattern => "!" + pattern));
+///     patterns.Add("generated/**/*.md");
+///
+///     LintResult result = linter.LintFiles(patterns, root);
+///     Console.WriteLine(DiagnosticReporter.Format(result, new ReportOptions { Format = OutputFormat.Json }));
+///     return (int)result.Outcome;
 ///     </code>
 /// </example>
 public sealed class LintResult

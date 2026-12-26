@@ -44,7 +44,10 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 /// </remarks>
 /// <example>
 ///     <code language="csharp">
-///     LintResult result = linter.LintFiles(["docs/**/*.md"]);
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     var linter = new Linter();
+///     LintResult result = linter.Lint("Utilize the tool.", "docs/guide.md");
 ///     string json = DiagnosticReporter.Format(result, new ReportOptions { Format = OutputFormat.Json });
 ///     DiagnosticReporter.Write(Console.Out, result);
 ///     </code>

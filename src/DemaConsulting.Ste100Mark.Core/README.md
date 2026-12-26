@@ -43,10 +43,126 @@ Console.WriteLine(DiagnosticReporter.Format(all, new ReportOptions { Format = Ou
 return (int)all.Outcome;
 ```
 
+## Outcome, Exit Codes, and Several Results
+
+`LintResult.Outcome` is the exit code of the tool: `Success` is 0 (no error findings, and in strict mode no warnings),
+`Failed` is 1, and `NoFilesMatched` is 2 (the selection matched no file and `AllowEmptySelection` was not set). Strict
+mode only changes the outcome: a warning keeps its `Warn` severity in the findings and the reports.
+
+The tool makes one run, so it never combines results. A program that lints in several calls gets one `LintResult` for
+each call, and there is no method that merges them. The decision that one run over all the documents would give is:
+`Failed` when any result is `Failed`; otherwise `NoFilesMatched` when every result is `NoFilesMatched` (nothing at all
+was checked); otherwise `Success`. Write one report for each result, or lint the configured files and the explicit
+files in one `LintFiles` call to get one report:
+
+```csharp
+using DemaConsulting.Ste100Mark.Core.Linting;
+
+string root = "C:/work/project";
+Linter linter = Linter.FromDirectory(root, new LinterOptions { Strict = true });
+
+// Several calls, one result each.
+var results = new List<LintResult>
+{
+    linter.LintConfiguredFiles(root),
+    linter.LintFiles(["generated/**/*.md"], root),
+    linter.Lint("Close the valve.", "release-notes.md")
+};
+
+// One decision for all of them, and one report for each.
+LintOutcome outcome =
+    results.Any(r => r.Outcome == LintOutcome.Failed) ? LintOutcome.Failed
+    : results.All(r => r.Outcome == LintOutcome.NoFilesMatched) ? LintOutcome.NoFilesMatched
+    : LintOutcome.Success;
+
+foreach (LintResult result in results)
+{
+    Console.WriteLine(DiagnosticReporter.Format(result));
+}
+
+return (int)outcome;
+```
+
+## Rules and Severities
+
+Each finding has a rule code and a severity, `Error` or `Warn`. `RuleCatalogEntry.Title` is the one-line description of
+a rule. The longer explanation is in the `rules` help topic (`Ste100MarkHelp.Catalog.Find("rules")`, with the children
+`rules/length`, `rules/punctuation`, `rules/dictionary`, and `rules/verbs`). `RuleCatalog.Entries` lists the codes, and
+this table has the default severity of each code and the setting that changes it:
+
+| Code | Kind | Severity | Setting that changes it | Meaning |
+| --- | --- | --- | --- | --- |
+| `STE100-4.1` | official | Error | `MaxWordsProcedure`, `MaxWordsDescriptive` | Sentence has too many words |
+| `STE100-8.1` | official | Error | `AllowSemicolons` | Semicolon |
+| `STE100-4.2` | official | Error | `AllowContractions` | Contraction |
+| `STE100-DICT` | mechanical | Error | `Dictionary.Enabled`, `Allow`, `Ignore` | Dictionary or deprecated term |
+| `STE100-ADV-PARA` | advisory | Warn, fixed | `MaxSentencesParagraph` (0 is off) | Paragraph has too many sentences |
+| `STE100-ADV-PASSIVE` | advisory | Warn | `PassiveVoice` | Possible passive voice |
+| `STE100-ADV-COMPLEXVERB` | advisory | Warn | `ComplexVerb` | Perfect or modal-perfect tense |
+| `STE100-ADV-INGFORM` | advisory | Warn | `IngForm` | `-ing` word used as a verb |
+
+`PassiveVoice`, `ComplexVerb`, and `IngForm` take `Severity.Off`, `Severity.Warn`, or `Severity.Error`. The default
+limits are 20 words (procedure mode), 25 words (descriptive mode), and 6 sentences for a paragraph.
+
+## Profiles and Modes
+
+A profile matches the display path of a document: the display path that you give to `Lint`, or the path of a file
+relative to the base directory of the run, with forward slashes. The mode of a document is the `Mode` of the first
+profile, in declaration order, that matches and has a mode; otherwise `DefaultMode`. A matching profile without a mode
+only adds its rule and dictionary changes. The mode only selects the sentence limit, and the message of a `STE100-4.1`
+finding names it ("for procedure mode"). A `LintResult` has no property for the mode.
+
+## Glossary and Deprecated Terms
+
+A glossary file is a YAML map of approved terms. A value is a plain definition, or a map with `definition`, `pos`,
+`variants`, and `visible`. A deprecated-terms file is a map of old terms, each with `use` and an optional `where`:
+
+```yaml
+# glossary.yaml
+Zorbix: The brand name of the pump.
+hydraulic accumulator:
+  definition: A vessel that stores fluid under pressure.
+  pos: noun
+  variants: [hydraulic accumulators]
+bleed:
+  definition: To release trapped air from a hydraulic line.
+  pos: [verb, noun]
+```
+
+```yaml
+# deprecated.yaml
+Product A:
+  use: Product B
+  where: Documents before the 2.0 release.
+```
+
+Name them in the configuration with `dictionary: { glossary-file: glossary.yaml, deprecated-file: deprecated.yaml }`,
+or in code with `config.Dictionary.GlossaryFiles.Add("glossary.yaml")` and
+`config.Dictionary.DeprecatedFiles.Add("deprecated.yaml")`. The API reference page of `DictionaryConfig` has a complete
+example that writes both files and lints a string.
+
+## Help Topics
+
+`Ste100MarkHelp.Catalog` holds the help topics of the library. `Roots` has only the top-level topics; `Cards` has every
+topic, children included. A host that has its own help cards imports `Ste100MarkHelp.Source` into its own source; the
+`DemaConsulting.Ste100Mark.Core.Help` page of the API reference has the complete recipe.
+
+```csharp
+using DemaConsulting.HelpCards.Catalog;
+using DemaConsulting.Ste100Mark.Core.Help;
+
+foreach (HelpCard topic in Ste100MarkHelp.Catalog.Cards)
+{
+    Console.WriteLine($"{topic.Id}: {topic.Summary}");
+}
+```
+
 ## API Reference
 
 The package ships the API reference, with examples and remarks for every public item, in its `api/` folder: start with
-`api/api.md`. A problem in a configuration, dictionary, or glossary raises a `LintConfigurationException`.
+`api/api.md`. A problem in a configuration, dictionary, or glossary raises a `LintConfigurationException`. For a value
+of the wrong type in a configuration file, its message names the value, the line and column, and the text of that line
+of the YAML.
 
 ## License
 

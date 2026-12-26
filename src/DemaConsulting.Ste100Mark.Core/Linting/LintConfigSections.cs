@@ -53,9 +53,15 @@ public enum LintMode
 ///     6-sentence advisory paragraph cap, and <see cref="Severity.Warn"/> for the advisory
 ///     passive-voice, complex-verb, and <c>-ing</c> form heuristics. The mechanical rules (word
 ///     limit, semicolons, contractions) are official STE100 rules and always report as errors;
-///     only the advisory checks have a configurable severity. Instances are plain mutable data:
-///     not thread-safe while being edited, but a <see cref="Linter"/> copies the values it is
-///     given, so later edits never affect an existing linter.
+///     only the passive-voice, complex-verb, and <c>-ing</c> form checks have a configurable
+///     severity (<see cref="Severity.Off"/>, <see cref="Severity.Warn"/>, or
+///     <see cref="Severity.Error"/>). This class does not hold every rule: the dictionary check
+///     (<c>STE100-DICT</c>, always an error) is configured by <see cref="DictionaryConfig"/>, and
+///     the paragraph check (<c>STE100-ADV-PARA</c>) is always a warning and is switched off with
+///     <see cref="MaxSentencesParagraph"/> set to 0. <see cref="RuleCatalog"/> has the table that
+///     maps every rule code to its default severity and its setting. Instances are plain mutable
+///     data: not thread-safe while being edited, but a <see cref="Linter"/> copies the values it
+///     is given, so later edits never affect an existing linter.
 /// </remarks>
 public sealed class RulesConfig
 {
@@ -256,10 +262,37 @@ public sealed class DictionaryOverride
 ///     folder that legitimately uses "shall". <see cref="Mode"/> is resolved by
 ///     first-declared-match-wins, while <see cref="Rules"/> and <see cref="Dictionary"/> deltas
 ///     from every matching profile are layered together, so a file can take its mode from one
-///     profile and a dictionary allowance from another. The glob is matched against the file's
-///     path relative to the base directory of the lint run, written with forward slashes.
-///     Instances are plain mutable data and not thread-safe while being edited.
+///     profile and a dictionary allowance from another. The glob is matched against the display
+///     path of the document: the <c>displayPath</c> of <see cref="Linter.Lint"/>, or, for files,
+///     the path relative to the base directory of the run, written with forward slashes. The exact
+///     rule for the mode is in <see cref="LintConfig.DefaultMode"/>: the first matching profile that
+///     has a mode wins, a matching profile without a mode is skipped for the mode, and the default
+///     mode applies when none is left. Instances are plain mutable data and not thread-safe while
+///     being edited.
 /// </remarks>
+/// <example>
+///     A sentence of 24 words is too long in procedure mode (limit 20) but not in descriptive mode
+///     (limit 25). The first profile has no mode, so it only changes a rule; the second profile
+///     decides the mode of the files below <c>docs/procedures</c>:
+///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     var config = new LintConfig { DefaultMode = LintMode.Descriptive };
+///     config.Profiles.Add(new Profile
+///     {
+///         Glob = "docs/procedures/**",
+///         Rules = new RulesOverride { PassiveVoice = Severity.Off }
+///     });
+///     config.Profiles.Add(new Profile { Glob = "docs/procedures/**", Mode = LintMode.Procedure });
+///     var linter = new Linter(config);
+///
+///     string text = "Open the valve and then close the valve and then open the pump and then close the pump "
+///         + "and then stop the motor now.";
+///     LintResult procedure = linter.Lint(text, "docs/procedures/start.md"); // STE100-4.1, procedure mode
+///     LintResult overview = linter.Lint(text, "docs/overview.md");           // default mode: no finding
+///     Console.WriteLine($"{procedure.Diagnostics.Count} finding(s) and {overview.Diagnostics.Count} finding(s)");
+///     </code>
+/// </example>
 public sealed class Profile
 {
     /// <summary>
@@ -287,6 +320,11 @@ public sealed class Profile
     ///     Gets or sets the mode applied to files matching <see cref="Glob"/>, or
     ///     <see langword="null"/> to leave the mode to the default mode or another matching profile.
     /// </summary>
+    /// <remarks>
+    ///     Only the first profile, in declaration order, that matches the display path and has a
+    ///     mode decides the mode; a later matching profile with another mode is ignored. See
+    ///     <see cref="LintConfig.DefaultMode"/> for the complete rule.
+    /// </remarks>
     public LintMode? Mode { get; set; }
 
     /// <summary>
@@ -419,6 +457,41 @@ public enum GlossaryPartOfSpeech
 ///     such conflicts raise a <see cref="LintConfigurationException"/> when a <see cref="Linter"/>
 ///     is created. Instances are plain mutable data and not thread-safe while being edited.
 /// </remarks>
+/// <example>
+///     Three approved terms: a plain definition (a noun), an entry with a part of speech and a variant, and
+///     an entry with two parts of speech. The same terms in a <c>.ste100mark.yaml</c> or in a glossary file are:
+///     <code language="yaml">
+///     Zorbix: The brand name of the pump.
+///     hydraulic accumulator:
+///       definition: A vessel that stores fluid under pressure.
+///       pos: noun
+///       variants: [hydraulic accumulators]
+///     bleed:
+///       definition: To release trapped air from a hydraulic line.
+///       pos: [verb, noun]
+///     </code>
+///     In code, set the entries of <see cref="DictionaryConfig.Glossary"/>:
+///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     var config = new LintConfig();
+///     config.Dictionary.Glossary["Zorbix"] = new GlossaryEntry("The brand name of the pump.");
+///     config.Dictionary.Glossary["hydraulic accumulator"] =
+///         new GlossaryEntry("A vessel that stores fluid under pressure.")
+///         {
+///             PartsOfSpeech = { GlossaryPartOfSpeech.Noun },
+///             Variants = { "hydraulic accumulators" }
+///         };
+///     config.Dictionary.Glossary["bleed"] = new GlossaryEntry("To release trapped air from a hydraulic line.")
+///     {
+///         PartsOfSpeech = { GlossaryPartOfSpeech.Verb, GlossaryPartOfSpeech.Noun }
+///     };
+///
+///     var linter = new Linter(config);
+///     LintResult result = linter.Lint("Bleed the hydraulic accumulator. Zorbix is a pump.", "docs/guide.md");
+///     Console.WriteLine(DiagnosticReporter.Format(result));
+///     </code>
+/// </example>
 public sealed class GlossaryEntry
 {
     /// <summary>
@@ -506,7 +579,75 @@ public sealed class GlossaryEntry
 ///     <see cref="Linter.FromConfigFile"/>). Instances are plain mutable data and not thread-safe
 ///     while being edited; a <see cref="Linter"/> copies the values it is given.
 ///     </para>
+///     <para>
+///     <b>The glossary file.</b> A file named by <see cref="GlossaryFiles"/> is a YAML map. Each key is an
+///     approved term, and each value is either the definition as a plain string, or a map with
+///     <c>definition</c> (required), <c>pos</c> (one of <c>noun</c>, <c>verb</c>, <c>adjective</c>,
+///     <c>adverb</c>, <c>proper-noun</c>, or a list of them; default <c>noun</c>), <c>variants</c> (a list of
+///     other spellings of the whole term), and <c>visible</c> (<c>true</c> or <c>false</c>; default
+///     <c>true</c>). Any other key is an error. The inline <see cref="Glossary"/> uses the same form.
+///     </para>
+///     <para>
+///     <b>The deprecated-terms file.</b> A file named by <see cref="DeprecatedFiles"/> is a YAML map. Each key is
+///     an old term, and each value is a map with <c>use</c> (required: the term to use instead) and
+///     <c>where</c> (optional: where the old term applies). A string value or any other key is an error. A
+///     use of the old term is reported by <c>STE100-DICT</c> as "Avoid 'old'; use 'new' instead.". A term
+///     cannot be both approved and deprecated, and an approved term cannot be a dictionary entry: such a
+///     conflict raises a <see cref="LintConfigurationException"/> when the <see cref="Linter"/> is created.
+///     </para>
 /// </remarks>
+/// <example>
+///     A complete, runnable setup with a glossary file (a plain definition, an entry with a part of speech and
+///     a variant, and an entry with two parts of speech) and a deprecated-terms file. The example writes the
+///     two files to a folder, names them in the configuration, and lints a string:
+///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     string folder = Path.Combine(Path.GetTempPath(), "ste100mark-glossary-example");
+///     Directory.CreateDirectory(folder);
+///
+///     // glossary.yaml: the approved terms. The key is the term.
+///     File.WriteAllText(Path.Combine(folder, "glossary.yaml"), """
+///         # A plain string is the definition of a noun.
+///         Zorbix: The brand name of the pump.
+///         # An object can add pos, variants, and visible.
+///         hydraulic accumulator:
+///           definition: A vessel that stores fluid under pressure.
+///           pos: noun
+///           variants: [hydraulic accumulators]
+///         bleed:
+///           definition: To release trapped air from a hydraulic line.
+///           pos: [verb, noun]
+///         """);
+///
+///     // deprecated.yaml: old terms. 'use' is required; 'where' is optional.
+///     File.WriteAllText(Path.Combine(folder, "deprecated.yaml"), """
+///         Product A:
+///           use: Product B
+///           where: Documents before the 2.0 release.
+///         sub-assembly:
+///           use: assembly
+///         """);
+///
+///     // The same keys as the dictionary section of a .ste100mark.yaml:
+///     //   dictionary:
+///     //     glossary-file: glossary.yaml
+///     //     deprecated-file: deprecated.yaml
+///     //     glossary-mode: hard
+///     var config = new LintConfig();
+///     config.Dictionary.GlossaryFiles.Add("glossary.yaml");
+///     config.Dictionary.DeprecatedFiles.Add("deprecated.yaml");
+///     config.Dictionary.GlossaryMode = GlossaryModeSetting.Hard;
+///
+///     // Relative paths start at the ConfigDirectory.
+///     var linter = new Linter(config, new LinterOptions { ConfigDirectory = folder });
+///     LintResult result = linter.Lint("Bleed the hydraulic accumulator. Remove the sub-assembly of Product A.", "docs/guide.md");
+///
+///     // Two findings, both STE100-DICT: "Avoid 'sub-assembly'; use 'assembly' instead." and
+///     // "Avoid 'Product A'; use 'Product B' instead.". The approved terms are never reported.
+///     Console.WriteLine(DiagnosticReporter.Format(result));
+///     </code>
+/// </example>
 public sealed class DictionaryConfig
 {
     /// <summary>

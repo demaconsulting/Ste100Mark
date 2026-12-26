@@ -44,7 +44,7 @@ namespace DemaConsulting.Ste100Mark.Core.Help;
 ///         A host that adds its own cards creates its own source that imports <see cref="Source"/>, so that its
 ///         overlay cards can extend library cards with <c>extends:</c> and its links can name them, and builds one
 ///         catalog: <c>HelpCatalog.Create(b =&gt; Ste100MarkHelp.Configure(b).AddSource(hostSource))</c>. The
-///         <c>ste100mark</c> tool does exactly this.
+///         <c>ste100mark</c> tool does exactly this. The <c>Help</c> namespace page has the complete recipe.
 ///     </para>
 ///     <para>
 ///         Every member is immutable and safe to use from several threads. <see cref="Catalog"/> is built once, on
@@ -52,21 +52,40 @@ namespace DemaConsulting.Ste100Mark.Core.Help;
 ///     </para>
 /// </remarks>
 /// <example>
-///     Print the summary of every topic of the library, and one card as text:
+///     Print the summary of every topic of the library, children included, and one card as text.
+///     <c>Roots</c> lists only the top-level topics (<c>rules</c>, <c>configuration</c>, and so on), so a
+///     program that must show every topic reads <c>Cards</c>, which lists all the visible cards depth first
+///     (<c>rules</c>, <c>rules/dictionary</c>, <c>rules/length</c>, and so on), or reads
+///     <c>GetChildren</c> for the subtopics of one card:
 ///     <code language="csharp">
+///     using DemaConsulting.HelpCards.Catalog;
 ///     using DemaConsulting.HelpCards.Presentation;
 ///     using DemaConsulting.Ste100Mark.Core.Help;
 ///
-///     var catalog = Ste100MarkHelp.Catalog;
-///     foreach (var root in catalog.Roots)
+///     HelpCatalog catalog = Ste100MarkHelp.Catalog;
+///
+///     // Only the top-level topics.
+///     foreach (HelpCard root in catalog.Roots)
 ///     {
 ///         Console.WriteLine($"{root.Id}: {root.Summary}");
 ///     }
 ///
-///     var library = catalog.Find("library");
-///     if (library != null)
+///     // Every topic: the roots and all their children, depth first.
+///     foreach (HelpCard card in catalog.Cards)
 ///     {
-///         Console.WriteLine(catalog.Render(library, new HelpRenderOptions { Format = HelpFormat.Text }));
+///         Console.WriteLine($"{card.Id}: {card.Summary}");
+///     }
+///
+///     // The subtopics of one topic, and one topic as text.
+///     HelpCard? rules = catalog.Find("rules");
+///     if (rules != null)
+///     {
+///         foreach (HelpCard child in catalog.GetChildren(rules))
+///         {
+///             Console.WriteLine($"  {child.Id}");
+///         }
+///
+///         Console.WriteLine(catalog.Render(rules, new HelpRenderOptions { Format = HelpFormat.Text }));
 ///     }
 ///     </code>
 /// </example>
@@ -125,6 +144,8 @@ public static class Ste100MarkHelp
     /// <remarks>
     ///     Use <c>Filter</c> on it to give a reader only some tags (see <see cref="HelpTags"/>), <c>Find</c> to
     ///     resolve a path such as <c>rules/length</c>, and <c>Render</c> to write a card as text, Markdown, or JSON.
+    ///     <c>Roots</c> holds only the top-level topics (the same as <see cref="RootIds"/>); <c>Cards</c> holds every
+    ///     topic, the children too, and <c>GetChildren</c> the subtopics of one card.
     ///     The catalog is immutable, so one instance serves every thread.
     /// </remarks>
     /// <exception cref="HelpCatalogException">

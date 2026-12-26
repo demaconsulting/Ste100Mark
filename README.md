@@ -169,7 +169,8 @@ return (int)all.Outcome;
 A problem in a configuration, dictionary, or glossary raises a `LintConfigurationException`. The package ships its API
 reference, with examples for every public item, in `api/api.md`. The [Library chapter][link-guide-library] of the
 User Guide explains the configuration, file selection, cancellation, reports, help topics, exceptions, and thread
-safety.
+safety. It also has the table of every rule code with its default severity and setting, the rule for the writing mode
+of a file, and the way to combine several results into one pass or fail decision.
 
 ## Learn More
 

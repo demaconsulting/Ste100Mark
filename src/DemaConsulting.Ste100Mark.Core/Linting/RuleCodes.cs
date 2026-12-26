@@ -26,8 +26,10 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 /// </summary>
 /// <remarks>
 ///     This registry only holds the code strings. <see cref="RuleCatalog"/> additionally holds each
-///     code's title, classification (official, mechanical, or advisory), suggestion kind, and
-///     applicable modes. The codes are stable identifiers: a code never changes meaning, so a
+///     code's title (its human-readable description), classification (official, mechanical, or
+///     advisory), suggestion kind, and applicable modes. The default severity of each code and the
+///     setting that changes it are in the table in the remarks of <see cref="RuleCatalog"/>. The
+///     codes are stable identifiers: a code never changes meaning, so a
 ///     caller can store them in a baseline or suppression file. All members are constants and the
 ///     class is thread-safe.
 /// </remarks>

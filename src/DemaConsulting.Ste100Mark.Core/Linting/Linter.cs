@@ -54,6 +54,21 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     repeats the configuration and glossary work for nothing.
 ///     </para>
 ///     <para>
+///     <b>Which mode applies.</b> A document is checked in one <see cref="LintMode"/>, chosen from its
+///     display path: the <see cref="Profile.Mode"/> of the first profile, in declaration order, that
+///     matches the path and has a mode, or else <see cref="LintConfig.DefaultMode"/>. The display path
+///     is the <c>displayPath</c> of <see cref="Lint"/>, or, for files, the path relative to the base
+///     directory of the run, written with forward slashes. A result does not report the mode; the
+///     message of a <c>STE100-4.1</c> finding names it (for example "for procedure mode"). See
+///     <see cref="LintConfig.DefaultMode"/> for the exact rule.
+///     </para>
+///     <para>
+///     <b>Several calls, one decision.</b> Each lint call returns its own <see cref="LintResult"/>, and
+///     there is no method that merges results. <see cref="LintResult"/> states the rule that gives the
+///     pass or fail decision of the command-line tool for several results, and shows how to write one
+///     report for several selections.
+///     </para>
+///     <para>
 ///     <b>Side effects.</b> The factory methods and the constructor read files (configuration,
 ///     dictionary, glossary, deprecated terms) and expand <c>${VAR}</c> references in glossary and
 ///     deprecated-terms paths from the environment. The file-linting methods read the selected
@@ -63,6 +78,8 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 /// </remarks>
 /// <example>
 ///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
 ///     // Lint a string with a configuration built in code.
 ///     var config = new LintConfig { DefaultMode = LintMode.Procedure };
 ///     var linter = new Linter(config, new LinterOptions { Strict = true });
@@ -281,8 +298,11 @@ public sealed class Linter
     /// <param name="displayPath">
     ///     The path reported in <see cref="Diagnostic.File"/> and matched against the globs of the
     ///     configuration's profiles, written relative to the project root (backslashes are changed to
-    ///     forward slashes). <see langword="null"/> means <c>document.md</c>. It names the document
-    ///     only; no file is read.
+    ///     forward slashes). The first profile that matches and has a mode decides the
+    ///     <see cref="LintMode"/>, and every matching profile adds its rule and dictionary changes
+    ///     (see <see cref="LintConfig.DefaultMode"/>); with no matching profile, or <see langword="null"/>
+    ///     (which means <c>document.md</c>), the default mode and the global rules apply. It names the
+    ///     document only; no file is read.
     /// </param>
     /// <returns>
     ///     The result for the one document. <see cref="LintResult.Files"/> holds the display path,
