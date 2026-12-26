@@ -5,6 +5,7 @@ resource-path:
   - docs/verification/ste100-mark/cli
   - docs/verification/ste100-mark/self-test
   - docs/verification/ste100-mark/utilities
+  - docs/verification/ste100-mark-core
   - docs/verification/ots
   - docs/verification/ots/tools
   - docs/template
@@ -17,11 +18,12 @@ input-files:
   - docs/verification/ste100-mark/cli.md
   - docs/verification/ste100-mark/cli/context.md
   - docs/verification/ste100-mark/cli/help-command.md
-  - docs/verification/ste100-mark/linting.md
   - docs/verification/ste100-mark/self-test.md
   - docs/verification/ste100-mark/self-test/validation.md
   - docs/verification/ste100-mark/utilities.md
   - docs/verification/ste100-mark/utilities/path-helpers.md
+  - docs/verification/ste100-mark-core.md
+  - docs/verification/ste100-mark-core/linting.md
   - docs/verification/ots.md
   - docs/verification/ots/help-cards.md
   - docs/verification/ots/file-system-globbing.md

@@ -3,7 +3,8 @@
 ### Verification Approach
 
 The `Cli` subsystem is verified by integration tests defined in `CliSubsystemTests.cs`, plus
-selected lint-flow unit tests in `LinterTests.cs` for behaviors whose externally visible effect is
+selected lint-flow unit tests in `LinterTests.cs` (in the Ste100MarkCore test project, run against
+a test host that mirrors `Context`) for behaviors whose externally visible effect is
 produced only when the parsed CLI state reaches the lint orchestrator. Each integration test
 exercises `Context.Create` and `Program.Run` together, treating the pair as the observable
 subsystem interface. Tests pass controlled argument arrays and assert on captured console output,

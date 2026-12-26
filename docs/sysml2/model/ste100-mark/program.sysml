@@ -2,8 +2,6 @@ package Ste100Mark_Program {
     private import SoftwareItemMetadata::*;
     private import Ste100Mark_Context::*;
     private import Ste100Mark_HelpCommand::*;
-    private import Ste100Mark_Linter::*;
-    private import Ste100Mark_RuleCatalog::*;
     private import Ste100Mark_Validation::*;
 
     part def Program {
@@ -20,10 +18,11 @@ package Ste100Mark_Program {
 
     // Program answers the help command through HelpCommand, reads parsed flags and writes output
     // through Context, prints the rule catalog, runs self-validation, and dispatches the default
-    // path to the Linter.
+    // path to the Linter. The Linter and the RuleCatalog are units of the Ste100MarkCore system,
+    // so they are qualified.
     dependency Program to HelpCommand;
     dependency Program to Context;
-    dependency Program to Linter;
-    dependency Program to RuleCatalog;
+    dependency Program to Ste100MarkCore_Linter::Linter;
+    dependency Program to Ste100MarkCore_RuleCatalog::RuleCatalog;
     dependency Program to Validation;
 }

@@ -265,41 +265,21 @@ sections:
           - Ste100Mark-Context-ArgumentParsing
           - Ste100Mark-Context-GlobArgumentParsing
           - Ste100Mark-Utilities-SafePaths
-          - Ste100Mark-Linting-WordLimits
-          - Ste100Mark-Linting-Semicolons
-          - Ste100Mark-Linting-Contractions
-          - Ste100Mark-Linting-ParagraphAdvisory
-          - Ste100Mark-Linting-PassiveVoiceAdvisory
-          - Ste100Mark-Linting-ComplexVerbAdvisory
-          - Ste100Mark-Linting-IngFormAdvisory
-          - Ste100Mark-Linting-Dictionary
-          - Ste100Mark-Linting-DictionaryDisable
-          - Ste100Mark-Linting-DictionaryWordForms
-          - Ste100Mark-Linting-DictionaryWordForms-ParticipleRole
-          - Ste100Mark-Linting-DictionaryWordForms-Precedence
-          - Ste100Mark-Linting-DictionaryWordForms-Diagnostics
-          - Ste100Mark-Linting-DictionaryWordForms-Switch
-          - Ste100Mark-Linting-DictionaryWordForms-FragmentGuard
-          - Ste100Mark-Linting-DictionaryWordForms-SplitPhrasal
-          - Ste100Mark-Linting-DictionaryWordForms-HyphenatedPrefix
-          - Ste100Mark-Linting-DictionaryWordForms-CompoundIrregular
-          - Ste100Mark-Linting-InlineCodeSpans
-          - Ste100Mark-Linting-DictionaryPos
-          - Ste100Mark-Linting-DictionaryPos-Suppression
-          - Ste100Mark-Linting-DictionaryPos-Ambiguous
-          - Ste100Mark-Linting-ProjectGlossary
-          - Ste100Mark-Linting-GlossaryPhraseAllowance
-          - Ste100Mark-Linting-ExplicitPhraseAllowance
-          - Ste100Mark-Linting-DeprecatedTerms
-          - Ste100Mark-Linting-AccurateLineNumbers
-          - Ste100Mark-Linting-WrappedListItemPhraseMatching
-          - Ste100Mark-Linting-FrontMatter
-          - Ste100Mark-Linting-ExitCode
-          - Ste100Mark-Linting-CliIntegration
+          - Ste100MarkCore-System-StructuralRules
+          - Ste100MarkCore-System-Vocabulary
+          - Ste100MarkCore-System-FileSelection
+          - Ste100MarkCore-System-ExitStatus
         tests:
           - Ste100Mark_LintCleanFile_ReturnsZeroExitCode
           - Ste100Mark_LintFileWithSemicolon_ReportsErrorAndReturnsNonZero
           - Ste100Mark_LintDictionaryTermWithPartOfSpeechResolution_ReportsOnlyDisallowedOrAmbiguousUsage
+          - Ste100Mark_LintInflectedDictionaryTerm_FlaggedUnlessWordFormsDisabled
+          - Ste100Mark_LintWordFormCoverage_FlagsSplitHyphenAndCompoundForms
+          - Ste100Mark_LintWithGlossaryFile_TermNotFlaggedAndExitZero
+          - Ste100Mark_LintWithGlossaryAbsolutePath_Works
+          - Ste100Mark_LintWithConflictingGlossaryFiles_ReturnsNonZeroNamingTermAndPaths
+          - Ste100Mark_LintWithEmptyGlossaryGlob_ReturnsNonZero
+          - Ste100Mark_LintWithDeprecatedFile_ReportsUseSuggestion
       - id: Ste100Mark-System-LintConfig
         title: >-
           The tool shall load lint configuration (include/exclude scope, default mode, rule
@@ -316,8 +296,7 @@ sections:
           - Ste100Mark-Program-ExitCode-ConfigError
           - Ste100Mark-Cli-Config
           - Ste100Mark-Context-ConfigArgumentParsing
-          - Ste100Mark-Linting-Configuration
-          - Ste100Mark-Linting-Profiles
+          - Ste100MarkCore-System-Configuration
         tests:
           - Ste100Mark_LintWithMissingConfigFile_ReturnsNonZeroWithErrorMessage
 
@@ -332,7 +311,7 @@ sections:
         children:
           - Ste100Mark-Cli-Format
           - Ste100Mark-Context-FormatArgumentParsing
-          - Ste100Mark-Linting-OutputFormats
+          - Ste100MarkCore-System-Reporting
         tests:
           - Ste100Mark_LintWithJsonFormat_ProducesSingleValidJsonDocument
 
@@ -350,14 +329,11 @@ sections:
           - Ste100Mark-Cli-FormatJsonDetailed
           - Ste100Mark-Cli-ContextLines
           - Ste100Mark-Context-ContextLinesArgumentParsing
-          - Ste100Mark-Linting-DetailedOutput
-          - Ste100Mark-Linting-DetailedOutput-Compatibility
-          - Ste100Mark-Linting-DetailedOutput-Evidence
-          - Ste100Mark-Linting-DetailedOutput-Confidence
-          - Ste100Mark-Linting-DetailedOutput-SuppressionHints
-          - Ste100Mark-Linting-DetailedOutput-Context
+          - Ste100MarkCore-System-DetailedReporting
         tests:
           - Ste100Mark_LintWithJsonDetailed_WritesValidDetailedDocument
+          - Ste100Mark_LintDefaultOutputs_Unchanged
+          - Ste100Mark_LintWithJsonDetailed_DefaultTextAndJsonUnchanged
 
       - id: Ste100Mark-System-LintReportedFiles
         title: >-
@@ -371,7 +347,7 @@ sections:
           drift-prone logic from callers.
         tags: [system]
         children:
-          - Ste100Mark-Linting-ReportedFiles
+          - Ste100MarkCore-System-Reporting
         tests:
           - Ste100Mark_LintWithJsonFormat_ReportsCheckedFilesArray
 
@@ -386,6 +362,7 @@ sections:
         children:
           - Ste100Mark-Cli-Strict
           - Ste100Mark-Context-StrictArgumentParsing
+          - Ste100MarkCore-System-ExitStatus
         tests:
           - Ste100Mark_LintWithStrictFlag_PromotesWarningsToFailure
 
@@ -406,10 +383,11 @@ sections:
           - Ste100Mark-Cli-AllowEmpty
           - Ste100Mark-Context-AllowEmptyArgumentParsing
           - Ste100Mark-Context-NoFilesMatchedExitCode
-          - Ste100Mark-Linting-EmptyFileSet
+          - Ste100MarkCore-System-FileSelection
         tests:
           - Ste100Mark_LintWithNoMatchingFiles_ReturnsNoFilesMatchedExitCode
           - Ste100Mark_LintWithNoMatchingFilesAndAllowEmpty_ReturnsZeroExitCode
+          - Ste100Mark_LintWithNoMatchingFilesJsonFormat_ReportsNoFilesMatchedTrue
 
       - id: Ste100Mark-System-ListRules
         title: >-
@@ -427,6 +405,6 @@ sections:
           - Ste100Mark-Program-ListRules
           - Ste100Mark-Cli-ListRules
           - Ste100Mark-Context-ListRulesArgumentParsing
-          - Ste100Mark-Linting-RuleCatalog
+          - Ste100MarkCore-System-RuleCatalog
         tests:
           - Ste100Mark_ListRulesFlag_Provided_OutputsRuleCatalogJson

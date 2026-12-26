@@ -188,6 +188,7 @@ sections:
                   programmatically via the process exit code.
                 tests:
                   - Context_WriteError_SetsErrorExitCode
+                  - Context_MarkFailure_SetsExitCodeWithoutConsoleOutput
 
               - id: Ste100Mark-Context-NoFilesMatchedExitCode
                 title: >-

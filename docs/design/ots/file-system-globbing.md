@@ -19,8 +19,8 @@ first-match-wins mode override patterns used by the `Linting` subsystem.
 
 ### Integration Pattern
 
-Microsoft.Extensions.FileSystemGlobbing is consumed as a NuGet package reference in the main
-application project. `LintConfig.ResolveMode` constructs a short-lived `Matcher` for each
+Microsoft.Extensions.FileSystemGlobbing is consumed as a NuGet package reference in the
+Ste100MarkCore library project. `LintConfig.ResolveMode` constructs a short-lived `Matcher` for each
 override glob and checks whether a relative file path matches it. `Linter.ResolveFiles`
 constructs a `Matcher` for the effective include/exclude set and executes it against the
 current working directory through `DirectoryInfoWrapper`. The library is used synchronously,

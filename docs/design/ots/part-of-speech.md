@@ -24,7 +24,8 @@ library and, before that, a regex-based heuristic.
 
 ### Integration Pattern
 
-The package is consumed as a NuGet package reference in the main application project, so it is a NuGet dependency of the
+The package is consumed as a NuGet package reference in the Ste100MarkCore library project, and the tool
+project reaches it through its project reference to the library, so it is a runtime dependency of the
 Ste100Mark tool package. Because the package is a .NET tool, the dependency assembly is bundled with the tool under
 `tools/<tfm>/any/` in the NuGet package. The `DemaConsulting.PartOfSpeech` assembly embeds its model: the lexicon and
 tagger weights. `PartOfSpeechResolver` splits the prose segment into sentences with the repository's own sentence rule,

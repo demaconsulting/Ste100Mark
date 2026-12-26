@@ -1,0 +1,184 @@
+---
+# Ste100MarkCore System-Level Requirements
+#
+# PURPOSE:
+# - Define system-level requirements for the Ste100MarkCore library: the lint engine that the
+#   Ste100Mark command-line tool hosts
+# - Derive them from the lint requirements of the Ste100Mark system, which needs this behavior
+#   from the library and links to these requirements as children
+# - Validate them through system tests that lint real Markdown files through the library entry
+#   point (see Ste100MarkCoreTests.cs), with a test host in place of the command line
+
+sections:
+  - title: Ste100MarkCore Requirements
+    requirements:
+      - id: Ste100MarkCore-System-StructuralRules
+        title: >-
+          The library shall check the prose of Markdown files against the ASD-STE100 structural
+          rules and the advisory prose heuristics, and report each finding with a rule code, a
+          severity, and the source line.
+        justification: |
+          The tool lints Markdown prose against ASD-STE100-style rules and reports each violation
+          with a rule code and severity. This behavior comes from the library. Sentence length,
+          semicolons, contractions, and the advisory heuristics are the rules that need no
+          vocabulary, and each finding must point to the line that the author has to edit.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-WordLimits
+          - Ste100MarkCore-Linting-Semicolons
+          - Ste100MarkCore-Linting-Contractions
+          - Ste100MarkCore-Linting-ParagraphAdvisory
+          - Ste100MarkCore-Linting-PassiveVoiceAdvisory
+          - Ste100MarkCore-Linting-ComplexVerbAdvisory
+          - Ste100MarkCore-Linting-IngFormAdvisory
+          - Ste100MarkCore-Linting-InlineCodeSpans
+          - Ste100MarkCore-Linting-FrontMatter
+          - Ste100MarkCore-Linting-AccurateLineNumbers
+        tests:
+          - Ste100MarkCore_StructuralRules_FileWithViolations_ReportsRuleCodesAndLines
+
+      - id: Ste100MarkCore-System-Vocabulary
+        title: >-
+          The library shall check the prose of Markdown files against the effective vocabulary
+          policy of the project, and report each disallowed term with its approved alternative.
+        justification: |
+          Vocabulary control is central to Simplified Technical English, and the tool reports
+          each disallowed term with an alternative. The effective policy combines the embedded
+          illustrative dictionary, project dictionary files and inline entries, a project
+          glossary, deprecated terms, and phrase allowances, and the library must apply it with
+          part-of-speech gating so that a legal use of a word is not reported.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-Dictionary
+          - Ste100MarkCore-Linting-DictionaryDisable
+          - Ste100MarkCore-Linting-DictionaryWordForms
+          - Ste100MarkCore-Linting-DictionaryWordForms-ParticipleRole
+          - Ste100MarkCore-Linting-DictionaryWordForms-Precedence
+          - Ste100MarkCore-Linting-DictionaryWordForms-Diagnostics
+          - Ste100MarkCore-Linting-DictionaryWordForms-Switch
+          - Ste100MarkCore-Linting-DictionaryWordForms-FragmentGuard
+          - Ste100MarkCore-Linting-DictionaryWordForms-SplitPhrasal
+          - Ste100MarkCore-Linting-DictionaryWordForms-HyphenatedPrefix
+          - Ste100MarkCore-Linting-DictionaryWordForms-CompoundIrregular
+          - Ste100MarkCore-Linting-DictionaryPos
+          - Ste100MarkCore-Linting-DictionaryPos-Suppression
+          - Ste100MarkCore-Linting-DictionaryPos-Ambiguous
+          - Ste100MarkCore-Linting-ProjectGlossary
+          - Ste100MarkCore-Linting-GlossaryPhraseAllowance
+          - Ste100MarkCore-Linting-ExplicitPhraseAllowance
+          - Ste100MarkCore-Linting-DeprecatedTerms
+          - Ste100MarkCore-Linting-WrappedListItemPhraseMatching
+        tests:
+          - Ste100MarkCore_Vocabulary_DisallowedTerm_ReportsFindingWithAlternative
+
+      - id: Ste100MarkCore-System-Configuration
+        title: >-
+          The library shall load the lint configuration (file scope, default mode, rule tuning,
+          dictionary settings, and glob-scoped profiles) from a YAML file, shall use an explicit
+          configuration file path when one is given, and shall report a missing configuration
+          file as a failure.
+        justification: |
+          Projects need a repeatable, human-editable way to control file scope, writing mode,
+          rule severity, and vocabulary policy without recompiling the tool, and a caller must be
+          able to select a specific configuration file for one run and get clear feedback when
+          that file does not exist. Profiles let one configuration serve different document
+          types.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-Configuration
+          - Ste100MarkCore-Linting-Profiles
+        tests:
+          - Ste100MarkCore_Configuration_ExplicitConfigFile_AppliesSettings
+          - Ste100MarkCore_Configuration_ProfileGlob_AppliesModeToMatchingFilesOnly
+          - Ste100MarkCore_Configuration_MissingConfigFile_ReportsErrorAndFails
+
+      - id: Ste100MarkCore-System-FileSelection
+        title: >-
+          The library shall select the files to check from positional glob patterns or from the
+          configured include and exclude patterns, and shall treat a selection that matches no
+          file as a distinct failure unless the caller accepts an empty selection.
+        justification: |
+          A caller must be able to choose the files of each run. An empty selection looks like a
+          clean pass to a caller that only inspects the exit status, so a mistyped pattern or a
+          moved folder could silently pass a CI job that checked nothing. A distinct failure
+          makes the condition visible, and an opt-out serves a selection that is legitimately
+          empty.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-FileSelection
+          - Ste100MarkCore-Linting-EmptyFileSet
+        tests:
+          - Ste100MarkCore_FileSelection_PositionalGlob_ChecksMatchingFilesOnly
+          - Ste100MarkCore_FileSelection_NoMatchingFiles_ReturnsNoFilesMatchedExitCode
+          - Ste100MarkCore_FileSelection_NoMatchingFilesWithAllowEmpty_Succeeds
+
+      - id: Ste100MarkCore-System-Reporting
+        title: >-
+          The library shall report the findings of a run as human-readable text by default and as
+          one structured JSON document on request, and the JSON document shall list every file
+          that was checked.
+        justification: |
+          People need readable console output, and CI systems need a stable machine-readable
+          schema without banner text mixed in. A caller that attributes findings to files needs
+          the list of checked files, so that it does not repeat the file selection logic of the
+          library.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-OutputFormats
+          - Ste100MarkCore-Linting-ReportedFiles
+        tests:
+          - Ste100MarkCore_Reporting_TextFormat_WritesFindingLinesAndSummary
+          - Ste100MarkCore_Reporting_JsonFormat_WritesSingleDocumentListingCheckedFiles
+
+      - id: Ste100MarkCore-System-DetailedReporting
+        title: >-
+          The library shall, only when the detailed JSON format is requested, report each
+          dictionary finding with its sentence, source context, match and tagger evidence, a
+          confidence class, and suppression hints, and shall leave the default reports unchanged.
+        justification: |
+          A reviewer or an automated assistant that must decide whether a dictionary finding is
+          correct needs the evidence behind it and a safe way to suppress a false positive,
+          while existing pipelines depend on the default reports staying as they are.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-DetailedOutput
+          - Ste100MarkCore-Linting-DetailedOutput-Compatibility
+          - Ste100MarkCore-Linting-DetailedOutput-Evidence
+          - Ste100MarkCore-Linting-DetailedOutput-Confidence
+          - Ste100MarkCore-Linting-DetailedOutput-SuppressionHints
+          - Ste100MarkCore-Linting-DetailedOutput-Context
+        tests:
+          - Ste100MarkCore_DetailedReporting_JsonDetailedFormat_AddsDetailToDictionaryFindings
+          - Ste100MarkCore_DetailedReporting_DefaultFormats_OmitDetail
+
+      - id: Ste100MarkCore-System-ExitStatus
+        title: >-
+          The library shall signal failure to its host when a run has an error-severity finding,
+          and, only in strict mode, when it has a warn-severity finding, without changing the
+          reported severity.
+        justification: |
+          CI pipelines gate on the outcome of the run, so the library must turn its findings into
+          a failure signal. Teams that want a stricter gate for the advisory findings need strict
+          mode, and the reports must still show the real severity of each finding.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-ExitCode
+        tests:
+          - Ste100MarkCore_ExitStatus_ErrorFinding_ReturnsFailure
+          - Ste100MarkCore_ExitStatus_WarnFindingWithoutStrict_Succeeds
+          - Ste100MarkCore_ExitStatus_WarnFindingWithStrict_ReturnsFailure
+
+      - id: Ste100MarkCore-System-RuleCatalog
+        title: >-
+          The library shall provide a catalog of every rule code that it can report, as one JSON
+          array with the title, classification, suggestion kind, and applicable modes of each
+          rule.
+        justification: |
+          Callers that build tools or documents around the rule codes need a reliable,
+          machine-readable list of the codes, without a Markdown file to lint and without
+          reading the source code.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-RuleCatalog
+        tests:
+          - Ste100MarkCore_RuleCatalog_ToJson_ListsRuleCodesAsJsonArray

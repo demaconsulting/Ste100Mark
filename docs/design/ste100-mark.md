@@ -5,8 +5,11 @@
 ## Architecture
 
 The Ste100Mark is a command-line application built on .NET. It is structured as one
-system containing one top-level unit (`Program`) and four subsystems (`Cli`, `Linting`,
-`SelfTest`, and `Utilities`):
+system containing one top-level unit (`Program`) and three subsystems (`Cli`, `SelfTest`,
+and `Utilities`). The lint engine is not part of this system: it is the `Linting` subsystem of
+the separate Ste100MarkCore system (see *Ste100MarkCore*), which the tool references as a project
+reference and calls in process. The tool package carries the Ste100MarkCore assembly and its
+dependencies, so installing the tool installs the lint engine.
 
 ```mermaid
 flowchart TD
@@ -15,27 +18,19 @@ flowchart TD
         Context
         HelpCommand
     end
-    subgraph Linting
-        Severity
-        Diagnostic
-        LintConfig
-        LintDictionary
-        LintGlossary
-        PhraseIndex
-        MarkdownProseExtractor
-        SentenceAnalyzer
-        StructuralRules
-        DictionaryChecker
-        PartOfSpeechResolver
-        DiagnosticReporter
-        Linter
-        RuleCatalog
-    end
     subgraph SelfTest
         Validation
     end
     subgraph Utilities
         PathHelpers
+    end
+    subgraph Ste100MarkCore
+        subgraph Linting
+            Linter
+            DiagnosticReporter
+            OutputFormat
+            RuleCatalog
+        end
     end
     Program --> HelpCommand
     Program --> Context
@@ -45,24 +40,15 @@ flowchart TD
     Validation --> Program
     Validation --> PathHelpers
     Context --> PathHelpers
-    Linter --> LintConfig
-    Linter --> LintDictionary
-    Linter --> LintGlossary
-    Linter --> PhraseIndex
-    Linter --> MarkdownProseExtractor
-    MarkdownProseExtractor --> StructuralRules
-    MarkdownProseExtractor --> DictionaryChecker
-    StructuralRules --> SentenceAnalyzer
-    StructuralRules --> Diagnostic
-    DictionaryChecker --> Diagnostic
-    DictionaryChecker --> PartOfSpeechResolver
-    DictionaryChecker --> PhraseIndex
-    Linter --> DiagnosticReporter
+    Context -.-> Linter
+    Context -.-> OutputFormat
 ```
 
-The diagram shows the principal units and their main relationships; the `Linting` subsystem
-design lists every unit. `PartOfSpeechResolver` is the unit through which `DictionaryChecker`
-uses the PartOfSpeech OTS tagger to decide whether a matched term is used as a noun or a verb.
+The diagram shows the principal units and their main relationships; the *Ste100MarkCore* and
+*Linting* design lists every unit of the lint engine. The dotted edges are the host contract:
+`Context` implements the internal `ILintRunContext` interface that `Linter` and
+`DiagnosticReporter` use to read the run inputs and to write the output, and it uses the
+`OutputFormat` enum of the library for the `--format` option.
 
 `Program` is the entry point. It first offers the arguments to `HelpCommand`, which answers the
 `help` command from the built-in help cards; otherwise it creates a `Context` from the `Cli`
@@ -191,16 +177,15 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 
 ## Dependencies
 
+- **Ste100MarkCore** (system): the lint engine library. `Program` calls its `Linter` and
+  `RuleCatalog` units, and `Context` implements the host interface of `Linter` and
+  `DiagnosticReporter`. The library brings the runtime OTS items YamlDotNet, PartOfSpeech, and
+  Microsoft.Extensions.FileSystemGlobbing; the tool references only the `YamlException` type of
+  YamlDotNet, in `Program.IsExpectedError`, through the package reference that the library
+  provides. See *Ste100MarkCore*.
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
   accumulating self-validation results, and `TrxSerializer` and `JUnitSerializer`
   (`DemaConsulting.TestResults.IO`) for writing results files. See *TestResults*.
-- **YamlDotNet**: provides YAML deserialization for `.ste100mark.yaml` and project dictionary
-  files. See *YamlDotNet*.
-- **DemaConsulting.PartOfSpeech**: provides the part-of-speech
-  tagger used to resolve noun, verb, adjective, and adverb usage of dictionary terms and preserve
-  confident determiner evidence. See *PartOfSpeech*.
-- **Microsoft.Extensions.FileSystemGlobbing**: provides glob evaluation for file selection and
-  mode overrides. See *Microsoft.Extensions.FileSystemGlobbing*.
 - **DemaConsulting.HelpCards**: loads, validates, and serves the built-in help cards for the
   `help` command. See *HelpCards*.
 
@@ -228,9 +213,10 @@ N/A - not a safety-classified software item.
        then return.
      - `--validate` flag → `Validation.Run(context)`.
      - No action flag → `Linter.Run(context)`.
-5. `Linter.Run` resolves the effective configuration path, loads `LintConfig`, loads the merged
-   `LintDictionary`, resolves the Markdown file set, extracts prose segments, evaluates
-   structural and dictionary rules, and reports diagnostics through `DiagnosticReporter`.
+5. `Linter.Run` (in Ste100MarkCore) resolves the effective configuration path, loads `LintConfig`,
+   loads the merged `LintDictionary`, resolves the Markdown file set, extracts prose segments,
+   evaluates structural and dictionary rules, and reports diagnostics through
+   `DiagnosticReporter`.
 6. `Validation.Run` or `Linter.Run` drives `Context.ExitCode` by calling `WriteError` or
    `MarkFailure` when a failure condition is detected.
 7. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise). An
