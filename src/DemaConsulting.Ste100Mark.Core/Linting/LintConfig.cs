@@ -234,7 +234,15 @@ internal sealed class Profile
     ///     Compiled form of <see cref="Glob"/>, kept with the text it was compiled from so that a
     ///     changed <see cref="Glob"/> is compiled again.
     /// </summary>
-    private (string Text, GlobPattern Pattern)? _compiled;
+    private CompiledGlob? _compiled;
+
+    /// <summary>
+    ///     Immutable pairing of glob text and its compiled pattern; swapped in with a single
+    ///     reference write so a shared configuration never exposes a half-written cache entry.
+    /// </summary>
+    /// <param name="Text">Glob text that was compiled.</param>
+    /// <param name="Pattern">Compiled pattern.</param>
+    private sealed record CompiledGlob(string Text, GlobPattern Pattern);
 
     /// <summary>
     ///     Tests whether <paramref name="relativeFilePath"/> matches <see cref="Glob"/>. The
@@ -273,7 +281,7 @@ internal sealed class Profile
             }
 
             var pattern = GlobPattern.Parse(glob);
-            _compiled = (glob, pattern);
+            _compiled = new CompiledGlob(glob, pattern);
             return pattern;
         }
         catch (PathException ex)

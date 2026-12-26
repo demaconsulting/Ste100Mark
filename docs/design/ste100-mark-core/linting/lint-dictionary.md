@@ -57,7 +57,8 @@ single shared binding type for the per-term sense-list schema.
 - *Parameters*: `LintConfig config` - effective lint configuration; `string configDirectory`
   - base directory for resolving a relative `dictionary.file` path. `Load` resolves the path
   with `FsPath.Resolve(Path.GetFullPath(configDirectory), file)` of FileScope: a relative path
-  resolves against the base directory without reading the working directory, and an absolute or
+  resolves against the base directory (`Path.GetFullPath` reads the working directory only when
+  `configDirectory` is itself relative), and an absolute or
   UNC path is used as written (normalized).
 - *Returns*: `LintDictionary` - merged dictionary ready for lookups.
 - *Preconditions*: Both arguments are non-null.
