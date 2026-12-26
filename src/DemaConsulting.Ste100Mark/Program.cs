@@ -109,7 +109,8 @@ internal static class Program
     /// </summary>
     /// <param name="ex">The exception that reached <see cref="Main"/>. Must not be null.</param>
     /// <returns>
-    ///     <see langword="true"/> for argument and operation errors, file-system errors
+    ///     <see langword="true"/> for argument and operation errors, lint configuration errors
+    ///     (<see cref="LintConfigurationException"/>), file-system errors
     ///     (<see cref="IOException"/> and its subclasses, <see cref="UnauthorizedAccessException"/>),
     ///     bad-data errors (<see cref="FormatException"/>, <see cref="InvalidDataException"/>), and YAML
     ///     parse errors (<see cref="YamlDotNet.Core.YamlException"/>); otherwise <see langword="false"/>.
@@ -124,6 +125,7 @@ internal static class Program
     internal static bool IsExpectedError(Exception ex) =>
         ex is ArgumentException
             or InvalidOperationException
+            or LintConfigurationException
             or IOException
             or UnauthorizedAccessException
             or FormatException
@@ -234,11 +236,100 @@ internal static class Program
     }
 
     /// <summary>
-    ///     Runs the main tool logic: lints Markdown files for ASD-STE100 Issue 9 compliance.
+    ///     Runs the main tool logic: lints Markdown files for ASD-STE100 Issue 9 compliance through the
+    ///     public <see cref="Linter"/> API of the Core library, writes the report with
+    ///     <see cref="DiagnosticReporter"/>, and maps the <see cref="LintResult"/> outcome to the exit code.
     /// </summary>
     /// <param name="context">The context containing command line arguments and program state.</param>
+    /// <remarks>
+    ///     Configuration and dictionary loading failures (missing/invalid <c>--config</c> file,
+    ///     missing/invalid dictionary file, malformed file pattern) raise a
+    ///     <see cref="LintConfigurationException"/>; they are written as a plain error message and cause
+    ///     a non-zero exit code, and do not propagate, so that the top-level exception handling is
+    ///     reserved for genuinely unexpected failures. In the JSON formats no extra line is written on
+    ///     a failed run, so the JSON document stays the only content of the output.
+    /// </remarks>
     private static void RunToolLogic(Context context)
     {
-        Linter.Run(context);
+        try
+        {
+            var options = new LinterOptions
+            {
+                Strict = context.Strict,
+                AllowEmptySelection = context.AllowEmpty,
+                DetailedFindings = context.Format == OutputFormat.JsonDetailed,
+                ContextLines = context.ContextLines
+            };
+
+            // The configuration file named with --config, or else the default file of the current folder.
+            var linter = context.ConfigFile is { } configFile
+                ? Linter.FromConfigFile(configFile, options)
+                : Linter.FromDirectory(Directory.GetCurrentDirectory(), options);
+
+            // Positional globs replace the include/exclude patterns of the configuration.
+            var result = context.Globs.Count > 0
+                ? linter.LintFiles(context.Globs)
+                : linter.LintConfiguredFiles();
+
+            // One call produces the whole report, so the output cannot drift from the library.
+            context.WriteLine(DiagnosticReporter.Format(
+                result,
+                new ReportOptions
+                {
+                    Format = context.Format,
+                    EmptySelectionAdvice = "Use --allow-empty to accept an intentionally empty file selection."
+                }));
+
+            ReportOutcome(context, result);
+        }
+        catch (LintConfigurationException ex)
+        {
+            // Configuration or dictionary loading failures are expected, user-correctable problems;
+            // report them the same way as any other lint failure instead of letting them propagate to
+            // the top-level unexpected-exception handling.
+            context.WriteError(ex.Message);
+        }
+    }
+
+    /// <summary>
+    ///     Records the pass or fail decision of a lint run on the context, and in text mode writes the
+    ///     closing error line.
+    /// </summary>
+    /// <param name="context">The context to record the outcome on.</param>
+    /// <param name="result">The lint result.</param>
+    private static void ReportOutcome(Context context, LintResult result)
+    {
+        switch (result.Outcome)
+        {
+            case LintOutcome.NoFilesMatched:
+                if (context.Format.IsJson())
+                {
+                    // Avoid emitting any additional text so the JSON document remains the only
+                    // content on the combined output stream.
+                    context.MarkNoFilesMatched();
+                }
+                else
+                {
+                    context.WriteNoFilesMatchedError(
+                        "Ste100Mark found no files to check; the file selection matched zero files.");
+                }
+
+                break;
+
+            case LintOutcome.Failed:
+                if (context.Format.IsJson())
+                {
+                    context.MarkFailure();
+                }
+                else
+                {
+                    var reason = context.Strict && result.ErrorCount == 0
+                        ? $"{result.WarningCount} warning(s) promoted to errors by --strict"
+                        : $"{result.ErrorCount} error(s)";
+                    context.WriteError($"Ste100Mark found linting issues ({reason}).");
+                }
+
+                break;
+        }
     }
 }

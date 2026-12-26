@@ -160,7 +160,7 @@ sections:
               - Load_IgnoreListedTerm_RemovedFromMergedDictionary
               - Load_ProjectDictionaryFile_MergedOverEmbedded
               - Load_AbsoluteDictionaryFilePath_UsedAsIs
-              - Load_MissingProjectDictionaryFile_ThrowsInvalidOperationException
+              - Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException
               - TryGetEntry_DifferentCasing_MatchesEntry
               - Evaluate_DisallowedEmbeddedTerm_FlagsDiagnosticWithSuggestion
               - Evaluate_MultiWordPhrase_FlagsDiagnostic
@@ -658,9 +658,9 @@ sections:
               - Ste100Mark-OTS-YamlDotNet
             tests:
               - Load_NullPath_ReturnsDefaultConfiguration
-              - Load_NonExistentPath_ThrowsInvalidOperationException
+              - Load_NonExistentPath_ThrowsLintConfigurationException
               - Load_FullConfigurationFile_ParsesAllSections
-              - Load_MalformedYaml_ThrowsInvalidOperationException
+              - Load_MalformedYaml_ThrowsLintConfigurationException
 
           - id: Ste100MarkCore-Linting-Profiles
             title: >-
@@ -688,10 +688,10 @@ sections:
               - ResolveMode_ProfileGlobDifferentCase_MatchesCaseInsensitively
               - ResolveMode_ProfileGlobWithCharacterClass_MatchesFile
               - ResolveMode_ProfileGlobWithParentSegment_MatchesFileOutsideBase
-              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
-              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
-              - Load_ProfileGlobMissing_ThrowsInvalidOperationException
-              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
+              - Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsLintConfigurationException
+              - Load_ProfileGlobMissing_ThrowsLintConfigurationException
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException
               - ResolveRules_NoMatchingProfile_ReturnsGlobalRules
               - ResolveRules_MatchingProfile_LayersDeltaOverGlobalRules
               - ResolveRules_MultipleMatchingProfiles_LayersAllDeltasInOrder
@@ -781,10 +781,10 @@ sections:
               - windows@Run_RootRelativeGlob_ReportsConfigurationError
               - windows@Run_UncGlobUnreachableHost_ReportsError
               - Run_ConfigExcludeStartingWithBang_ReportsConfigurationError
-              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
-              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
-              - Load_ProfileGlobMissing_ThrowsInvalidOperationException
-              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
+              - Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsLintConfigurationException
+              - Load_ProfileGlobMissing_ThrowsLintConfigurationException
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException
 
           - id: Ste100MarkCore-Linting-OutputFormats
             title: The Linting subsystem shall report diagnostics in human-readable text and structured JSON formats.

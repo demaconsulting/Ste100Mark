@@ -26,7 +26,7 @@ namespace DemaConsulting.Ste100Mark.Cli;
 /// <summary>
 ///     Context class that handles command-line arguments and program output.
 /// </summary>
-internal sealed class Context : IDisposable, ILintRunContext
+internal sealed class Context : IDisposable
 {
     /// <summary>
     ///     Log file stream writer (if logging is enabled).
@@ -114,12 +114,12 @@ internal sealed class Context : IDisposable, ILintRunContext
     /// <summary>
     ///     Default value of <see cref="ContextLines"/>.
     /// </summary>
-    internal const int DefaultContextLines = 2;
+    internal const int DefaultContextLines = LinterOptions.DefaultContextLines;
 
     /// <summary>
     ///     Largest accepted value of <see cref="ContextLines"/>.
     /// </summary>
-    internal const int MaxContextLines = 10;
+    internal const int MaxContextLines = LinterOptions.MaxContextLines;
 
     /// <summary>
     ///     Gets a value indicating whether the strict flag was specified.

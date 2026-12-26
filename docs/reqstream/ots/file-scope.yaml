@@ -85,10 +85,10 @@ sections:
               - Run_MalformedGlob_ReportsErrorAndFails
               - windows@Run_RootRelativeGlob_ReportsConfigurationError
               - windows@Run_UncGlobUnreachableHost_ReportsError
-              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
-              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
-              - Load_MalformedGlob_ThrowsInvalidOperation
-              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
+              - Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsLintConfigurationException
+              - Load_MalformedGlob_ThrowsLintConfigurationException
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException
 
           - id: Ste100Mark-OTS-FileScope-PathResolution
             title: >-

@@ -22,9 +22,11 @@ using System.Text.Json;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
 // The system tests drive the library through a test host that behaves like the command-line host.
-using Host = DemaConsulting.Ste100Mark.Core.Tests.Linting.FakeLintRunContext;
+using Host = DemaConsulting.Ste100Mark.Core.Tests.Linting.LintRunHost;
 
 namespace DemaConsulting.Ste100Mark.Core.Tests;
+
+using PartOfSpeech = DemaConsulting.Ste100Mark.Core.Linting.PartOfSpeech;
 
 /// <summary>
 ///     System tests for the Ste100MarkCore system: each test lints real Markdown files in an
@@ -411,6 +413,109 @@ public sealed class Ste100MarkCoreTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a host application can build the configuration in code, lint a Markdown string,
+    ///     and read the findings and the pass or fail decision from the result.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Library_StringLintedWithCodeConfiguration_ReportsFindingsAndOutcome()
+    {
+        // Arrange: a configuration built in code that disallows "perform"
+        var config = new LintConfig();
+        config.Dictionary.UseEmbedded = false;
+        config.Dictionary.Disallow["perform"] =
+            [new DictionarySense { Pos = PartOfSpeech.Verb, Alternatives = ["carry out"] }];
+        var linter = new Linter(config, new LinterOptions { Strict = true });
+
+        // Act: lint a document that is held in memory
+        var result = linter.Lint("# Title\n\nThe crew will perform the check.\n", "docs/memory.md");
+
+        // Assert: one dictionary finding with its location and alternative, and a failed outcome
+        var finding = Assert.Single(result.Diagnostics);
+        Assert.Equal("docs/memory.md", finding.File);
+        Assert.Equal(3, finding.Line);
+        Assert.Equal(RuleCodes.Dictionary, finding.RuleCode);
+        Assert.Equal("carry out", finding.Suggestion);
+        Assert.Equal(LintOutcome.Failed, result.Outcome);
+    }
+
+    /// <summary>
+    ///     Test that a host application can load a configuration file, lint the files it selects, and
+    ///     write the same JSON report as the command-line tool.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Library_FilesLintedWithYamlConfiguration_ReportsSelectedFilesAsJson()
+    {
+        // Arrange: a project with a configuration file that selects one folder
+        WriteFile(".ste100mark.yaml", "include: [\"docs/**/*.md\"]\n" + PerformDictionaryConfig);
+        WriteFile("docs/a.md", "# A\n\nThe crew will perform the check.\n");
+        WriteFile("other/b.md", "# B\n\nThe crew will perform the check.\n");
+
+        // Act: create the linter from the folder and write the JSON report
+        var linter = Linter.FromDirectory(_tempDirectory.FullName);
+        var result = linter.LintConfiguredFiles(_tempDirectory.FullName, TestContext.Current.CancellationToken);
+        using var writer = new StringWriter();
+        DiagnosticReporter.Write(writer, result, new ReportOptions { Format = OutputFormat.Json });
+
+        // Assert: only the selected file is checked and the report lists it
+        using var document = JsonDocument.Parse(writer.ToString());
+        Assert.Equal(1, document.RootElement.GetProperty("filesChecked").GetInt32());
+        Assert.Equal("docs/a.md", document.RootElement.GetProperty("files")[0].GetProperty("path").GetString());
+        Assert.Equal(1, document.RootElement.GetProperty("errorCount").GetInt32());
+    }
+
+    /// <summary>
+    ///     Test that every problem a user can correct in a configuration raises the one documented
+    ///     exception type, so a host catches a single type.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Library_InvalidConfiguration_ThrowsLintConfigurationException()
+    {
+        // Arrange: a missing file, a malformed file, and a glossary entry without a definition
+        WriteFile("broken.yaml", "rules: [broken: - here");
+        var invalidEntry = new LintConfig();
+        invalidEntry.Dictionary.Glossary["Zorbix"] = new GlossaryEntry();
+
+        // Act / Assert: each failure has the same type
+        Assert.Throws<LintConfigurationException>(() => Linter.FromConfigFile(Path.Combine(_tempDirectory.FullName, "missing.yaml")));
+        Assert.Throws<LintConfigurationException>(() => Linter.FromConfigFile(Path.Combine(_tempDirectory.FullName, "broken.yaml")));
+        Assert.Throws<LintConfigurationException>(() => new Linter(invalidEntry));
+    }
+
+    /// <summary>
+    ///     Test that the public surface of the library is exactly the documented set of types, so
+    ///     nothing leaves the internal engine by accident.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Library_PublicSurface_ExportsExactlyTheDocumentedTypes()
+    {
+        // Arrange: the documented public types of the Linting namespace
+        string[] documented =
+        [
+            "Diagnostic", "DiagnosticReporter", "DictionaryCitation", "DictionaryConfig", "DictionaryOverride",
+            "DictionarySense", "EvidenceSense", "FindingConfidence", "FindingContext", "FindingDetail",
+            "FindingMatch", "FindingRunnerUp", "FindingSentence", "FindingSpan", "FindingSuggestion",
+            "FindingSuppression", "FindingTagger", "GlossaryEntry", "GlossaryModeSetting", "GlossaryPartOfSpeech",
+            "LintConfig", "LintConfigurationException", "LintMode", "LintOutcome", "LintResult", "Linter",
+            "LinterOptions", "OutputFormat", "OutputFormatExtensions", "PartOfSpeech", "Profile", "ReportOptions",
+            "RuleCatalog", "RuleCatalogEntry", "RuleCodes", "RulesConfig", "RulesOverride", "Severity",
+            "SuppressionOption"
+        ];
+
+        // Act: list the exported types of the library assembly
+        var exported = typeof(Linter).Assembly.GetExportedTypes()
+            .Select(t => t.FullName!)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        // Assert: the library exports the documented set and nothing else
+        var expected = documented
+            .Select(name => "DemaConsulting.Ste100Mark.Core.Linting." + name)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(expected, exported);
+    }
+
+    /// <summary>
     ///     Runs the library with the given arguments and returns the exit code and the combined output.
     /// </summary>
     /// <param name="args">Command-line style arguments for the test host.</param>
@@ -425,7 +530,7 @@ public sealed class Ste100MarkCoreTests : IDisposable
             Console.SetOut(writer);
             Console.SetError(writer);
             using var context = Host.Create(args);
-            Linter.Run(context);
+            context.Run();
             return (context.ExitCode, writer.ToString());
         }
         finally

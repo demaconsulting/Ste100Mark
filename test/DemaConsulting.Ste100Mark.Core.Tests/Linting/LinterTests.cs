@@ -22,8 +22,11 @@ using System.Text.RegularExpressions;
 using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
-// The linting tests drive the linter through a test host that behaves like the command-line host.
-using Context = DemaConsulting.Ste100Mark.Core.Tests.Linting.FakeLintRunContext;
+// The linting tests drive the linter through a test host that behaves like the command-line host:
+// "Context" is the host and "Linter.Run(context)" runs it the way the command-line tool does,
+// through the public Linter API. The public API itself is covered by LinterLibraryTests.
+using Context = DemaConsulting.Ste100Mark.Core.Tests.Linting.LintRunHost;
+using Linter = DemaConsulting.Ste100Mark.Core.Tests.Linting.LintRunner;
 
 namespace DemaConsulting.Ste100Mark.Core.Tests.Linting;
 

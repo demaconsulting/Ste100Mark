@@ -60,10 +60,8 @@
     </PackageReference>
   </ItemGroup>
 
-  <!-- The command-line tool and the test projects use the internal types; nothing is public yet. -->
+  <!-- The engine unit tests use the internal engine types; the command-line tool and its tests use the public API only. -->
   <ItemGroup>
-    <InternalsVisibleTo Include="DemaConsulting.Ste100Mark" />
-    <InternalsVisibleTo Include="DemaConsulting.Ste100Mark.Tests" />
     <InternalsVisibleTo Include="DemaConsulting.Ste100Mark.Core.Tests" />
   </ItemGroup>
 

@@ -24,82 +24,94 @@ using System.Text.Json.Serialization;
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
 /// <summary>
-///     Formats aggregated <see cref="Diagnostic"/> results as either human-readable text or a
-///     stable JSON document, and writes the result through the host's <see cref="ILintRunContext"/>
-///     output channel.
+///     Formats a <see cref="LintResult"/> as human-readable text or as a stable JSON document, the
+///     same report the command-line tool writes.
 /// </summary>
 /// <remarks>
-///     The JSON writer buffers the entire document and writes it in a single
-///     <see cref="ILintRunContext.WriteLine"/> call so that stdout remains one parseable JSON value
-///     even when the host is not silent; callers that also need to fail the build must
-///     use <see cref="ILintRunContext.MarkFailure"/> rather than <see cref="ILintRunContext.WriteError"/>
-///     in JSON mode, to avoid interleaving a stderr line with the JSON document when both streams are
-///     captured together (for example, by CI log collectors).
+///     <para>
+///     <see cref="Format"/> returns the whole report as one string and <see cref="Write"/> writes
+///     it, followed by a line break, to a <see cref="TextWriter"/>. The command-line tool uses these
+///     same methods, so a host that formats a result with them gets exactly the text or JSON the tool
+///     prints. The text report has one line per finding followed by a summary line; lines are joined
+///     with <see cref="Environment.NewLine"/> and the string has no trailing line break. The JSON
+///     report is one indented document with camel-case names; see the <c>output</c> help topic for
+///     its schema.
+///     </para>
+///     <para>
+///     The class is static, keeps no state, writes nothing but to the writer it is given, and is
+///     thread-safe.
+///     </para>
 /// </remarks>
-internal static partial class DiagnosticReporter
+/// <example>
+///     <code language="csharp">
+///     LintResult result = linter.LintFiles(["docs/**/*.md"]);
+///     string json = DiagnosticReporter.Format(result, new ReportOptions { Format = OutputFormat.Json });
+///     DiagnosticReporter.Write(Console.Out, result);
+///     </code>
+/// </example>
+public static partial class DiagnosticReporter
 {
     /// <summary>
-    ///     Writes the diagnostic report for a lint run in the format selected by
-    ///     <see cref="ILintRunContext.Format"/>.
+    ///     Schema identifier written as the <c>schema</c> field of the detailed JSON document.
     /// </summary>
-    /// <param name="context">Output target and format selector.</param>
-    /// <param name="diagnostics">Diagnostics collected across all linted files.</param>
-    /// <param name="files">
-    ///     Relative paths of every file that was actually linted, in the order they were
-    ///     evaluated. Reported in full in the JSON schema's <c>files</c> array (see
-    ///     <see cref="JsonFileEntry"/>) so a caller can learn exactly which files the effective
-    ///     file selection resolved to, instead of only their count.
-    /// </param>
-    /// <param name="noFilesMatched">
-    ///     <see langword="true"/> when the file selection matched zero files and the run is being
-    ///     treated as a failure (that is, <c>--allow-empty</c> was not specified); <see langword="false"/>
-    ///     otherwise, including when the selection matched zero files but was accepted via
-    ///     <c>--allow-empty</c>.
-    /// </param>
-    /// <param name="details">
-    ///     Per-diagnostic detail, parallel to <paramref name="diagnostics"/> (an entry is
-    ///     <see langword="null"/> when a diagnostic has none), used only by
-    ///     <see cref="OutputFormat.JsonDetailed"/>; <see langword="null"/> means no diagnostic has detail.
-    /// </param>
-    public static void Report(
-        ILintRunContext context,
-        IReadOnlyList<Diagnostic> diagnostics,
-        IReadOnlyList<string> files,
-        bool noFilesMatched,
-        IReadOnlyList<FindingDetail?>? details = null)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        ArgumentNullException.ThrowIfNull(files);
+    public const string DetailedSchema = "ste100mark-detailed/1";
 
-        switch (context.Format)
+    /// <summary>
+    ///     Formats a lint result as one string in the format selected by <paramref name="options"/>.
+    /// </summary>
+    /// <param name="result">The result to report. Must not be null.</param>
+    /// <param name="options">The report options, or <see langword="null"/> for the text format with default wording.</param>
+    /// <returns>
+    ///     The report. In the text format the lines are joined with <see cref="Environment.NewLine"/>
+    ///     and there is no trailing line break; in the JSON formats it is one JSON document.
+    /// </returns>
+    /// <remarks>
+    ///     Pure: no I/O and no shared state. The <see cref="OutputFormat.JsonDetailed"/> report
+    ///     contains the per-finding <c>detail</c> only for diagnostics that carry
+    ///     <see cref="Diagnostic.Detail"/>, which needs <see cref="LinterOptions.DetailedFindings"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="result"/> is <see langword="null"/>.</exception>
+    public static string Format(LintResult result, ReportOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        options ??= new ReportOptions();
+
+        return options.Format switch
         {
-            case OutputFormat.Json:
-                WriteJson(context, diagnostics, files, noFilesMatched);
-                break;
-            case OutputFormat.JsonDetailed:
-                WriteJsonDetailed(context, diagnostics, files, noFilesMatched, details);
-                break;
-            default:
-                WriteText(context, diagnostics, files.Count, noFilesMatched);
-                break;
-        }
+            OutputFormat.Json => FormatJson(result),
+            OutputFormat.JsonDetailed => FormatJsonDetailed(result),
+            _ => FormatText(result, options)
+        };
     }
 
     /// <summary>
-    ///     Writes one human-readable line per diagnostic, followed by a summary line.
+    ///     Writes the report of a lint result to a writer, followed by a line break.
     /// </summary>
-    /// <param name="context">Output target.</param>
-    /// <param name="diagnostics">Diagnostics to report.</param>
-    /// <param name="filesChecked">Number of files that were linted.</param>
-    /// <param name="noFilesMatched">
-    ///     <see langword="true"/> when the file selection matched zero files and the run is being
-    ///     treated as a failure; when <see langword="true"/>, the summary line is replaced with an
-    ///     unambiguous failure statement instead of the ordinary zero-count summary.
-    /// </param>
-    private static void WriteText(ILintRunContext context, IReadOnlyList<Diagnostic> diagnostics, int filesChecked, bool noFilesMatched)
+    /// <param name="writer">The destination. Must not be null; it is not disposed or flushed.</param>
+    /// <param name="result">The result to report. Must not be null.</param>
+    /// <param name="options">The report options, or <see langword="null"/> for the text format with default wording.</param>
+    /// <remarks>
+    ///     Equivalent to <c>writer.WriteLine(Format(result, options))</c>: the whole report is built
+    ///     first and written in a single call, so a JSON document is never interleaved with other
+    ///     output on the same stream.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="writer"/> or <paramref name="result"/> is <see langword="null"/>.</exception>
+    public static void Write(TextWriter writer, LintResult result, ReportOptions? options = null)
     {
-        foreach (var diagnostic in diagnostics)
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteLine(Format(result, options));
+    }
+
+    /// <summary>
+    ///     Formats one human-readable line per diagnostic, followed by a summary line.
+    /// </summary>
+    /// <param name="result">The result to report.</param>
+    /// <param name="options">The report options.</param>
+    /// <returns>The lines joined with <see cref="Environment.NewLine"/>.</returns>
+    private static string FormatText(LintResult result, ReportOptions options)
+    {
+        var lines = new List<string>(result.Diagnostics.Count + 1);
+        foreach (var diagnostic in result.Diagnostics)
         {
             var location = diagnostic.Column is { } column
                 ? $"{diagnostic.File}:{diagnostic.Line}:{column}"
@@ -108,48 +120,44 @@ internal static partial class DiagnosticReporter
             var severityText = diagnostic.Severity.ToString().ToUpperInvariant();
             var suggestion = diagnostic.Suggestion is null ? string.Empty : $" (Suggestion: {diagnostic.Suggestion})";
 
-            context.WriteLine($"{location}: [{severityText}] {diagnostic.RuleCode} \u2014 {diagnostic.Message}{suggestion}");
+            lines.Add($"{location}: [{severityText}] {diagnostic.RuleCode} \u2014 {diagnostic.Message}{suggestion}");
         }
 
-        if (noFilesMatched)
+        if (result.NoFilesMatched)
         {
             // Deliberately distinct wording from the ordinary summary line below: a bare
             // "Checked 0 file(s): 0 error(s), 0 warning(s)." reads as a clean pass to anyone
             // scanning the output, which is exactly the ambiguity this feature exists to remove.
-            context.WriteLine(
+            var advice = string.IsNullOrWhiteSpace(options.EmptySelectionAdvice)
+                ? string.Empty
+                : " " + options.EmptySelectionAdvice;
+            lines.Add(
                 "No files matched the configured file selection; 0 file(s) checked. This run is " +
                 "treated as a failure to avoid silently passing on a misconfigured glob or " +
-                "include/exclude pattern. Use --allow-empty to accept an intentionally empty file " +
-                "selection.");
-            return;
+                "include/exclude pattern." + advice);
+        }
+        else
+        {
+            lines.Add($"Checked {result.Files.Count} file(s): {result.ErrorCount} error(s), {result.WarningCount} warning(s).");
         }
 
-        var errorCount = diagnostics.Count(d => d.Severity == Severity.Error);
-        var warningCount = diagnostics.Count(d => d.Severity == Severity.Warn);
-        context.WriteLine($"Checked {filesChecked} file(s): {errorCount} error(s), {warningCount} warning(s).");
+        return string.Join(Environment.NewLine, lines);
     }
 
     /// <summary>
-    ///     Writes the diagnostics as a single, stable-schema JSON document.
+    ///     Formats the result as a single, stable-schema JSON document.
     /// </summary>
-    /// <param name="context">Output target.</param>
-    /// <param name="diagnostics">Diagnostics to report.</param>
-    /// <param name="files">Relative paths of every file that was linted, in evaluated order.</param>
-    /// <param name="noFilesMatched">
-    ///     <see langword="true"/> when the file selection matched zero files and the run is being
-    ///     treated as a failure; threaded through to the <see cref="JsonReport.NoFilesMatched"/>
-    ///     field so a JSON-consuming caller does not need to separately know whether
-    ///     <c>--allow-empty</c> was specified to disambiguate <c>filesChecked: 0</c>.
-    /// </param>
-    private static void WriteJson(ILintRunContext context, IReadOnlyList<Diagnostic> diagnostics, IReadOnlyList<string> files, bool noFilesMatched)
+    /// <param name="result">The result to report.</param>
+    /// <returns>The JSON text.</returns>
+    private static string FormatJson(LintResult result)
     {
         var document = new JsonReport(
-            files.Count,
-            noFilesMatched,
-            diagnostics.Count(d => d.Severity == Severity.Error),
-            diagnostics.Count(d => d.Severity == Severity.Warn),
-            files.Select(f => new JsonFileEntry(f, "checked")).ToList(),
-            diagnostics
+            result.Files.Count,
+            result.NoFilesMatched,
+            result.ErrorCount,
+            result.WarningCount,
+            result.Files.Select(f => new JsonFileEntry(f, "checked")).ToList(),
+            result.Diagnostics
                 .Select(d => new JsonDiagnostic(
                     d.File,
                     d.Line,
@@ -161,37 +169,28 @@ internal static partial class DiagnosticReporter
                     d.Citations?.Select(c => new JsonCitation(c.Term, c.Pos)).ToList()))
                 .ToList());
 
-        var json = JsonSerializer.Serialize(document, JsonReportContext.Default.JsonReport);
-        context.WriteLine(json);
+        return JsonSerializer.Serialize(document, JsonReportContext.Default.JsonReport);
     }
 
     /// <summary>
-    ///     Writes the diagnostics as a single JSON document of the detailed schema: every field of
-    ///     the default document plus a schema identifier, the context line count and, for dictionary
-    ///     findings, a <c>detail</c> object.
+    ///     Formats the result as a single JSON document of the detailed schema: every field of the
+    ///     default document plus a schema identifier, the context line count and, for dictionary
+    ///     findings that carry one, a <c>detail</c> object.
     /// </summary>
-    /// <param name="context">Output target; <see cref="ILintRunContext.ContextLines"/> is reported.</param>
-    /// <param name="diagnostics">Diagnostics to report.</param>
-    /// <param name="files">Relative paths of every file that was linted, in evaluated order.</param>
-    /// <param name="noFilesMatched">Whether the empty file selection is being treated as a failure.</param>
-    /// <param name="details">Per-diagnostic detail, parallel to <paramref name="diagnostics"/>, or <see langword="null"/>.</param>
-    private static void WriteJsonDetailed(
-        ILintRunContext context,
-        IReadOnlyList<Diagnostic> diagnostics,
-        IReadOnlyList<string> files,
-        bool noFilesMatched,
-        IReadOnlyList<FindingDetail?>? details)
+    /// <param name="result">The result to report.</param>
+    /// <returns>The JSON text.</returns>
+    private static string FormatJsonDetailed(LintResult result)
     {
         var document = new JsonDetailedReport(
             DetailedSchema,
-            context.ContextLines,
-            files.Count,
-            noFilesMatched,
-            diagnostics.Count(d => d.Severity == Severity.Error),
-            diagnostics.Count(d => d.Severity == Severity.Warn),
-            files.Select(f => new JsonFileEntry(f, "checked")).ToList(),
-            diagnostics
-                .Select((d, i) => new JsonDetailedDiagnostic(
+            result.ContextLines,
+            result.Files.Count,
+            result.NoFilesMatched,
+            result.ErrorCount,
+            result.WarningCount,
+            result.Files.Select(f => new JsonFileEntry(f, "checked")).ToList(),
+            result.Diagnostics
+                .Select(d => new JsonDetailedDiagnostic(
                     d.File,
                     d.Line,
                     d.Column,
@@ -200,17 +199,11 @@ internal static partial class DiagnosticReporter
                     d.Message,
                     d.Suggestion,
                     d.Citations?.Select(c => new JsonCitation(c.Term, c.Pos)).ToList(),
-                    details is not null && i < details.Count ? details[i] : null))
+                    d.Detail))
                 .ToList());
 
-        var json = JsonSerializer.Serialize(document, JsonDetailedReportContext.Default.JsonDetailedReport);
-        context.WriteLine(json);
+        return JsonSerializer.Serialize(document, JsonDetailedReportContext.Default.JsonDetailedReport);
     }
-
-    /// <summary>
-    ///     Schema identifier written as the <c>schema</c> field of the detailed document.
-    /// </summary>
-    internal const string DetailedSchema = "ste100mark-detailed/1";
 
     /// <summary>
     ///     Root of the detailed JSON document: the fields of <see cref="JsonReport"/> plus the schema

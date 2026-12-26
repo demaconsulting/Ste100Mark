@@ -19,10 +19,10 @@ sections:
             tags: [ots]
             tests:
               - Load_FullConfigurationFile_ParsesAllSections
-              - Load_MalformedYaml_ThrowsInvalidOperationException
+              - Load_MalformedYaml_ThrowsLintConfigurationException
               - Load_NullPath_ReturnsDefaultConfiguration
-              - Load_NonExistentPath_ThrowsInvalidOperationException
+              - Load_NonExistentPath_ThrowsLintConfigurationException
               - Load_DefaultConfig_IncludesEmbeddedEntries
               - Load_ProjectDictionaryFile_MergedOverEmbedded
-              - Load_MissingProjectDictionaryFile_ThrowsInvalidOperationException
+              - Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException
               - Load_InlineDisallowEntry_AddedToMergedDictionary

@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using DemaConsulting.FileScope;
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -30,7 +31,14 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     regardless of grammatical role (for example, connecting phrases with no verb/noun
 ///     distinction).
 /// </summary>
-internal enum PartOfSpeech
+/// <remarks>
+///     In YAML the values are written in lower case (<c>noun</c>, <c>verb</c>, <c>adjective</c>,
+///     <c>adverb</c>, <c>any</c>). This type shares its name with the
+///     <c>DemaConsulting.PartOfSpeech</c> namespace; a file that imports both
+///     <c>DemaConsulting.PartOfSpeech</c> and this namespace should refer to this type by its full
+///     name.
+/// </remarks>
+public enum PartOfSpeech
 {
     /// <summary>The sense applies regardless of grammatical role.</summary>
     Any,
@@ -49,7 +57,8 @@ internal enum PartOfSpeech
 
     /// <summary>
     ///     The resolver identified a confident determiner usage. This is resolver evidence, not a
-    ///     valid dictionary sense role, and dictionary configuration rejects it.
+    ///     valid dictionary sense role: dictionary configuration rejects it with a
+    ///     <see cref="LintConfigurationException"/>.
     /// </summary>
     Determiner
 }
@@ -58,10 +67,30 @@ internal enum PartOfSpeech
 ///     One grammatical sense of a disallowed term: the part of speech it applies to, its
 ///     suggested alternative(s) for that sense, and an optional rationale.
 /// </summary>
-/// <param name="Pos">Grammatical role this sense applies to.</param>
-/// <param name="Alternatives">One or more suggested replacement words or phrases for this sense.</param>
-/// <param name="Note">Optional free-text explanation, or <see langword="null"/> when not provided.</param>
-internal sealed record DictionarySense(PartOfSpeech Pos, IReadOnlyList<string> Alternatives, string? Note);
+/// <remarks>
+///     The in-code form of one <c>- pos: ..., alternatives: [...], note: ...</c> item of a
+///     <c>dictionary.disallow</c> entry. A term with exactly one sense is reported unconditionally;
+///     a term with several senses is reported only for the sense whose part of speech the tagger
+///     resolves. Add instances to <see cref="DictionaryConfig.Disallow"/>.
+/// </remarks>
+public sealed record DictionarySense
+{
+    /// <summary>
+    ///     Gets the grammatical role this sense applies to. Default <see cref="PartOfSpeech.Any"/>.
+    ///     <see cref="PartOfSpeech.Determiner"/> is not valid here.
+    /// </summary>
+    public PartOfSpeech Pos { get; init; } = PartOfSpeech.Any;
+
+    /// <summary>
+    ///     Gets the one or more suggested replacement words or phrases for this sense. Default empty.
+    /// </summary>
+    public IReadOnlyList<string> Alternatives { get; init; } = [];
+
+    /// <summary>
+    ///     Gets the optional free-text explanation, or <see langword="null"/> when not provided.
+    /// </summary>
+    public string? Note { get; init; }
+}
 
 /// <summary>
 ///     A single disallowed-term entry: the term itself and one or more POS-tagged senses. A term
@@ -187,7 +216,7 @@ internal sealed class LintDictionary
     ///     <see langword="null"/> for none.
     /// </param>
     /// <returns>A merged, ready-to-query <see cref="LintDictionary"/>.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="LintConfigurationException">
     ///     Thrown when the embedded resource is missing (indicates a packaging defect), or when
     ///     <see cref="DictionaryConfig.File"/> is set but the file cannot be found or parsed.
     /// </exception>
@@ -205,7 +234,7 @@ internal sealed class LintDictionary
 
         // Layer 1: the embedded, originally-authored illustrative default dictionary (baseline),
         // unless explicitly disabled.
-        if (dictionaryConfig?.UseEmbedded != false)
+        if (dictionaryConfig.UseEmbedded)
         {
             foreach (var entry in LoadEmbeddedDictionary())
             {
@@ -216,7 +245,7 @@ internal sealed class LintDictionary
 
         // Layer 2: an optional project-supplied dictionary file, in the same YAML schema, which is
         // where projects needing true ASD-STE100 compliance supply their own licensed content.
-        if (!string.IsNullOrWhiteSpace(dictionaryConfig?.File))
+        if (!string.IsNullOrWhiteSpace(dictionaryConfig.File))
         {
             string path;
             try
@@ -225,7 +254,7 @@ internal sealed class LintDictionary
             }
             catch (PathException ex)
             {
-                throw new InvalidOperationException(
+                throw new LintConfigurationException(
                     $"The dictionary file path '{dictionaryConfig.File}' is not valid: {ex.Message}", ex);
             }
 
@@ -236,16 +265,13 @@ internal sealed class LintDictionary
             }
         }
 
-        // Layer 3: inline disallow entries directly in the main configuration file. This is a
-        // full per-term replace (not a per-sense merge), matching the same "last writer wins by
-        // term" semantics as every other layer.
-        if (dictionaryConfig?.Disallow != null)
+        // Layer 3: inline disallow entries directly in the configuration. This is a full per-term
+        // replace (not a per-sense merge), matching the same "last writer wins by term" semantics
+        // as every other layer.
+        foreach (var (term, senses) in dictionaryConfig.Disallow)
         {
-            foreach (var (term, senses) in dictionaryConfig.Disallow)
-            {
-                entries[term] = new DictionaryEntry(term, ConvertSenses(senses));
-                sources[term] = "dictionary.disallow in the configuration file";
-            }
+            entries[term] = new DictionaryEntry(term, ConvertSenses(senses));
+            sources[term] = "dictionary.disallow in the configuration file";
         }
 
         // Layer 3b: deprecated project terms. Each becomes a single any-sense entry, which is
@@ -257,14 +283,14 @@ internal sealed class LintDictionary
                 var note = term.Where is null ? null : $"Used in: {term.Where}";
                 entries[term.Term] = new DictionaryEntry(
                     term.Term,
-                    [new DictionarySense(PartOfSpeech.Any, [term.Use], note)]);
+                    [new DictionarySense { Pos = PartOfSpeech.Any, Alternatives = [term.Use], Note = note }]);
                 sources[term.Term] = term.Source;
             }
         }
 
         // Layer 4: allow/ignore lists remove terms regardless of which layer introduced them.
-        RemoveTerms(entries, dictionaryConfig?.Allow);
-        RemoveTerms(entries, dictionaryConfig?.Ignore);
+        RemoveTerms(entries, dictionaryConfig.Allow);
+        RemoveTerms(entries, dictionaryConfig.Ignore);
         foreach (var key in sources.Keys.Where(k => !entries.ContainsKey(k)).ToList())
         {
             sources.Remove(key);
@@ -273,10 +299,10 @@ internal sealed class LintDictionary
         // Retain the allow/ignore spellings: removing the entries above hides an allowed
         // *inflected* spelling (for example "performed") that never was an entry.
         var allowedSpellings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        allowedSpellings.UnionWith(dictionaryConfig?.Allow ?? []);
-        allowedSpellings.UnionWith(dictionaryConfig?.Ignore ?? []);
+        allowedSpellings.UnionWith(dictionaryConfig.Allow);
+        allowedSpellings.UnionWith(dictionaryConfig.Ignore);
 
-        return new LintDictionary(entries, sources, allowedSpellings, dictionaryConfig?.MatchWordForms != false);
+        return new LintDictionary(entries, sources, allowedSpellings, dictionaryConfig.MatchWordForms);
     }
 
     /// <summary>
@@ -328,7 +354,7 @@ internal sealed class LintDictionary
     ///     resources.
     /// </summary>
     /// <returns>Parsed dictionary entries.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="LintConfigurationException">
     ///     Thrown when the embedded resource cannot be located, which would indicate the assembly
     ///     was built without the expected <c>EmbeddedResource</c> item.
     /// </exception>
@@ -336,7 +362,7 @@ internal sealed class LintDictionary
     {
         var assembly = typeof(LintDictionary).Assembly;
         using var stream = assembly.GetManifestResourceStream(EmbeddedResourceName)
-                            ?? throw new InvalidOperationException(
+                            ?? throw new LintConfigurationException(
                                 $"Embedded default dictionary resource '{EmbeddedResourceName}' was not found.");
 
         using var reader = new StreamReader(stream);
@@ -348,14 +374,14 @@ internal sealed class LintDictionary
     /// </summary>
     /// <param name="path">Resolved absolute or relative file path.</param>
     /// <returns>Parsed dictionary entries.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="LintConfigurationException">
     ///     Thrown when the file does not exist or cannot be parsed as valid YAML.
     /// </exception>
     private static IEnumerable<DictionaryEntry> LoadDictionaryFile(string path)
     {
         if (!File.Exists(path))
         {
-            throw new InvalidOperationException($"Dictionary file '{path}' was not found.");
+            throw new LintConfigurationException($"Dictionary file '{path}' was not found.", path, null, null, null);
         }
 
         return ParseDictionaryYaml(File.ReadAllText(path), path);
@@ -367,7 +393,7 @@ internal sealed class LintDictionary
     /// <param name="yaml">Raw YAML text.</param>
     /// <param name="source">Source description used in error messages.</param>
     /// <returns>Parsed dictionary entries.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the YAML cannot be parsed.</exception>
+    /// <exception cref="LintConfigurationException">Thrown when the YAML cannot be parsed.</exception>
     private static List<DictionaryEntry> ParseDictionaryYaml(string yaml, string source)
     {
         try
@@ -381,25 +407,37 @@ internal sealed class LintDictionary
                       ?? [];
 
             return raw
-                .Select(kv => new DictionaryEntry(kv.Key, ConvertSenses(kv.Value)))
+                .Select(kv => new DictionaryEntry(
+                    kv.Key,
+                    ConvertSenses((kv.Value ?? [])
+                        .Select(s => new DictionarySense { Pos = s.Pos, Alternatives = [.. s.Alternatives ?? []], Note = s.Note })
+                        .ToList())))
                 .ToList();
         }
-        catch (Exception ex) when (ex is not InvalidOperationException)
+        catch (Exception ex) when (ex is not LintConfigurationException)
         {
-            throw new InvalidOperationException($"Failed to parse dictionary file '{source}': {ex.Message}", ex);
+            var position = ex as YamlException ?? ex.InnerException as YamlException;
+            throw new LintConfigurationException(
+                $"Failed to parse dictionary file '{source}': {ex.Message}",
+                source,
+                position is null ? null : (int)position.Start.Line,
+                position is null ? null : (int)position.Start.Column,
+                ex);
         }
     }
 
     /// <summary>
-    ///     Converts raw YAML-bound senses into immutable <see cref="DictionarySense"/> records.
+    ///     Validates senses and converts them into a list of independent
+    ///     <see cref="DictionarySense"/> records.
     /// </summary>
-    /// <param name="raw">Raw sense list bound by YamlDotNet, or <see langword="null"/>.</param>
+    /// <param name="raw">Senses from a dictionary source or the configuration.</param>
     /// <returns>
     ///     Converted senses in declaration order, or an empty list when <paramref name="raw"/> is
     ///     <see langword="null"/> or empty (defensive; a well-formed dictionary source always
     ///     supplies at least one sense per term).
     /// </returns>
-    private static IReadOnlyList<DictionarySense> ConvertSenses(List<DictionarySenseYaml>? raw)
+    /// <exception cref="LintConfigurationException">A sense uses the resolver-only determiner role.</exception>
+    private static IReadOnlyList<DictionarySense> ConvertSenses(IList<DictionarySense>? raw)
     {
         if (raw is null || raw.Count == 0)
         {
@@ -408,43 +446,17 @@ internal sealed class LintDictionary
 
         if (raw.Any(sense => sense.Pos == PartOfSpeech.Determiner))
         {
-            throw new InvalidOperationException(
+            throw new LintConfigurationException(
                 "The 'determiner' part-of-speech value is resolver-only and is not valid in dictionary configuration. Use any, noun, verb, adjective, or adverb.");
         }
 
         return raw
-            .Select(sense => new DictionarySense(sense.Pos, (sense.Alternatives ?? []).AsReadOnly(), sense.Note))
+            .Select(sense => new DictionarySense
+            {
+                Pos = sense.Pos,
+                Alternatives = [.. sense.Alternatives ?? []],
+                Note = sense.Note
+            })
             .ToList();
     }
 }
-
-/// <summary>
-///     YAML binding shape for one sense within a dictionary entry's sense list:
-///     <c>- pos: noun|verb|adjective|adverb|any</c>, <c>alternatives: [..]</c>, <c>note: "..."</c>.
-/// </summary>
-/// <remarks>
-///     Promoted to internal (not a nested-private class) because <see cref="DictionaryConfig.Disallow"/>
-///     in <c>LintConfig.cs</c> binds this identical per-term sense-list shape for inline entries, and
-///     a single shared binding type avoids duplicating the schema. Properties are populated by
-///     YamlDotNet via reflection, not by any code in this assembly, so static analysis cannot see
-///     the assignment; suppressed accordingly.
-/// </remarks>
-#pragma warning disable S3459, S1144
-internal sealed class DictionarySenseYaml
-{
-    /// <summary>
-    ///     Grammatical role this sense applies to. Default <see cref="PartOfSpeech.Any"/>.
-    /// </summary>
-    public PartOfSpeech Pos { get; set; } = PartOfSpeech.Any;
-
-    /// <summary>
-    ///     Suggested replacement word(s) or phrase(s) for this sense.
-    /// </summary>
-    public List<string>? Alternatives { get; set; }
-
-    /// <summary>
-    ///     Optional free-text explanation of why the term is disallowed in this sense.
-    /// </summary>
-    public string? Note { get; set; }
-}
-#pragma warning restore S3459, S1144

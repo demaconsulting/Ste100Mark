@@ -24,21 +24,19 @@ using System.Text.Json.Serialization;
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
 /// <summary>
-///     Central, machine-readable catalog of every rule code the linter can emit, consumed by
-///     the command-line tool's <c>--list-rules</c> dispatch path.
+///     The machine-readable catalog of every rule code the linter can emit.
 /// </summary>
 /// <remarks>
 ///     This is the single source of truth for rule <em>metadata</em> (title, classification,
-///     suggestion kind, applicable modes) documented in <see cref="StructuralRules"/>
-///     and <see cref="DictionaryChecker"/>; <see cref="RuleCodes"/> is the single source of truth for
-///     the code <em>strings</em> themselves, shared by this catalog and both emitters. Every rule
-///     code emitted by either of those units must have a corresponding <see cref="Entries"/> entry,
-///     or the <c>--list-rules</c> output silently drifts out of sync with the actual linter behavior.
+///     suggestion kind, applicable modes); <see cref="RuleCodes"/> holds the code <em>strings</em>.
+///     The command-line tool prints <see cref="ToJson"/> for <c>--list-rules</c>. The catalog is
+///     static, immutable, and thread-safe; reading it costs nothing and does not load any dictionary.
 /// </remarks>
-internal static partial class RuleCatalog
+public static partial class RuleCatalog
 {
     /// <summary>
-    ///     Gets the full list of rule catalog entries, one per rule code the linter can emit.
+    ///     Gets the full list of rule catalog entries, one per rule code the linter can emit, in a
+    ///     fixed order. The list is read-only and never <see langword="null"/>.
     /// </summary>
     public static IReadOnlyList<RuleCatalogEntry> Entries { get; } =
     [
@@ -93,9 +91,10 @@ internal static partial class RuleCatalog
     ];
 
     /// <summary>
-    ///     Serializes <see cref="Entries"/> as a single, stable-schema JSON array.
+    ///     Serializes <see cref="Entries"/> as a single, stable-schema JSON array (camel-case
+    ///     property names, indented).
     /// </summary>
-    /// <returns>The JSON document text.</returns>
+    /// <returns>The JSON document text; the same text the command-line tool prints for <c>--list-rules</c>.</returns>
     public static string ToJson()
     {
         return JsonSerializer.Serialize(Entries, RuleCatalogJsonContext.Default.IReadOnlyListRuleCatalogEntry);
@@ -129,7 +128,7 @@ internal static partial class RuleCatalog
 ///     when the rule's suggestion is an ASD-STE100 dictionary citation-form replacement.
 /// </param>
 /// <param name="Modes">The linting mode(s) (<c>"procedure"</c>, <c>"descriptive"</c>) the rule applies in.</param>
-internal sealed record RuleCatalogEntry(
+public sealed record RuleCatalogEntry(
     string Code,
     string Title,
     string Classification,

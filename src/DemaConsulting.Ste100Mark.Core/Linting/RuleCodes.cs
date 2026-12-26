@@ -21,43 +21,39 @@
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
 /// <summary>
-///     The single, shared registry of every rule code the linter can emit. <see cref="StructuralRules"/>
-///     and <see cref="DictionaryChecker"/> reference these constants when constructing their
-///     <see cref="Diagnostic"/> instances, and <see cref="RuleCatalog"/> references the same constants
-///     when building its published entries, so a rule code cannot be added to an emitter without a
-///     compile-time-visible corresponding constant here.
+///     The shared registry of every rule code the linter can emit, as constants a caller can compare
+///     with <see cref="Diagnostic.RuleCode"/>.
 /// </summary>
 /// <remarks>
-///     This registry only centralizes the code strings themselves; it is not a substitute for
-///     <see cref="RuleCatalog"/>, which additionally holds each code's title, classification
-///     (official/mechanical/advisory), suggestion kind, and applicable modes. Adding a constant here does not by
-///     itself add a <see cref="RuleCatalog"/> entry - that step remains a separate, deliberate edit -
-///     but every code an emitter can produce is now guaranteed to be textually identical to the
-///     code <see cref="RuleCatalog"/> uses, eliminating typo/copy drift between the two.
+///     This registry only holds the code strings. <see cref="RuleCatalog"/> additionally holds each
+///     code's title, classification (official, mechanical, or advisory), suggestion kind, and
+///     applicable modes. The codes are stable identifiers: a code never changes meaning, so a
+///     caller can store them in a baseline or suppression file. All members are constants and the
+///     class is thread-safe.
 /// </remarks>
-internal static class RuleCodes
+public static class RuleCodes
 {
-    /// <summary>Sentence word-count limit (Rules 4.1, 8.4-8.7).</summary>
+    /// <summary>Sentence word-count limit (Rules 4.1, 8.4-8.7): <c>STE100-4.1</c>.</summary>
     public const string SentenceWordLimit = "STE100-4.1";
 
-    /// <summary>No semicolons (Rule 8.1).</summary>
+    /// <summary>No semicolons (Rule 8.1): <c>STE100-8.1</c>.</summary>
     public const string NoSemicolons = "STE100-8.1";
 
-    /// <summary>No contractions (Rule 4.2).</summary>
+    /// <summary>No contractions (Rule 4.2): <c>STE100-4.2</c>.</summary>
     public const string NoContractions = "STE100-4.2";
 
-    /// <summary>Dictionary/vocabulary enforcement (tool-defined mechanical check).</summary>
+    /// <summary>Dictionary and vocabulary enforcement (tool-defined mechanical check): <c>STE100-DICT</c>.</summary>
     public const string Dictionary = "STE100-DICT";
 
-    /// <summary>Paragraph sentence-count cap (advisory heuristic).</summary>
+    /// <summary>Paragraph sentence-count cap (advisory heuristic): <c>STE100-ADV-PARA</c>.</summary>
     public const string AdvisoryParagraphLength = "STE100-ADV-PARA";
 
-    /// <summary>Passive-voice detection (advisory heuristic).</summary>
+    /// <summary>Passive-voice detection (advisory heuristic): <c>STE100-ADV-PASSIVE</c>.</summary>
     public const string AdvisoryPassiveVoice = "STE100-ADV-PASSIVE";
 
-    /// <summary>Perfect/modal-perfect tense detection (advisory heuristic).</summary>
+    /// <summary>Perfect and modal-perfect tense detection (advisory heuristic): <c>STE100-ADV-COMPLEXVERB</c>.</summary>
     public const string AdvisoryComplexVerb = "STE100-ADV-COMPLEXVERB";
 
-    /// <summary>-ing form detection (advisory heuristic).</summary>
+    /// <summary>The <c>-ing</c> form detection (advisory heuristic): <c>STE100-ADV-INGFORM</c>.</summary>
     public const string AdvisoryIngForm = "STE100-ADV-INGFORM";
 }

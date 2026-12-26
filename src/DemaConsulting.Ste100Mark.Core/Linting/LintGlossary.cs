@@ -21,8 +21,10 @@
 using System.Text.RegularExpressions;
 using DemaConsulting.FileScope;
 using DemaConsulting.PartOfSpeech;
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using PackageGlossary = DemaConsulting.PartOfSpeech.Glossary;
+using PackageGlossaryEntry = DemaConsulting.PartOfSpeech.GlossaryEntry;
 
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
@@ -133,7 +135,7 @@ internal sealed partial class LintGlossary
     /// <param name="configPath">Path of the configuration file, or <see langword="null"/> when none was loaded.</param>
     /// <param name="configScope">Scope rooted at the configuration directory; relative glossary paths resolve against it.</param>
     /// <returns>The merged, validated glossary; empty when no glossary keys are configured.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="LintConfigurationException">
     ///     Thrown for missing or unreachable files, unmatched or malformed globs, undefined
     ///     environment variables, invalid entries, and conflicts.
     /// </exception>
@@ -146,19 +148,22 @@ internal sealed partial class LintGlossary
         var approved = new List<GlossaryTerm>();
         var deprecated = new List<DeprecatedTerm>();
 
-        if (dictionaryConfig?.Glossary is { } inline)
+        // A shape error in the glossary keys of a YAML configuration was kept at load time; it is
+        // raised here, where the glossary is first needed, so it only matters when the dictionary
+        // check is enabled.
+        if (dictionaryConfig.DeferredError is { } deferred)
         {
-            var label = $"{Path.GetFullPath(configPath ?? configScope.BaseDirectory)} (inline glossary)";
-            foreach (var (term, value) in inline)
-            {
-                approved.Add(ParseGlossaryEntry(term, value, label));
-            }
+            throw new LintConfigurationException(
+                deferred.Message, deferred.FilePath, deferred.Line, deferred.Column, deferred.InnerException);
         }
 
-        foreach (var path in ResolveFiles(
-                     DictionaryConfig.NormalizePathList(dictionaryConfig?.GlossaryFile, "glossary-file"),
-                     configScope,
-                     "Glossary file"))
+        var label = InlineLabel(configPath);
+        foreach (var (rawTerm, entry) in dictionaryConfig.Glossary)
+        {
+            approved.Add(ConvertEntry(rawTerm, entry, label));
+        }
+
+        foreach (var path in ResolveFiles(dictionaryConfig.GlossaryFiles, configScope, "Glossary file"))
         {
             foreach (var (term, value) in ReadMap(path))
             {
@@ -166,10 +171,7 @@ internal sealed partial class LintGlossary
             }
         }
 
-        foreach (var path in ResolveFiles(
-                     DictionaryConfig.NormalizePathList(dictionaryConfig?.DeprecatedFile, "deprecated-file"),
-                     configScope,
-                     "Deprecated-terms file"))
+        foreach (var path in ResolveFiles(dictionaryConfig.DeprecatedFiles, configScope, "Deprecated-terms file"))
         {
             foreach (var (term, value) in ReadMap(path))
             {
@@ -184,21 +186,75 @@ internal sealed partial class LintGlossary
 
         if (conflicts.Count > 0)
         {
-            throw new InvalidOperationException(string.Join(Environment.NewLine, conflicts.Order(StringComparer.Ordinal)));
+            throw new LintConfigurationException(string.Join(Environment.NewLine, conflicts.Order(StringComparer.Ordinal)));
         }
 
         var tagging = mergedTerms.Count == 0
             ? null
-            : BuildTagging(mergedTerms, dictionaryConfig?.GlossaryMode ?? GlossaryModeSetting.Hard);
+            : BuildTagging(mergedTerms, dictionaryConfig.GlossaryMode);
 
         return new LintGlossary(mergedTerms, mergedDeprecated, tagging);
+    }
+
+    /// <summary>
+    ///     Builds the source label that names where inline glossary entries came from.
+    /// </summary>
+    /// <param name="configPath">Path or name of the configuration source, or <see langword="null"/> for a configuration built in code.</param>
+    /// <returns>The label used in conflict and error messages.</returns>
+    internal static string InlineLabel(string? configPath) =>
+        $"{(configPath is null ? "the configuration" : Path.GetFullPath(configPath))} (inline glossary)";
+
+    /// <summary>
+    ///     Validates and converts an inline glossary entry of the public configuration model.
+    /// </summary>
+    /// <param name="rawTerm">The term as written (the dictionary key).</param>
+    /// <param name="entry">The entry; its definition must be non-empty.</param>
+    /// <param name="source">Source label for messages.</param>
+    /// <returns>The parsed term.</returns>
+    /// <exception cref="LintConfigurationException">The term is empty, or the definition is empty.</exception>
+    private static GlossaryTerm ConvertEntry(string rawTerm, GlossaryEntry entry, string source)
+    {
+        var term = NormalizeTerm(rawTerm ?? string.Empty);
+        if (term.Length == 0)
+        {
+            throw new LintConfigurationException($"Glossary in '{source}' contains an empty term.");
+        }
+
+        if (entry is null || string.IsNullOrWhiteSpace(entry.Definition))
+        {
+            throw new LintConfigurationException(
+                $"Glossary term '{term}' in '{source}' must have a non-empty definition.");
+        }
+
+        var pos = UposSet.Empty;
+        foreach (var part in entry.PartsOfSpeech.DefaultIfEmpty(GlossaryPartOfSpeech.Noun))
+        {
+            pos = pos.Add(part switch
+            {
+                GlossaryPartOfSpeech.Noun => Upos.Noun,
+                GlossaryPartOfSpeech.Verb => Upos.Verb,
+                GlossaryPartOfSpeech.Adjective => Upos.Adj,
+                GlossaryPartOfSpeech.Adverb => Upos.Adv,
+                GlossaryPartOfSpeech.ProperNoun => Upos.Propn,
+                _ => throw new LintConfigurationException(
+                    $"Term '{term}' in '{source}' is invalid: 'pos' has unsupported value '{part}'; use Noun, Verb, Adjective, Adverb, or ProperNoun.")
+            });
+        }
+
+        var variants = entry.Variants
+            .Select(v => NormalizeTerm(v ?? string.Empty))
+            .Where(v => v.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new GlossaryTerm(term, entry.Definition, pos, variants, entry.Visible, source);
     }
 
     /// <summary>
     ///     Verifies that no approved term or variant is also an effective dictionary key.
     /// </summary>
     /// <param name="dictionary">The effective merged dictionary.</param>
-    /// <exception cref="InvalidOperationException">Thrown when an approved term or variant is a dictionary key.</exception>
+    /// <exception cref="LintConfigurationException">Thrown when an approved term or variant is a dictionary key.</exception>
     public void ValidateAgainst(LintDictionary dictionary)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
@@ -224,7 +280,7 @@ internal sealed partial class LintGlossary
 
         if (conflicts.Count > 0)
         {
-            throw new InvalidOperationException(string.Join(Environment.NewLine, conflicts.Order(StringComparer.Ordinal)));
+            throw new LintConfigurationException(string.Join(Environment.NewLine, conflicts.Order(StringComparer.Ordinal)));
         }
     }
 
@@ -233,7 +289,7 @@ internal sealed partial class LintGlossary
     /// </summary>
     /// <param name="pattern">The configured pattern.</param>
     /// <returns>The pattern with every reference replaced.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when a referenced variable is undefined or empty.</exception>
+    /// <exception cref="LintConfigurationException">Thrown when a referenced variable is undefined or empty.</exception>
     internal static string ExpandEnvironmentVariables(string pattern)
     {
         return EnvironmentVariableRegex().Replace(pattern, match =>
@@ -242,7 +298,7 @@ internal sealed partial class LintGlossary
             var value = Environment.GetEnvironmentVariable(name);
             if (string.IsNullOrEmpty(value))
             {
-                throw new InvalidOperationException(
+                throw new LintConfigurationException(
                     $"Environment variable '{name}' referenced by glossary path '{pattern}' is not defined.");
             }
 
@@ -257,7 +313,7 @@ internal sealed partial class LintGlossary
     /// <param name="configScope">Scope rooted at the configuration directory; relative patterns resolve against it.</param>
     /// <param name="kind">Description used in error messages.</param>
     /// <returns>Full file paths.</returns>
-    private static List<string> ResolveFiles(IReadOnlyList<string> patterns, Scope configScope, string kind)
+    private static List<string> ResolveFiles(IEnumerable<string> patterns, Scope configScope, string kind)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
         foreach (var configured in patterns)
@@ -271,7 +327,7 @@ internal sealed partial class LintGlossary
                     var matches = Linter.ResolvePatterns([pattern], configScope);
                     if (matches.Count == 0)
                     {
-                        throw new InvalidOperationException(
+                        throw new LintConfigurationException(
                             $"{kind} pattern '{pattern}' (base directory '{configScope.BaseDirectory}') matched no files.");
                     }
 
@@ -287,13 +343,13 @@ internal sealed partial class LintGlossary
             }
             catch (PathException ex)
             {
-                throw new InvalidOperationException($"{kind} path '{pattern}' is not valid: {ex.Message}", ex);
+                throw new LintConfigurationException($"{kind} path '{pattern}' is not valid: {ex.Message}", ex);
             }
 
             var directory = Path.GetDirectoryName(full);
             if (directory is not null && !Directory.Exists(directory))
             {
-                throw new InvalidOperationException(
+                throw new LintConfigurationException(
                     $"{kind} '{full}' is unreachable (directory '{directory}' does not exist or cannot be accessed).");
             }
 
@@ -304,11 +360,11 @@ internal sealed partial class LintGlossary
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                throw new InvalidOperationException($"{kind} '{full}' was not found.", ex);
+                throw new LintConfigurationException($"{kind} '{full}' was not found.", full, null, null, ex);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
-                throw new InvalidOperationException($"{kind} '{full}' is unreachable: {ex.Message}", ex);
+                throw new LintConfigurationException($"{kind} '{full}' is unreachable: {ex.Message}", full, null, null, ex);
             }
 
             files.Add(full);
@@ -331,16 +387,22 @@ internal sealed partial class LintGlossary
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new InvalidOperationException($"File '{path}' is unreachable: {ex.Message}", ex);
+            throw new LintConfigurationException($"File '{path}' is unreachable: {ex.Message}", path, null, null, ex);
         }
 
         try
         {
             return new DeserializerBuilder().Build().Deserialize<Dictionary<string, object?>>(yaml) ?? [];
         }
-        catch (Exception ex) when (ex is not InvalidOperationException)
+        catch (Exception ex) when (ex is not LintConfigurationException)
         {
-            throw new InvalidOperationException($"Failed to parse glossary file '{path}': {ex.Message}", ex);
+            var position = ex as YamlException ?? ex.InnerException as YamlException;
+            throw new LintConfigurationException(
+                $"Failed to parse glossary file '{path}': {ex.Message}",
+                path,
+                position is null ? null : (int)position.Start.Line,
+                position is null ? null : (int)position.Start.Column,
+                ex);
         }
     }
 
@@ -351,12 +413,12 @@ internal sealed partial class LintGlossary
     /// <param name="value">The bound YAML value.</param>
     /// <param name="source">Source label for messages.</param>
     /// <returns>The parsed term.</returns>
-    private static GlossaryTerm ParseGlossaryEntry(string rawTerm, object? value, string source)
+    internal static GlossaryTerm ParseGlossaryEntry(string rawTerm, object? value, string source)
     {
         var term = NormalizeTerm(rawTerm);
         if (term.Length == 0)
         {
-            throw new InvalidOperationException($"Glossary in '{source}' contains an empty term.");
+            throw new LintConfigurationException($"Glossary in '{source}' contains an empty term.");
         }
 
         if (value is null || value is string)
@@ -421,7 +483,7 @@ internal sealed partial class LintGlossary
             return text;
         }
 
-        throw new InvalidOperationException(
+        throw new LintConfigurationException(
             $"Glossary term '{term}' in '{source}' must have a non-empty definition.");
     }
 
@@ -437,7 +499,7 @@ internal sealed partial class LintGlossary
         var term = NormalizeTerm(rawTerm);
         if (term.Length == 0)
         {
-            throw new InvalidOperationException($"Deprecated-terms file '{source}' contains an empty term.");
+            throw new LintConfigurationException($"Deprecated-terms file '{source}' contains an empty term.");
         }
 
         var map = AsMap(value, term, source, "a deprecated entry must be an object with 'use' and optional 'where'");
@@ -445,7 +507,7 @@ internal sealed partial class LintGlossary
 
         if (!map.TryGetValue("use", out var useValue) || useValue is not string use || string.IsNullOrWhiteSpace(use))
         {
-            throw new InvalidOperationException(
+            throw new LintConfigurationException(
                 $"Deprecated term '{term}' in '{source}' must have a non-empty 'use' value.");
         }
 
@@ -539,7 +601,7 @@ internal sealed partial class LintGlossary
     {
         if (value is not IDictionary<object, object?> map)
         {
-            throw new InvalidOperationException($"Term '{term}' in '{source}' is invalid: {problem}.");
+            throw new LintConfigurationException($"Term '{term}' in '{source}' is invalid: {problem}.");
         }
 
         return map.ToDictionary(kv => kv.Key.ToString() ?? string.Empty, kv => kv.Value, StringComparer.Ordinal);
@@ -557,7 +619,7 @@ internal sealed partial class LintGlossary
         var unknown = map.Keys.Where(k => !allowed.Contains(k, StringComparer.Ordinal)).Order(StringComparer.Ordinal).ToList();
         if (unknown.Count > 0)
         {
-            throw new InvalidOperationException(
+            throw new LintConfigurationException(
                 $"Term '{term}' in '{source}' has unknown key '{unknown[0]}'; allowed keys are {string.Join(", ", allowed)}.");
         }
     }
@@ -570,7 +632,7 @@ internal sealed partial class LintGlossary
     /// <param name="field">Field name.</param>
     /// <param name="problem">Problem description.</param>
     /// <returns>The exception to throw.</returns>
-    private static InvalidOperationException FieldError(string term, string source, string field, string problem) =>
+    private static LintConfigurationException FieldError(string term, string source, string field, string problem) =>
         new($"Term '{term}' in '{source}' is invalid: '{field}' {problem}.");
 
     /// <summary>
@@ -712,7 +774,7 @@ internal sealed partial class LintGlossary
     /// <param name="terms">Merged approved terms.</param>
     /// <param name="mode">Hard or soft tagging mode.</param>
     /// <returns>The package glossary.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the package rejects a term or the combination.</exception>
+    /// <exception cref="LintConfigurationException">Thrown when the package rejects a term or the combination.</exception>
     private static PackageGlossary BuildTagging(List<GlossaryTerm> terms, GlossaryModeSetting mode)
     {
         // Detect surface forms claimed by two different entries so the error names the terms.
@@ -724,7 +786,7 @@ internal sealed partial class LintGlossary
                 var key = WhitespaceRegex().Replace(form.Trim(), " ");
                 if (owners.TryGetValue(key, out var owner) && !ReferenceEquals(owner, term))
                 {
-                    throw new InvalidOperationException(
+                    throw new LintConfigurationException(
                         $"The glossary could not be built: '{form}' of term '{term.Term}' ({term.Source}) duplicates '{owner.Term}' ({owner.Source}).");
                 }
 
@@ -732,17 +794,17 @@ internal sealed partial class LintGlossary
             }
         }
 
-        var entries = new List<GlossaryEntry>();
+        var entries = new List<PackageGlossaryEntry>();
         foreach (var term in terms)
         {
             try
             {
-                var entry = new GlossaryEntry(term.Term, term.Pos, term.Definition);
+                var entry = new PackageGlossaryEntry(term.Term, term.Pos, term.Definition);
                 entries.Add(term.Variants.Count == 0 ? entry : entry.WithVariants([.. term.Variants]));
             }
             catch (ArgumentException ex)
             {
-                throw new InvalidOperationException(
+                throw new LintConfigurationException(
                     $"Glossary term '{term.Term}' in '{term.Source}' was rejected: {ex.Message}", ex);
             }
         }
@@ -755,7 +817,7 @@ internal sealed partial class LintGlossary
         }
         catch (ArgumentException ex)
         {
-            throw new InvalidOperationException($"The glossary could not be built: {ex.Message}", ex);
+            throw new LintConfigurationException($"The glossary could not be built: {ex.Message}", ex);
         }
     }
 

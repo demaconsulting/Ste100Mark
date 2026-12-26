@@ -43,7 +43,7 @@ public class DictionaryCheckerWordFormTests
             {
                 UseEmbedded = false,
                 Disallow = disallow,
-                Allow = allow,
+                Allow = allow ?? [],
                 MatchWordForms = matchWordForms
             }
         };
