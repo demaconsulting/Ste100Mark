@@ -176,7 +176,6 @@ safety.
 The [User Guide][link-guide] covers everything else:
 
 - [Library][link-guide-library]: use the linter from your own .NET program
-
 - [Configuration File][link-guide-config] and [Profiles][link-guide-profiles]
 - [Project Dictionary Files][link-guide-dictionary] and [Word-Form Matching][link-guide-word-forms]
 - [Detailed JSON Output][link-guide-json]

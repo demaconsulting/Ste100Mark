@@ -168,6 +168,7 @@ sections:
           - CanvasNetTool_RenderPng
           - CanvasNetTool_Compare
           - ApiMark_NuGetPackageContainsDocs
+
       - id: Ste100Mark-Quality-TestInfrastructure
         title: >-
           The project's own developer test suite shall execute automatically
