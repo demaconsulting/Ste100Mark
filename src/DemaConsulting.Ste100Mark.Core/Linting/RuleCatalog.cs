@@ -32,6 +32,17 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     The command-line tool prints <see cref="ToJson"/> for <c>--list-rules</c>. The catalog is
 ///     static, immutable, and thread-safe; reading it costs nothing and does not load any dictionary.
 /// </remarks>
+/// <example>
+///     List the rules, or get the same JSON document as the <c>--list-rules</c> option of the tool:
+///     <code language="csharp">
+///     foreach (RuleCatalogEntry rule in RuleCatalog.Entries)
+///     {
+///         Console.WriteLine($"{rule.Code} ({rule.Classification}): {rule.Title}");
+///     }
+///
+///     string json = RuleCatalog.ToJson();
+///     </code>
+/// </example>
 public static partial class RuleCatalog
 {
     /// <summary>

@@ -482,8 +482,8 @@ public sealed class LinterLibraryTests : IDisposable
         WriteFile("malformed.yaml", "rules: [broken: - here");
         WriteFile("words.yaml", "perform:\n  - pos: verb\n    alternatives: [carry out]\n");
         WriteFile("conflict.yaml", "dictionary:\n  use-embedded: false\n  file: words.yaml\n  glossary:\n    perform: A made-up meaning.\n");
-        WriteFile("badglob.yaml", "profiles:\n  - glob: 'docs/**x/*.md'\n    mode: procedure\n");
-        WriteFile("nodict.yaml", "dictionary:\n  file: no-such-dictionary.yaml\n");
+        WriteFile("bad-glob.yaml", "profiles:\n  - glob: 'docs/**x/*.md'\n    mode: procedure\n");
+        WriteFile("no-dictionary.yaml", "dictionary:\n  file: no-such-dictionary.yaml\n");
         WriteFile("envvar.yaml", "dictionary:\n  glossary-file: ${STE100MARK_LIBRARY_TEST_UNDEFINED}/terms.yaml\n");
 
         // Act / Assert: each is the documented type, and the file is reported where known
@@ -496,10 +496,10 @@ public sealed class LinterLibraryTests : IDisposable
             () => Linter.FromConfigFile(Path.Combine(_directory.FullName, "conflict.yaml")));
         Assert.Contains("perform", conflict.Message, StringComparison.Ordinal);
         var badGlob = Assert.Throws<LintConfigurationException>(
-            () => Linter.FromConfigFile(Path.Combine(_directory.FullName, "badglob.yaml")));
+            () => Linter.FromConfigFile(Path.Combine(_directory.FullName, "bad-glob.yaml")));
         Assert.Contains("docs/**x/*.md", badGlob.Message, StringComparison.Ordinal);
         var noDictionary = Assert.Throws<LintConfigurationException>(
-            () => Linter.FromConfigFile(Path.Combine(_directory.FullName, "nodict.yaml")));
+            () => Linter.FromConfigFile(Path.Combine(_directory.FullName, "no-dictionary.yaml")));
         Assert.EndsWith("no-such-dictionary.yaml", noDictionary.FilePath, StringComparison.Ordinal);
         var envVar = Assert.Throws<LintConfigurationException>(
             () => Linter.FromConfigFile(Path.Combine(_directory.FullName, "envvar.yaml")));

@@ -63,6 +63,19 @@ public enum LintOutcome
 ///     above 0; otherwise <see cref="LintOutcome.Success"/>.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Check a result, list each finding, and reproduce the exit code of the tool:
+///     <code language="csharp">
+///     LintResult result = linter.Lint("Do not utilize the tool.", "docs/guide.md");
+///     foreach (Diagnostic finding in result.Diagnostics)
+///     {
+///         Console.WriteLine($"{finding.File}({finding.Line}): {finding.Severity} {finding.RuleCode}: {finding.Message}");
+///     }
+///
+///     Console.WriteLine($"{result.ErrorCount} errors, {result.WarningCount} warnings");
+///     return (int)result.Outcome; // 0 = success, 1 = failed, 2 = no files matched
+///     </code>
+/// </example>
 public sealed class LintResult
 {
     /// <summary>

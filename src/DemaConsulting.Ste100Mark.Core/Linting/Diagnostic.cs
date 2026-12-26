@@ -61,6 +61,20 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     <see cref="RuleCatalog"/>) can carry citations; they let a consumer use the term and part of
 ///     speech without parsing the prose of <paramref name="Suggestion"/>.
 /// </param>
+/// <example>
+///     Read the fields of a finding, and the approved terms that back its suggestion:
+///     <code language="csharp">
+///     foreach (Diagnostic finding in result.Diagnostics)
+///     {
+///         string where = finding.Column is int column ? $"{finding.Line}:{column}" : $"{finding.Line}";
+///         Console.WriteLine($"{finding.File}:{where} {finding.RuleCode} {finding.Message}");
+///         foreach (DictionaryCitation citation in finding.Citations ?? [])
+///         {
+///             Console.WriteLine($"  use {citation.Term} ({citation.Pos})");
+///         }
+///     }
+///     </code>
+/// </example>
 public sealed record Diagnostic(
     string File,
     int Line,

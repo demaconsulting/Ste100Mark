@@ -7,8 +7,26 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <!-- The Core library is not published yet; the command-line tool package carries it. -->
-    <IsPackable>false</IsPackable>
+    <!-- NuGet Library Package Configuration -->
+    <IsPackable>true</IsPackable>
+    <PackageId>DemaConsulting.Ste100Mark.Core</PackageId>
+    <Version>0.0.0</Version>
+    <Authors>DEMA Consulting</Authors>
+    <Company>DEMA Consulting</Company>
+    <Description>ASD-STE100 Issue 9 Markdown prose linting library</Description>
+    <PackageLicenseFile>PACKAGE-LICENSE.md</PackageLicenseFile>
+    <PackageProjectUrl>https://github.com/demaconsulting/Ste100Mark</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/demaconsulting/Ste100Mark</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>Icon.png</PackageIcon>
+    <PackageTags>ste100;simplified-technical-english;markdown;linter;dotnet-library</PackageTags>
+    <Copyright>Copyright DEMA Consulting</Copyright>
+    <Title>Ste100Mark Core</Title>
+    <Product>DemaConsulting.Ste100Mark.Core</Product>
+
+    <!-- Symbol Package Configuration -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
 
     <!-- Code Quality Configuration -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -21,6 +39,22 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- SBOM Configuration -->
+    <GenerateSBOM>true</GenerateSBOM>
+    <SBOMPackageName>$(PackageId)</SBOMPackageName>
+    <SBOMPackageVersion>$(Version)</SBOMPackageVersion>
+    <SBOMPackageSupplier>Organization: $(Company)</SBOMPackageSupplier>
+
+    <!-- API Documentation Configuration: ApiMark writes the API reference to the api folder of the project on every build,
+         packs it into the package under api/, and fails the build for any public item without a documentation comment.
+         The text of the landing page (api.md) is in ApiMark\LibraryDescription.md; the text of each namespace page is the
+         NamespaceDoc class of that namespace. -->
+    <ApiMarkPackDocs>true</ApiMarkPackDocs>
+    <ApiMarkVisibility>Public</ApiMarkVisibility>
+    <ApiMarkEnforceDocs>Public</ApiMarkEnforceDocs>
+    <ApiMarkEnforceDocsSeverity>Error</ApiMarkEnforceDocsSeverity>
+    <ApiMarkLibraryDescriptionFile>ApiMark\LibraryDescription.md</ApiMarkLibraryDescriptionFile>
   </PropertyGroup>
 
   <!-- Runtime Dependencies -->
@@ -29,10 +63,12 @@
          normal dependency of the package. Its build targets embed the help cards (see HelpCardsDirectory below); they apply
          only to a project with a direct reference. -->
     <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.0" />
-    <!-- FileScope is pre-1.0: its API may change in any minor release, so the reference is an exact pin (a [x.y.z] range, not a minimum) and is
-         bumped deliberately, in the same change as its OTS requirements, design, and verification evidence.
+    <!-- FileScope is pre-1.0: its API may change in any minor release, so the reference is a patch-compatible range
+         ([0.2.1,0.3.0)), not a minimum and not an exact pin: a library package with an exact pin would force every consumer onto
+         exactly one version. The range is bumped deliberately to the next minor release, in the same change as its OTS
+         requirements, design, and verification evidence.
          Its FileScopeBannedApis analyzer option is intentionally not enabled, because this library uses System.IO widely. -->
-    <PackageReference Include="DemaConsulting.FileScope" Version="[0.2.1]" />
+    <PackageReference Include="DemaConsulting.FileScope" Version="[0.2.1,0.3.0)" />
     <PackageReference Include="DemaConsulting.PartOfSpeech" Version="0.1.0" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
@@ -52,6 +88,8 @@
 
   <!-- Build Tool Dependencies -->
   <ItemGroup>
+    <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.8.0" PrivateAssets="All" />
+    <PackageReference Include="Microsoft.Sbom.Targets" Version="4.1.13" PrivateAssets="All" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403" PrivateAssets="All" />
   </ItemGroup>
 
@@ -75,6 +113,15 @@
   <!-- The engine unit tests use the internal engine types; the command-line tool and its tests use the public API only. -->
   <ItemGroup>
     <InternalsVisibleTo Include="DemaConsulting.Ste100Mark.Core.Tests" />
+  </ItemGroup>
+
+  <!-- Pack-only items: the package README (the short Core README, not the repository README), the icon, and the license files.
+       The license and notice files are shared with the tool package. -->
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\Icon.png" Pack="true" PackagePath="\" />
+    <None Include="..\..\PACKAGE-LICENSE.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>

@@ -42,10 +42,11 @@ not limited.
 
 The package is consumed as a NuGet package reference in the Ste100MarkCore library project, and the tool project reaches
 it through its project reference to the library, so it is a runtime dependency of the Ste100Mark tool package. The
-reference is an exact pin (`[0.2.1]`) because the package is before version 1.0 and its API can change in a minor
-release. A version change is a reviewed change that updates this document, the OTS requirements, and the verification
-evidence together; the exact pin means a new version arrives only as a reviewed pull request. The `FileScopeBannedApis`
-build option of the package is not enabled, because the library uses `System.IO` widely.
+reference is a patch-compatible range (`[0.2.1,0.3.0)`) because the package is before version 1.0 and its API can
+change in a minor release; an exact pin in a library package would force every consumer onto one version. A move to the
+next minor version is a reviewed change that updates this document, the OTS requirements, and the verification
+evidence together; the range means a new minor version arrives only as a reviewed pull request. The
+`FileScopeBannedApis` build option of the package is not enabled, because the library uses `System.IO` widely.
 
 `Linter.Run` creates one `Scope.Trusted()` for the working directory and passes it to every step
 of the run, and creates a second trusted scope for the folder of the configuration file, which it

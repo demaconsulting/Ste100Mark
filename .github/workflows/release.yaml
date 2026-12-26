@@ -72,8 +72,8 @@ jobs:
           generateReleaseNotes: false
           prerelease: ${{ contains(inputs.version, '-') }}
 
-  # Publishes the NuGet package using Trusted Publishing. This is the only job
-  # granted id-token: write, and the only third-party action it runs is the
+  # Publishes the NuGet packages (the tool and the Core library, both at the same version) using Trusted Publishing.
+  # This is the only job granted id-token: write, and the only third-party action it runs is the
   # official NuGet login.
   publish:
     name: Publish to NuGet
