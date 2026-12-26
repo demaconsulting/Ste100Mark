@@ -509,12 +509,13 @@ reviews:
       - "docs/design/ots/tools/fileassert.md"
       - "docs/verification/ots/tools/fileassert.md"
 
-  - id: OTS-FileSystemGlobbing
-    title: Review of Microsoft.Extensions.FileSystemGlobbing OTS verification evidence
+  - id: OTS-FileScope
+    title: Review of DemaConsulting.FileScope OTS verification evidence
     paths:
-      - "docs/reqstream/ots/file-system-globbing.yaml"
-      - "docs/design/ots/file-system-globbing.md"
-      - "docs/verification/ots/file-system-globbing.md"
+      - "docs/reqstream/ots/file-scope.yaml"
+      - "docs/design/ots/file-scope.md"
+      - "docs/verification/ots/file-scope.md"
+
   - id: OTS-HelpCards
     title: Review of HelpCards OTS verification evidence
     paths:

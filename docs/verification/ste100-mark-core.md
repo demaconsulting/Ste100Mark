@@ -68,10 +68,13 @@ This is tested by `Ste100MarkCore_Configuration_ProfileGlob_AppliesModeToMatchin
 explicit configuration path that does not exist fails the run with exit code 1 and names the
 file. This is tested by `Ste100MarkCore_Configuration_MissingConfigFile_ReportsErrorAndFails`.
 
-**Ste100MarkCore-System-FileSelection**: Three scenarios cover the file selection. A positional
+**Ste100MarkCore-System-FileSelection**: Four scenarios cover the file selection. A positional
 glob for one folder replaces a configured `include` list: only the two files of the folder are
 checked, and the other file is not. This is tested by
-`Ste100MarkCore_FileSelection_PositionalGlob_ChecksMatchingFilesOnly`. A glob that matches nothing
+`Ste100MarkCore_FileSelection_PositionalGlob_ChecksMatchingFilesOnly`. A positional glob for all
+Markdown files followed by a `!` glob for one folder checks the files outside that folder only.
+This is tested by `Ste100MarkCore_FileSelection_NegatedPositionalGlob_ExcludesMatchingFiles`. A
+glob that matches nothing
 gives the distinct exit code 2 and `noFilesMatched: true` in the JSON report. This is tested by
 `Ste100MarkCore_FileSelection_NoMatchingFiles_ReturnsNoFilesMatchedExitCode`. The same glob with
 the permission to accept an empty selection gives exit code 0. This is tested by

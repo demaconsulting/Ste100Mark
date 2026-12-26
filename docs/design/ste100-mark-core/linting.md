@@ -181,9 +181,11 @@ flowchart TD
 2. `LintDictionary.Load` merges the embedded illustrative dictionary (unless disabled),
    the optional project dictionary file, inline `disallow` entries, and the
    `allow`/`ignore` removal lists.
-3. `Linter.ResolveFiles` computes the Markdown file set. Positional globs from the command
-   line replace configured include/exclude patterns; otherwise the configuration controls
-   the scope. Immediately afterward, `Linter` determines whether the resolved set is empty
+3. `Linter.ResolveFiles` computes the Markdown file set from one ordered pattern list with the
+   glob syntax of FileScope. Positional globs from the command line replace configured
+   include/exclude patterns; otherwise the configuration controls the scope. A pattern that
+   starts with `!` excludes, and a malformed pattern is reported as an error. Immediately
+   afterward, `Linter` determines whether the resolved set is empty
    and `--allow-empty` was not specified; if so, it reports the zero-files-matched failure
    (exit code 2, `noFilesMatched: true`) and returns without evaluating rules, since there is
    nothing to lint.

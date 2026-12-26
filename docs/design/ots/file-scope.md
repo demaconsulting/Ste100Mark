@@ -1,0 +1,98 @@
+## FileScope
+
+This document describes the integration and usage design for the `DemaConsulting.FileScope`
+OTS software item (package `DemaConsulting.FileScope`).
+
+### Purpose
+
+FileScope is chosen as the file selection and path resolution library for the project. It
+replaces `Microsoft.Extensions.FileSystemGlobbing` and the glob and root-splitting code that the
+`Linter` class carried around it. It selects the files of a lint run from an ordered list of
+glob patterns, matches the profile globs against the relative path of a file in memory, and
+resolves glossary, deprecated-terms, and dictionary paths against the folder of the
+configuration file. One library defines the glob syntax for every path setting of the tool.
+
+### Features Used
+
+- `Scope.Trusted()` and `Scope.Trusted(string baseDirectory)` - a scope with the base folder
+  captured once (the working directory, or the configuration file folder), no roots, and no
+  operating-system handles; `Scope.BaseDirectory` and `Scope.Resolve(string)` (lexical path
+  resolution that throws `PathException`)
+- `PatternList.Of(IEnumerable<string>)` - an ordered pattern list in which a leading `!` marks an
+  exclude, the last matching entry wins, and a path that no include matches is not selected
+- `Scope.Glob(PatternList)` - the files below the base folder that the list selects, as
+  `GlobResult.Matches` (`GlobMatch.FullPath`), already de-duplicated and sorted in ordinal order of the
+  forward-slash path relative to the base folder, plus `GlobResult.Diagnostics`
+  (`PathDiagnostic.Kind` and `Message`)
+- `GlobPattern.Parse(string)`, `GlobPattern.IsMatch(string)`, and `GlobPattern.HasWildcard` - an
+  in-memory match of one pattern against a relative path, and the test that tells a glob from a
+  literal path
+- `FsPath.Resolve(string baseDirectory, string path)` and `FsPath.Classify(string)` (`PathForm`) -
+  static lexical path resolution without a scope, and the form of a path (relative, fully
+  qualified, extended-length, network, device, drive-relative, or root-relative)
+- `PathException` - the exception for a malformed pattern or a path form that the platform does not
+  allow
+
+The library has no other dependency. The `GlobOptions` defaults are used and no `GlobOptions`
+value is constructed: names are compared ignoring case from the first wildcard onward, braces are
+ordinary characters, dot names match like any other name, links are not followed, and the depth is
+not limited.
+
+### Integration Pattern
+
+The package is consumed as a NuGet package reference in the Ste100MarkCore library project, and
+the tool project reaches it through its project reference to the library, so it is a runtime
+dependency of the Ste100Mark tool package. The reference is an exact pin (`[0.2.1]`) because the
+package is before version 1.0 and its API can change in a minor release. A version change is a
+reviewed change that updates this document, the OTS requirements, and the verification evidence
+together; Dependabot does not float the pin. The `FileScopeBannedApis` build option of the package
+is not enabled, because the library uses `System.IO` widely.
+
+`Linter.Run` creates one `Scope.Trusted()` for the working directory and passes it to every step
+of the run, and creates a second trusted scope for the folder of the configuration file, which it
+passes to `LintGlossary.Load`. The scope is the only place where the working directory is read,
+so a later public entry point can take a scope from its caller without a change to the steps.
+`Linter.ResolvePatterns` is the one place that calls `Scope.Glob`. It builds the `PatternList`,
+maps a `PathException` to an `InvalidOperationException` that the run reports as a configuration
+error, and fails the run when a diagnostic has the kind `Unreadable` or `Refused`, so that a run
+never reports success for part of a tree that it could not read. The other diagnostic kinds
+(`NoMatch`, `MissingLiteral`, `LinkNotEntered`, `CycleSkipped`, and `DepthLimited`) are ignored:
+the tool reports an empty selection through its own no-files-matched result.
+
+`LintConfig.Profile` compiles its glob once with `GlobPattern.Parse`, caches the compiled pattern,
+and calls `IsMatch` with the relative path of each file. `LintConfig.Load` validates every
+profile glob when it loads the file. `LintDictionary` resolves the project dictionary file with
+`FsPath.Resolve`.
+
+The following decisions are recorded here because they set what the tool accepts:
+
+- **Ordered `!` excludes.** The positional globs of the command line go to `PatternList.Of`
+  verbatim, so the last matching pattern wins and a later pattern can restore a file. For the
+  configuration file, the list is the `include` entries (or `**/*.md` when there are none) in
+  order, followed by each `exclude` entry written as `!` plus the entry. The `exclude` entries
+  come last, so an exclusion always wins over every include. An `exclude` entry that starts with
+  `!` is an error, because it would exclude a name that starts with `!` and so exclude nothing. A
+  list that has only exclusions selects nothing.
+- **Case.** The library applies the case option from the first wildcard onward. The literal folder
+  prefix of a pattern follows the case rule of the operating system, so `Docs/*.md` finds `docs`
+  on Windows and macOS but not on Linux. The profile globs, which are matched in memory, ignore
+  case entirely. The previous library also ignored case everywhere, and it also matched dot files
+  and dot folders, so neither is a change.
+- **Braces.** Brace expansion is not enabled. `{a,b}` is a literal text, as it was before.
+- **Trailing slash.** A pattern that ends in `/` selects no files. The tool does not rewrite it to
+  `/**`, so that the meaning stays the one of the library. The previous library rewrote it.
+- **Links.** A folder link inside the tree is not entered, unless the pattern names the link. The
+  previous library followed links without a guard against cycles.
+- **Absolute patterns.** Matching is lexical. The library does not replace a link in the working
+  directory path with its target, so an absolute pattern must spell the folder the way the
+  working directory is spelled. The previous code compared the real paths.
+- **Profile globs.** A profile glob must be a single relative pattern. A malformed, empty, or
+  rooted glob is rejected when the configuration file loads, and the error names the glob and
+  the file. A leading `!` in a profile glob stays a literal character.
+- **Separators.** `\` is a separator on Windows only. On Linux and macOS it is a name character, so
+  a pattern must use `/`.
+- **Path helpers unchanged.** `PathHelpers.SafePathCombine` of the tool project stays. The
+  `FsPath.ResolveUnder` function of the library is not equivalent: it refuses an absolute path
+  even when the path is inside the base folder, it returns a normalized fully qualified path where
+  `SafePathCombine` keeps the text of `Path.Combine`, and it adds reserved-name checks. The helper
+  guards the self-test and test paths and never a user glob.

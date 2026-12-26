@@ -41,5 +41,5 @@ package Ste100MarkCore_Linter {
     dependency Linter to Diagnostic;
     dependency Linter to DiagnosticReporter;
     dependency Linter to Severity;
-    dependency Linter to OtsDependencies::FileSystemGlobbing;
+    dependency Linter to OtsDependencies::FileScope;
 }

@@ -35,8 +35,8 @@ This document covers the verification design for the following software items:
 
 **Runtime OTS items:**
 
+- **FileScope** — file selection and path resolution library
 - **HelpCards** — built-in help library
-- **Microsoft.Extensions.FileSystemGlobbing** — glob pattern matching library
 - **PartOfSpeech** — part-of-speech tagging library
 - **TestResults** — test results library
 - **YamlDotNet** — YAML parsing library

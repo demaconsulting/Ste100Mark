@@ -13,13 +13,12 @@ scope; only how this project integrates and uses each item is documented.
 
 Runtime OTS items are linked into the tool and ship with it. They are parts of the system that
 uses them in `docs/sysml2/model/ots.sysml`, and each unit that uses one declares a dependency on
-it. HelpCards and TestResults belong to the Ste100Mark system; Microsoft.Extensions.FileSystemGlobbing,
-PartOfSpeech, and YamlDotNet belong to the Ste100MarkCore system, and reach the tool through the
-Ste100MarkCore assembly:
+it. HelpCards and TestResults belong to the Ste100Mark system; FileScope, PartOfSpeech, and YamlDotNet belong to
+the Ste100MarkCore system, and reach the tool through the Ste100MarkCore assembly:
 
+- FileScope (*file-scope.md*) — file selection and path resolution library, used by `Linter`, `LintConfig`,
+  `LintGlossary`, and `LintDictionary`
 - HelpCards (*help-cards.md*) — built-in help library, used by `HelpCommand`
-- Microsoft.Extensions.FileSystemGlobbing (*file-system-globbing.md*) — glob matching library, used by `LintConfig` and
-  `Linter`
 - PartOfSpeech (*part-of-speech.md*) — part-of-speech tagging library, used by `LintGlossary`, `PartOfSpeechResolver`,
   and `WordFormInflector`
 - TestResults (*test-results.md*) — test results library, used by `Validation`

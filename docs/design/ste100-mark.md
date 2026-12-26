@@ -180,7 +180,7 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 - **Ste100MarkCore** (system): the lint engine library. `Program` calls its `Linter` and
   `RuleCatalog` units, and `Context` implements the host interface of `Linter` and
   `DiagnosticReporter`. The library brings the runtime OTS items YamlDotNet, PartOfSpeech, and
-  Microsoft.Extensions.FileSystemGlobbing; the tool references only the `YamlException` type of
+  FileScope; the tool references only the `YamlException` type of
   YamlDotNet, in `Program.IsExpectedError`, through the package reference that the library
   provides. See *Ste100MarkCore*.
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
@@ -241,6 +241,6 @@ N/A - not a safety-classified software item.
   the same way for every output.
 - Configuration format: lint configuration and project dictionary files use YAML parsed through
   YamlDotNet's hyphenated naming convention.
-- File selection semantics: include, exclude, and override pattern matching uses
-  Microsoft.Extensions.FileSystemGlobbing matcher semantics relative to the current working
-  directory or configuration directory, as applicable.
+- File selection semantics: include, exclude, and override pattern matching uses the glob syntax
+  of FileScope, relative to the current working directory or configuration directory, as
+  applicable; the tool passes the glob arguments to the library unchanged.

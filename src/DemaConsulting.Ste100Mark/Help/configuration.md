@@ -109,6 +109,19 @@ current folder, so run the tool from the repository root. The file paths in
 `dictionary` are relative to the folder of the configuration file. Globs on
 the command line replace `include`, and `exclude` is then not applied.
 
+## Globs
+
+The globs of `include`, `exclude`, and `profiles`, and the paths of a
+glossary, use one syntax: `*`, `**`, `?`, `[abc]`, and `[!abc]`, with names
+compared without regard to case and dot files matched. A glob selects files,
+so write `docs/**` and not `docs/`. A folder link is not entered unless the
+glob names it. The tool reads `include` in order and then each `exclude`
+entry as an exclusion, so `exclude` always wins. Write an `exclude` entry
+without a `!`: an entry that starts with `!` is an error. An `include` entry
+that starts with `!` excludes, in order. A glob in a profile must be
+relative, and the tool checks it when it loads the file: an empty, malformed,
+or absolute glob is an error. More in [[command-line]].
+
 ## Profiles
 
 A profile has a `glob` and any of `mode`, `rules`, and `dictionary`. The

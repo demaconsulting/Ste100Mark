@@ -55,7 +55,10 @@ single shared binding type for the per-term sense-list schema.
 **Load**: Produces the effective merged dictionary for one lint run.
 
 - *Parameters*: `LintConfig config` - effective lint configuration; `string configDirectory`
-  - base directory for resolving a relative `dictionary.file` path.
+  - base directory for resolving a relative `dictionary.file` path. `Load` resolves the path
+  with `FsPath.Resolve(Path.GetFullPath(configDirectory), file)` of FileScope: a relative path
+  resolves against the base directory without reading the working directory, and an absolute or
+  UNC path is used as written (normalized).
 - *Returns*: `LintDictionary` - merged dictionary ready for lookups.
 - *Preconditions*: Both arguments are non-null.
 - *Postconditions*: Merge order is embedded dictionary (unless disabled), project dictionary
@@ -106,7 +109,9 @@ path). `LintGlossary.ValidateAgainst` uses it to name the conflicting source.
 #### Error Handling
 
 `Load` throws `InvalidOperationException` when the embedded manifest resource is missing,
-when a configured project dictionary file does not exist, or when YamlDotNet cannot parse a
+when a configured project dictionary file does not exist, when the dictionary file path is not
+valid (FileScope throws a `PathException`, which `Load` reports as an `InvalidOperationException`
+that names the path), or when YamlDotNet cannot parse a
 dictionary source. `TryGetEntry` delegates to the underlying dictionary and propagates
 `ArgumentNullException` for a null key. The class performs file and resource I/O only during
 loading; once constructed, lookups are in-memory only.
@@ -115,6 +120,7 @@ loading; once constructed, lookups are in-memory only.
 
 - **LintConfig** - supplies `DictionaryConfig` settings.
 - **YamlDotNet** - deserializes the dictionary YAML schema.
+- **FileScope** (OTS) - `FsPath.Resolve` resolves the project dictionary file path; see *FileScope*.
 - **.NET BCL** - uses `File`, `Path`, `StreamReader`, and assembly manifest-resource APIs.
 - **DictionaryChecker** - consumes the merged entries during lint evaluation.
 

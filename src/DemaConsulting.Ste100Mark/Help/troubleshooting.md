@@ -73,7 +73,14 @@ Argument and configuration errors exit 1.
 - `--context-lines is only valid with --format json-detailed`: Add `--format json-detailed`, or drop --context-lines
   (example: [[#context-lines]]).
 - `found no files to check`: No file matched (example: [[#no-files]]). Quote the globs, run from the folder that the
-  globs start at, or add --allow-empty when an empty selection is expected.
+  globs start at, or add --allow-empty when an empty selection is expected. Check that a glob does not end in `/`,
+  which selects nothing, and that it does not rely on a folder link, which the tool enters only when the glob names
+  it.
+- `Invalid file pattern: ...`: A glob is malformed, for example `**` inside a name or an unclosed `[`. The message names
+  the glob. Exit code 1.
+- `The exclude pattern '!...' starts with '!'`: Write the `exclude` entry without the `!`.
+- `Invalid profile in lint configuration file`: A profile `glob` is empty, malformed, or absolute.
+- `Cannot select files: ...`: A folder or share that the glob needs cannot be read.
 - `Lint configuration file ... not found`: The file that --config names does not exist (example: [[#missing-config]]).
 - `Failed to parse lint configuration file`: A wrong value in the configuration.
 - `Dictionary file ... was not found`: The message names the full path; paths in `dictionary` are relative to the

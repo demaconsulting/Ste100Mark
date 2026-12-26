@@ -75,14 +75,15 @@ sections:
         title: >-
           The library shall load the lint configuration (file scope, default mode, rule tuning,
           dictionary settings, and glob-scoped profiles) from a YAML file, shall use an explicit
-          configuration file path when one is given, and shall report a missing configuration
-          file as a failure.
+          configuration file path when one is given, shall reject an invalid profile glob when it
+          loads the file, and shall report a missing configuration file as a failure.
         justification: |
           Projects need a repeatable, human-editable way to control file scope, writing mode,
           rule severity, and vocabulary policy without recompiling the tool, and a caller must be
           able to select a specific configuration file for one run and get clear feedback when
           that file does not exist. Profiles let one configuration serve different document
-          types.
+          types, and a profile glob that cannot match would silently drop the rules of the
+          profile, so the library reports it when it loads the file.
         tags: [system]
         children:
           - Ste100MarkCore-Linting-Configuration
@@ -95,20 +96,26 @@ sections:
       - id: Ste100MarkCore-System-FileSelection
         title: >-
           The library shall select the files to check from positional glob patterns or from the
-          configured include and exclude patterns, and shall treat a selection that matches no
-          file as a distinct failure unless the caller accepts an empty selection.
+          configured include and exclude patterns, with '!' exclusions and a documented glob
+          syntax, shall report a malformed pattern as an error, and shall treat a selection that
+          matches no file as a distinct failure unless the caller accepts an empty selection.
         justification: |
-          A caller must be able to choose the files of each run. An empty selection looks like a
-          clean pass to a caller that only inspects the exit status, so a mistyped pattern or a
-          moved folder could silently pass a CI job that checked nothing. A distinct failure
-          makes the condition visible, and an opt-out serves a selection that is legitimately
-          empty.
+          A caller must be able to choose the files of each run, and to remove files from a
+          selection, with one glob syntax that behaves the same on every platform. A malformed
+          pattern must be an error, because a pattern that quietly selects nothing lets a CI job
+          pass without checking what it should. An empty selection also looks like a clean pass to
+          a caller that only inspects the exit status, so a mistyped pattern or a moved folder
+          could silently pass a CI job that checked nothing. A distinct failure makes the condition
+          visible, and an opt-out serves a selection that is legitimately empty.
         tags: [system]
         children:
           - Ste100MarkCore-Linting-FileSelection
+          - Ste100MarkCore-Linting-FileSelection-Exclusions
+          - Ste100MarkCore-Linting-FileSelection-InvalidPattern
           - Ste100MarkCore-Linting-EmptyFileSet
         tests:
           - Ste100MarkCore_FileSelection_PositionalGlob_ChecksMatchingFilesOnly
+          - Ste100MarkCore_FileSelection_NegatedPositionalGlob_ExcludesMatchingFiles
           - Ste100MarkCore_FileSelection_NoMatchingFiles_ReturnsNoFilesMatchedExitCode
           - Ste100MarkCore_FileSelection_NoMatchingFilesWithAllowEmpty_Succeeds
 

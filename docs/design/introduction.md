@@ -26,7 +26,7 @@ Local items:
 
 Runtime OTS items (integration and usage design):
 
-- **HelpCards**, **Microsoft.Extensions.FileSystemGlobbing**, **PartOfSpeech**, **TestResults**, and
+- **FileScope**, **HelpCards**, **PartOfSpeech**, **TestResults**, and
   **YamlDotNet**.
 
 OTS tools (integration and usage design):
@@ -51,7 +51,7 @@ relationships is illustrative and explanatory only; if it differs from the model
 precedence. The model has two systems: Ste100Mark, the command-line tool, and Ste100MarkCore, the
 lint engine library that the tool uses in process. The model captures the shipped runtime
 composition, including the runtime OTS items, which are modeled as parts of the system that uses
-them in `docs/sysml2/model/ots.sysml`: YamlDotNet, PartOfSpeech, and FileSystemGlobbing are parts of
+them in `docs/sysml2/model/ots.sysml`: YamlDotNet, PartOfSpeech, and FileScope are parts of
 Ste100MarkCore, and HelpCards and TestResults are parts of Ste100Mark. The OTS tools that build,
 test, and document the tool never ship; they are parts of the `Toolchain` in
 `docs/sysml2/model/tools.sysml`, shown by the `ToolchainView` diagram in `docs/design/ots.md`.
@@ -68,7 +68,7 @@ validation and Utilities provides safe path handling.
 subsystem (configuration, prose extraction, rules, and reporting) turns Markdown files and an optional
 .ste100mark.yaml into text or JSON findings, an exit code, and the rule catalog, SelfTest writes TRX or
 JUnit results, and Utilities supports them, built on YamlDotNet, PartOfSpeech, and
-FileSystemGlobbing](architecture.svg)
+FileScope](architecture.svg)
 
 ## Folder Layout
 

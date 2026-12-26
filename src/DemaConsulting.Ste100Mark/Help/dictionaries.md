@@ -117,6 +117,8 @@ Each old term names the term to `use` and, optionally, `where` it applies
 
 `glossary-file` and `deprecated-file` take a path, a glob, or a list, and
 may use `${VAR}` environment variables. Relative paths start at the folder
-of the configuration file. A missing file is an error, and so is a conflict,
+of the configuration file, and a glob has the syntax of the file globs
+(`*`, `**`, `?`, and `[abc]`; more in [[command-line]]). A missing file or a
+malformed glob is an error, and so is a conflict,
 such as a glossary term that is also a dictionary entry. With
 `enabled: false`, no word is checked.

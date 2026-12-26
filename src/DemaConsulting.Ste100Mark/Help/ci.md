@@ -66,7 +66,9 @@ dotnet {{tool}} "docs/**/*.md" --strict
 
 Globs, .ste100mark.yaml, and the globs of profiles are relative to the
 current folder, so run from the repository root. Quote the globs so that the
-shell does not expand them.
+shell does not expand them. Write `/` in every glob, because `\` is a
+separator on Windows only, and write `docs/**/*.md`, because a trailing `/`
+selects nothing. A malformed glob fails the run with exit code 1.
 
 ## Choose the gate
 

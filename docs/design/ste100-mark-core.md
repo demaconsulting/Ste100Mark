@@ -101,8 +101,8 @@ the configuration references.
   *YamlDotNet*.
 - **DemaConsulting.PartOfSpeech**: provides the part-of-speech tagger that resolves the role of a
   dictionary term in its sentence. See *PartOfSpeech*.
-- **Microsoft.Extensions.FileSystemGlobbing**: evaluates the glob patterns for file selection and
-  mode overrides. See *Microsoft.Extensions.FileSystemGlobbing*.
+- **FileScope**: selects the files of a pattern list, matches profile globs, and resolves paths
+  against the configuration directory. See *FileScope*.
 
 The library does not depend on the Ste100Mark system. The tool depends on the library.
 
@@ -134,6 +134,7 @@ N/A - not a safety-classified software item.
   the console, the log file, and the exit code.
 - Configuration format: the configuration, dictionary, and glossary files use YAML parsed through
   the hyphenated naming convention of YamlDotNet.
-- File selection semantics: include, exclude, and override pattern matching uses
-  Microsoft.Extensions.FileSystemGlobbing matcher semantics, relative to the current working
-  directory or the configuration directory.
+- File selection semantics: include, exclude, and override pattern matching uses the glob syntax
+  of FileScope (`*`, `**`, `?`, and `[...]` classes, names compared ignoring case, and `!` entries
+  that exclude), relative to the current working directory or the configuration directory. A
+  malformed pattern is an error, and a trailing `/` does not select the files below a folder.

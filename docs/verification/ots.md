@@ -17,8 +17,8 @@ Internal OTS design is out of scope; only integration and usage evidence is docu
 
 ## Runtime OTS Items
 
+- FileScope (*file-scope.md*) — file selection and path resolution library
 - HelpCards (*help-cards.md*) — built-in help library
-- Microsoft.Extensions.FileSystemGlobbing (*file-system-globbing.md*) — glob matching library
 - PartOfSpeech (*part-of-speech.md*) — part-of-speech tagging library
 - TestResults (*test-results.md*) — test results library
 - YamlDotNet (*yamldotnet.md*) — YAML parsing library

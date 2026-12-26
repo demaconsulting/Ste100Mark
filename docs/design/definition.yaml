@@ -48,7 +48,7 @@ input-files:
   - docs/design/ste100-mark-core/linting/linter.md
   - docs/design/ots.md
   - docs/design/ots/help-cards.md
-  - docs/design/ots/file-system-globbing.md
+  - docs/design/ots/file-scope.md
   - docs/design/ots/part-of-speech.md
   - docs/design/ots/test-results.md
   - docs/design/ots/yamldotnet.md

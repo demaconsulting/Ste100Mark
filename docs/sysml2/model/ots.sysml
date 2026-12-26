@@ -23,13 +23,13 @@ package OtsDependencies {
         }
     }
 
-    part def FileSystemGlobbing {
-        doc /* Glob matching library used to resolve include/exclude and mode-override patterns. */
+    part def FileScope {
+        doc /* File selection and path resolution library (DemaConsulting.FileScope) used to select files from ordered glob patterns, to match profile globs, and to resolve paths against a base folder. */
 
         metadata info : SoftwareInfo {
-            designFiles = ("docs/design/ots/file-system-globbing.md");
-            verificationFiles = ("docs/verification/ots/file-system-globbing.md");
-            requirementFiles = ("docs/reqstream/ots/file-system-globbing.yaml");
+            designFiles = ("docs/design/ots/file-scope.md");
+            verificationFiles = ("docs/verification/ots/file-scope.md");
+            requirementFiles = ("docs/reqstream/ots/file-scope.yaml");
         }
     }
 

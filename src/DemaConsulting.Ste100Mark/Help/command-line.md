@@ -26,6 +26,12 @@ examples:
     description: Check the files that a quoted glob matches.
     content: '{{tool}} "fixed*.md"'
     expect: 'Checked 1 file(s)'
+  - name: exclude-glob
+    kind: command
+    language: shell
+    description: A character class selects two files, and a glob that starts with ! removes one.
+    content: '{{tool}} "[fa]*.md" "!advisory.md"'
+    expect: 'Checked 1 file(s)'
   - name: silent-log
     kind: command
     language: shell
@@ -56,6 +62,22 @@ check (example: [[#glob]]). A plain path is a glob without wildcards, and
 either may be relative or absolute. Quote a glob so that the shell does not
 expand it. Globs replace the `include` and `exclude` settings of the
 configuration.
+
+## Glob syntax
+
+A glob selects files, never folders. `*` matches within one folder level,
+`**` matches any number of levels, `?` matches one character, and `[abc]`,
+`[a-z]`, and `[!abc]` match one character of a set. Write `[[]` for a literal
+`[`. Names match without regard to case, and dot files match like any other
+file. Write `/` as the separator. A trailing `/` selects nothing, so write
+`docs/**/*.md` and not `docs/`. A folder link below the start folder is not
+entered unless the glob names it. A malformed glob is an error that names it
+and exits 1.
+
+A glob that starts with `!` removes the files it matches. The globs form an
+ordered list, and the last glob that matches a file decides, so a later glob
+can bring a file back (example: [[#exclude-glob]]). Quote a glob that starts
+with `!` in a shell with history expansion. More in [[configuration]].
 
 ## Options
 
