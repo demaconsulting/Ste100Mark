@@ -20,16 +20,21 @@
 
 using DemaConsulting.HelpCards.Integration;
 using DemaConsulting.HelpCards.Loading;
+using DemaConsulting.Ste100Mark.Core.Help;
 
 namespace DemaConsulting.Ste100Mark.Cli;
 
 /// <summary>
-///     Answers the <c>ste100mark help</c> command from the help cards embedded in the tool assembly.
+///     Answers the <c>ste100mark help</c> command from the help cards of the Core library and the cards embedded in
+///     the tool assembly.
 /// </summary>
 /// <remarks>
-///     The only unit that references HelpCards. Creating an instance performs no I/O, and the catalog is
-///     built only when the first argument is <c>help</c>. The exit codes and the bypass of <see cref="Context"/>
-///     are described in the HelpCommand design.
+///     The only unit that references HelpCards. The tool source imports the library source
+///     (<see cref="Ste100MarkHelp.Source"/>): the library cards describe the rules, the configuration, the
+///     dictionaries, the suppressions, the reports, and the use of the library, and the overlay cards of the tool
+///     (<c>extends:</c>) add the command-line options and the command examples to them. Creating an instance performs
+///     no I/O, and the catalog is built only when the first argument is <c>help</c>. The exit codes and the bypass of
+///     <see cref="Context"/> are described in the HelpCommand design.
 /// </remarks>
 internal sealed class HelpCommand
 {
@@ -39,33 +44,26 @@ internal sealed class HelpCommand
     internal const string ToolName = "ste100mark";
 
     /// <summary>
-    ///     Ids of the root cards: the topics that <c>ste100mark help</c> lists. A missing or extra root card
-    ///     fails the catalog.
+    ///     Ids of the root cards: the topics that <c>ste100mark help</c> lists, in the order they are listed. The
+    ///     library roots come first, then the roots of the tool, because HelpCards orders the roots of each source
+    ///     separately. A missing or extra root card fails the catalog.
     /// </summary>
     internal static readonly string[] RootCardIds =
     [
+        .. Ste100MarkHelp.RootIds,
         "getting-started",
         "command-line",
-        "rules",
-        "configuration",
-        "dictionaries",
-        "suppressions",
-        "output",
         "ci",
         "self-validation",
         "troubleshooting"
     ];
 
     /// <summary>
-    ///     The closed tag vocabulary: every card carries one of these purpose tags, and no other tag.
+    ///     The cards embedded in the tool assembly, on top of the library cards that the source imports; declared
+    ///     before <see cref="Default"/> so that it is initialized first. Creating the source reads nothing.
     /// </summary>
-    private static readonly string[] PurposeTags = ["tutorial", "reference", "troubleshooting"];
-
-    /// <summary>
-    ///     The cards embedded in the tool assembly; declared before <see cref="Default"/> so that it is
-    ///     initialized first. Creating the source reads nothing.
-    /// </summary>
-    private static readonly HelpSource Cards = HelpSource.FromAssembly(typeof(HelpCommand).Assembly);
+    private static readonly HelpSource Cards =
+        HelpSource.FromAssembly(typeof(HelpCommand).Assembly).Imports(Ste100MarkHelp.Source);
 
     /// <summary>
     ///     The underlying command-line helper.
@@ -102,9 +100,8 @@ internal sealed class HelpCommand
         {
             ToolName = ToolName,
             Version = Program.Version,
-            ConfigureCatalog = (builder, _) => builder
+            ConfigureCatalog = (builder, _) => Ste100MarkHelp.Configure(builder)
                 .AddSource(Cards)
-                .TagVocabulary(PurposeTags, PurposeTags)
                 .ExpectedRoots(RootCardIds),
             UsageLines = [$"{ToolName} help [topic]", $"{ToolName} help --search <words>"],
             IndexPreamble = $"Start with '{ToolName} help getting-started'.",

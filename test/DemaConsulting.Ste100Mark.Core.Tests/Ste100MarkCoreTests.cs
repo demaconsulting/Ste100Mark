@@ -507,9 +507,11 @@ public sealed class Ste100MarkCoreTests : IDisposable
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        // Assert: the library exports the documented set and nothing else
+        // Assert: the library exports the documented set and nothing else: the Linting types and the two help types
         var expected = documented
             .Select(name => "DemaConsulting.Ste100Mark.Core.Linting." + name)
+            .Append("DemaConsulting.Ste100Mark.Core.Help.HelpTags")
+            .Append("DemaConsulting.Ste100Mark.Core.Help.Ste100MarkHelp")
             .Order(StringComparer.Ordinal)
             .ToList();
         Assert.Equal(expected, exported);

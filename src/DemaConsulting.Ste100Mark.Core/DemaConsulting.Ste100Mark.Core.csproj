@@ -25,6 +25,10 @@
 
   <!-- Runtime Dependencies -->
   <ItemGroup>
+    <!-- DemaConsulting.HelpCards is part of the public API (Ste100MarkHelp exposes its HelpSource and HelpCatalog), so it is a
+         normal dependency of the package. Its build targets embed the help cards (see HelpCardsDirectory below); they apply
+         only to a project with a direct reference. -->
+    <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.0" />
     <!-- FileScope is pre-1.0: its API may change in any minor release, so the reference is an exact pin (a [x.y.z] range, not a minimum) and is
          bumped deliberately, in the same change as its OTS requirements, design, and verification evidence.
          Its FileScopeBannedApis analyzer option is intentionally not enabled, because this library uses System.IO widely. -->
@@ -37,6 +41,14 @@
   <ItemGroup>
     <EmbeddedResource Include="Linting\DefaultDictionary.yaml" />
   </ItemGroup>
+
+  <!-- The help cards of the library (Markdown files with YAML front matter, one per card, in folders that mirror the help
+       tree, with the _source.md file that names the source) are embedded by the targets of DemaConsulting.HelpCards: every
+       file below HelpCardsDirectory becomes the resource 'DemaConsulting.Ste100Mark.Core.Help/<path>', which
+       Ste100MarkHelp.Source reads. -->
+  <PropertyGroup>
+    <HelpCardsDirectory>Help\Cards</HelpCardsDirectory>
+  </PropertyGroup>
 
   <!-- Build Tool Dependencies -->
   <ItemGroup>

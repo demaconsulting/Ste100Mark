@@ -19,10 +19,12 @@
 // SOFTWARE.
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Integration;
 using DemaConsulting.HelpCards.Testing;
 using DemaConsulting.Ste100Mark.Cli;
+using DemaConsulting.Ste100Mark.Core.Help;
 
 namespace DemaConsulting.Ste100Mark.Tests.Cli;
 
@@ -67,6 +69,105 @@ public class HelpCommandTests
         Assert.True(answered);
         Assert.Equal(0, exitCode);
         HelpIndexAssert.ContainsTopicIndex(output.ToString());
+    }
+
+    /// <summary>
+    ///     Test that the topics that existed before the library cards moved to Core are all still answered,
+    ///     together with the new <c>library</c> topic, and that the library topics are listed before the tool
+    ///     topics.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_RootCardIds_AreTheLibraryRootsThenTheToolRoots()
+    {
+        // Arrange: the ten topics of the tool before the split
+        string[] previous =
+        [
+            "getting-started", "command-line", "rules", "configuration", "dictionaries", "suppressions", "output",
+            "ci", "self-validation", "troubleshooting"
+        ];
+
+        // Act: the roots of the shipped catalog
+        var catalog = HelpCatalog.Create(HelpCommand.CreateOptions().GetCatalogConfiguration());
+        var roots = catalog.Roots.Select(card => card.Id).ToList();
+
+        // Assert: the library roots come first, then the tool roots, and every previous topic is still a root
+        Assert.Equal(HelpCommand.RootCardIds, roots);
+        Assert.Equal(Ste100MarkHelp.RootIds, roots.Take(Ste100MarkHelp.RootIds.Count));
+        Assert.Equal(
+            ["getting-started", "command-line", "ci", "self-validation", "troubleshooting"],
+            roots.Skip(Ste100MarkHelp.RootIds.Count));
+        Assert.All(previous, topic => Assert.Contains(topic, roots));
+        Assert.Contains("library", roots);
+    }
+
+    /// <summary>
+    ///     Test that each topic that moved to Core prints the library text and the command-line text that the tool
+    ///     adds, and keeps the command examples of the tool: the overlay of the tool extends the library card.
+    /// </summary>
+    /// <param name="topic">The topic.</param>
+    /// <param name="libraryText">A sentence that comes from the library card.</param>
+    /// <param name="toolText">A sentence that comes from the overlay of the tool.</param>
+    /// <param name="example">The name of a command example of the overlay.</param>
+    [Theory]
+    [InlineData("rules", "Official rules are ASD-STE100 rules", "--list-rules", "list")]
+    [InlineData("rules/dictionary", "STE100-DICT reports a word", "Run the tool on a file", "word")]
+    [InlineData("rules/length", "STE100-4.1 reports a sentence", "exits 1", "long-sentence")]
+    [InlineData("rules/punctuation", "STE100-8.1 reports a semicolon", "Fix them all before you run the tool", "fixed")]
+    [InlineData("rules/verbs", "heuristics of Ste100Mark", "only with --strict", "strict")]
+    [InlineData("configuration", "A configuration is the `.ste100mark.yaml` file", "from the current folder only", "procedure")]
+    [InlineData("dictionaries", "The dictionary lists the words to avoid", "Name the configuration of the sample", "check")]
+    [InlineData("suppressions", "no inline suppression comments", "Globs on the command line replace", "snippets")]
+    [InlineData("output", "One class, `DiagnosticReporter`", "The text report starts with a banner", "json")]
+    public void HelpCommand_TryRun_MovedTopic_HasLibraryTextToolTextAndCommandExample(
+        string topic,
+        string libraryText,
+        string toolText,
+        string example)
+    {
+        // Arrange: a help command that writes to memory
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = HelpCommand.Create(output, error);
+
+        // Act: print the topic, then list its examples
+        var answered = command.TryRun(["help", .. topic.Split('/')], out var exitCode);
+        var text = Regex.Replace(output.ToString(), @"\s+", " ");
+        using var examplesOutput = new StringWriter();
+        var examplesAnswered = HelpCommand.Create(examplesOutput, error).TryRun(["help", .. topic.Split('/'), "--examples"], out var examplesExitCode);
+
+        // Assert: both sources contributed, the topic has no unresolved token, and the command example is there
+        Assert.True(answered);
+        Assert.Equal(0, exitCode);
+        Assert.True(examplesAnswered);
+        Assert.Equal(0, examplesExitCode);
+        Assert.Contains(libraryText, text, StringComparison.Ordinal);
+        Assert.Contains(toolText, text, StringComparison.Ordinal);
+        Assert.Contains($"## {example}", examplesOutput.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("{{", text, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, error.ToString());
+    }
+
+    /// <summary>
+    ///     Test that the <c>library</c> topic that Core adds is printed by the tool, with the library text and
+    ///     without an unresolved token.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_LibraryTopic_PrintsTheLibraryCard()
+    {
+        // Arrange: a help command that writes to memory
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = HelpCommand.Create(output, error);
+
+        // Act: print the library topic
+        var answered = command.TryRun(["help", "library"], out var exitCode);
+
+        // Assert: the topic answered with the card of the library
+        Assert.True(answered);
+        Assert.Equal(0, exitCode);
+        Assert.Contains("DemaConsulting.Ste100Mark.Core", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("LintConfigurationException", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("{{", output.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>
