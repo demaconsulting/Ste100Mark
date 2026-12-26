@@ -437,6 +437,143 @@ public class LintConfigTests
     }
 
     /// <summary>
+    ///     Test that a profile glob written in a different case than the file name still matches.
+    /// </summary>
+    [Fact]
+    public void ResolveMode_ProfileGlobDifferentCase_MatchesCaseInsensitively()
+    {
+        // Arrange: a profile whose folder and extension are in capitals
+        var config = new LintConfig
+        {
+            Profiles = [new Profile { Glob = "**/PROCEDURES/*.MD", Mode = LintMode.Procedure }]
+        };
+
+        // Act: resolve the mode of a file with a lower-case path
+        var mode = config.ResolveMode("docs/procedures/install.md");
+
+        // Assert: the profile matched
+        Assert.Equal(LintMode.Procedure, mode);
+    }
+
+    /// <summary>
+    ///     Test that a profile glob with a character class matches the files that the class names.
+    /// </summary>
+    [Fact]
+    public void ResolveMode_ProfileGlobWithCharacterClass_MatchesFile()
+    {
+        // Arrange: a profile for numbered chapters one and two
+        var config = new LintConfig
+        {
+            Profiles = [new Profile { Glob = "chapters/ch[12].md", Mode = LintMode.Procedure }]
+        };
+
+        // Act: resolve the mode of a matching file and of a file that the class does not name
+        var inClass = config.ResolveMode("chapters/ch1.md");
+        var outsideClass = config.ResolveMode("chapters/ch3.md");
+
+        // Assert: only the file in the class matched
+        Assert.Equal(LintMode.Procedure, inClass);
+        Assert.Equal(LintMode.Descriptive, outsideClass);
+    }
+
+    /// <summary>
+    ///     Test that a profile glob can start with parent-folder segments, so it matches a file
+    ///     outside the working directory.
+    /// </summary>
+    [Fact]
+    public void ResolveMode_ProfileGlobWithParentSegment_MatchesFileOutsideBase()
+    {
+        // Arrange: a profile for the folder next to the working directory
+        var config = new LintConfig
+        {
+            Profiles = [new Profile { Glob = "../**/*.md", Mode = LintMode.Procedure }]
+        };
+
+        // Act: resolve the mode of a file in the parent folder
+        var mode = config.ResolveMode("../x.md");
+
+        // Assert: the profile matched
+        Assert.Equal(LintMode.Procedure, mode);
+    }
+
+    /// <summary>
+    ///     Test that a malformed profile glob is an error at load time that names the glob and the
+    ///     configuration file.
+    /// </summary>
+    [Fact]
+    public void Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile()
+    {
+        // Arrange: a configuration file with a profile glob that has a double star inside a name
+        var tempFile = Path.Combine(Path.GetTempPath(), $"ste100mark-config-{Guid.NewGuid()}.yaml");
+        File.WriteAllText(tempFile, "profiles:\n  - glob: \"docs/**x/*.md\"\n    mode: procedure\n");
+
+        try
+        {
+            // Act
+            var ex = Assert.Throws<InvalidOperationException>(() => LintConfig.Load(tempFile));
+
+            // Assert: the message names the glob and the file
+            Assert.Contains("docs/**x/*.md", ex.Message, StringComparison.Ordinal);
+            Assert.Contains(tempFile, ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a profile glob that is an absolute path is an error at load time.
+    /// </summary>
+    [Fact]
+    public void Load_ProfileGlobRooted_ThrowsInvalidOperationException()
+    {
+        // Arrange: an absolute glob for the current platform
+        var glob = OperatingSystem.IsWindows() ? @"C:\docs\*.md" : "/docs/*.md";
+
+        // Act
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            LoadText($"profiles:\n  - glob: '{glob}'\n    mode: procedure\n"));
+
+        // Assert: the message names the glob
+        Assert.Contains(glob, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a profile without a glob is an error at load time.
+    /// </summary>
+    [Fact]
+    public void Load_ProfileGlobMissing_ThrowsInvalidOperationException()
+    {
+        // Act
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            LoadText("profiles:\n  - mode: procedure\n"));
+
+        // Assert: the message says that the glob is missing
+        Assert.Contains("glob is missing or empty", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a malformed profile glob in a configuration that was not loaded from a file is
+    ///     an error when the profile is used.
+    /// </summary>
+    [Fact]
+    public void ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException()
+    {
+        // Arrange: a configuration built in code, so no load-time check ran
+        var config = new LintConfig
+        {
+            Profiles = [new Profile { Glob = "docs/**x/*.md", Mode = LintMode.Procedure }]
+        };
+
+        // Act
+        var ex = Assert.Throws<InvalidOperationException>(() => config.ResolveMode("docs/a.md"));
+
+        // Assert: the message names the glob
+        Assert.Contains("docs/**x/*.md", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Writes configuration text to a temporary file, loads it, and removes the file.
     /// </summary>
     private static LintConfig LoadText(string yaml)

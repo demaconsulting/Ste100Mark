@@ -42,32 +42,45 @@ sections:
                 title: >-
                   The LintGlossary class shall resolve each glossary-file and deprecated-file value, given
                   as one path or a list, as a path or glob that is relative to the configuration file
-                  directory, absolute, or a UNC path, after expanding ${VAR} environment references.
+                  directory, absolute, or a UNC path, after expanding ${VAR} environment references, where
+                  a glob uses the same syntax as the file selection of a lint run ('*', '**', '?', and
+                  '[...]' classes, names compared ignoring case).
                 justification: |
                   Projects keep glossaries next to their configuration or in a shared location, and CI
                   must find the same files as a developer machine regardless of the current directory.
+                  One glob syntax for every path setting keeps the rules easy to learn.
+                children:
+                  - Ste100Mark-OTS-FileScope-Enumeration
+                  - Ste100Mark-OTS-FileScope-PathResolution
                 tests:
                   - Load_GlossaryFileScalarAndList_BothAccepted
                   - Load_RelativePath_ResolvesAgainstConfigDirectory
                   - Load_AbsolutePath_IsUsedAsIs
-                  - Load_UncStylePath_IsResolvedWithoutCombiningWithConfigDirectory
+                  - windows@Load_UncStylePath_IsResolvedWithoutCombiningWithConfigDirectory
                   - Load_GlobPattern_MergesAllMatches
+                  - Load_GlobWithQuestionMarkAndClass_MatchesFiles
                   - Load_EnvironmentVariable_IsExpanded
                   - Load_UndefinedEnvironmentVariable_Throws
                   - Load_EmptyFile_YieldsNoTerms
 
               - id: Ste100MarkCore-LintGlossary-Unreachable
                 title: >-
-                  The LintGlossary class shall report a missing file, an unreachable location, or a glob
-                  that matches no file as an error, and never treat it as an empty glossary.
+                  The LintGlossary class shall report a missing file, an unreachable location, a malformed
+                  glob, or a glob that matches no file as an error, and never treat it as an empty
+                  glossary.
                 justification: |
                   A glossary that silently loads as empty would hide every effect it should have, and a
                   CI job could pass while checking against the wrong vocabulary. The message must tell an
-                  unreachable location from a file that does not exist.
+                  unreachable location from a file that does not exist, and a malformed glob must be
+                  named instead of matching nothing.
+                children:
+                  - Ste100Mark-OTS-FileScope-MalformedPattern
                 tests:
                   - Load_GlobMatchingNothing_ThrowsNamingPattern
                   - Load_MissingFile_ThrowsNotFound
                   - Load_MissingDirectory_ThrowsUnreachable
+                  - Load_MalformedGlob_ThrowsInvalidOperation
+                  - windows@Load_UncGlobUnreachable_ThrowsError
 
               - id: Ste100MarkCore-LintGlossary-Conflicts
                 title: >-

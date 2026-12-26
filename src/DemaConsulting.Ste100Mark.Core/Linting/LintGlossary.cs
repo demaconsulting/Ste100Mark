@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Text.RegularExpressions;
+using DemaConsulting.FileScope;
 using DemaConsulting.PartOfSpeech;
 using YamlDotNet.Serialization;
 using PackageGlossary = DemaConsulting.PartOfSpeech.Glossary;
@@ -130,16 +131,16 @@ internal sealed partial class LintGlossary
     /// </summary>
     /// <param name="config">The resolved lint configuration.</param>
     /// <param name="configPath">Path of the configuration file, or <see langword="null"/> when none was loaded.</param>
-    /// <param name="configDirectory">Directory that relative glossary paths resolve against.</param>
+    /// <param name="configScope">Scope rooted at the configuration directory; relative glossary paths resolve against it.</param>
     /// <returns>The merged, validated glossary; empty when no glossary keys are configured.</returns>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown for missing or unreachable files, unmatched globs, undefined environment variables,
-    ///     invalid entries, and conflicts.
+    ///     Thrown for missing or unreachable files, unmatched or malformed globs, undefined
+    ///     environment variables, invalid entries, and conflicts.
     /// </exception>
-    public static LintGlossary Load(LintConfig config, string? configPath, string configDirectory)
+    public static LintGlossary Load(LintConfig config, string? configPath, Scope configScope)
     {
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentNullException.ThrowIfNull(configDirectory);
+        ArgumentNullException.ThrowIfNull(configScope);
 
         var dictionaryConfig = config.Dictionary;
         var approved = new List<GlossaryTerm>();
@@ -147,7 +148,7 @@ internal sealed partial class LintGlossary
 
         if (dictionaryConfig?.Glossary is { } inline)
         {
-            var label = $"{Path.GetFullPath(configPath ?? configDirectory)} (inline glossary)";
+            var label = $"{Path.GetFullPath(configPath ?? configScope.BaseDirectory)} (inline glossary)";
             foreach (var (term, value) in inline)
             {
                 approved.Add(ParseGlossaryEntry(term, value, label));
@@ -156,7 +157,7 @@ internal sealed partial class LintGlossary
 
         foreach (var path in ResolveFiles(
                      DictionaryConfig.NormalizePathList(dictionaryConfig?.GlossaryFile, "glossary-file"),
-                     configDirectory,
+                     configScope,
                      "Glossary file"))
         {
             foreach (var (term, value) in ReadMap(path))
@@ -167,7 +168,7 @@ internal sealed partial class LintGlossary
 
         foreach (var path in ResolveFiles(
                      DictionaryConfig.NormalizePathList(dictionaryConfig?.DeprecatedFile, "deprecated-file"),
-                     configDirectory,
+                     configScope,
                      "Deprecated-terms file"))
         {
             foreach (var (term, value) in ReadMap(path))
@@ -253,33 +254,42 @@ internal sealed partial class LintGlossary
     ///     Resolves configured patterns to a sorted, de-duplicated list of existing file paths.
     /// </summary>
     /// <param name="patterns">Configured paths or globs.</param>
-    /// <param name="configDirectory">Base directory for relative patterns.</param>
+    /// <param name="configScope">Scope rooted at the configuration directory; relative patterns resolve against it.</param>
     /// <param name="kind">Description used in error messages.</param>
     /// <returns>Full file paths.</returns>
-    private static List<string> ResolveFiles(IReadOnlyList<string> patterns, string configDirectory, string kind)
+    private static List<string> ResolveFiles(IReadOnlyList<string> patterns, Scope configScope, string kind)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
         foreach (var configured in patterns)
         {
             var pattern = ExpandEnvironmentVariables(configured);
-            if (pattern.IndexOfAny(['*', '?', '[']) >= 0)
+            string full;
+            try
             {
-                var matches = Linter.ResolvePatterns([pattern], configDirectory);
-                if (matches.Count == 0)
+                if (GlobPattern.Parse(pattern).HasWildcard)
                 {
-                    throw new InvalidOperationException(
-                        $"{kind} pattern '{pattern}' (base directory '{configDirectory}') matched no files.");
+                    var matches = Linter.ResolvePatterns([pattern], configScope);
+                    if (matches.Count == 0)
+                    {
+                        throw new InvalidOperationException(
+                            $"{kind} pattern '{pattern}' (base directory '{configScope.BaseDirectory}') matched no files.");
+                    }
+
+                    foreach (var match in matches)
+                    {
+                        files.Add(match);
+                    }
+
+                    continue;
                 }
 
-                foreach (var match in matches)
-                {
-                    files.Add(match);
-                }
-
-                continue;
+                full = configScope.Resolve(pattern);
+            }
+            catch (PathException ex)
+            {
+                throw new InvalidOperationException($"{kind} path '{pattern}' is not valid: {ex.Message}", ex);
             }
 
-            var full = Path.GetFullPath(pattern, configDirectory);
             var directory = Path.GetDirectoryName(full);
             if (directory is not null && !Directory.Exists(directory))
             {

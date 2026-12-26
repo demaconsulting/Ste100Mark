@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-using Microsoft.Extensions.FileSystemGlobbing;
+using DemaConsulting.FileScope;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -217,10 +217,78 @@ internal sealed class DictionaryOverride
 internal sealed class Profile
 {
     /// <summary>
-    ///     Glob pattern (relative to the current working directory) identifying the files this
-    ///     profile applies to, for example <c>docs/user_guide/procedures/**/*.md</c>.
+    ///     Gets or sets the glob pattern identifying the files this profile applies to, for
+    ///     example <c>docs/user_guide/procedures/**/*.md</c>.
     /// </summary>
+    /// <remarks>
+    ///     The glob is one relative pattern, written against the working directory with forward
+    ///     slashes. <c>*</c>, <c>**</c>, <c>?</c>, and <c>[...]</c> classes are wildcards; names
+    ///     are compared ignoring case; dot files are matched like any other. A trailing
+    ///     <c>/</c> does not select the files below a folder (write <c>docs/**</c>). Absolute,
+    ///     drive-relative, and root-relative forms are not allowed. The glob is validated when the
+    ///     configuration is loaded.
+    /// </remarks>
     public string Glob { get; set; } = string.Empty;
+
+    /// <summary>
+    ///     Compiled form of <see cref="Glob"/>, kept with the text it was compiled from so that a
+    ///     changed <see cref="Glob"/> is compiled again.
+    /// </summary>
+    private CompiledGlob? _compiled;
+
+    /// <summary>
+    ///     Immutable pairing of glob text and its compiled pattern; swapped in with a single
+    ///     reference write so a shared configuration never exposes a half-written cache entry.
+    /// </summary>
+    /// <param name="Text">Glob text that was compiled.</param>
+    /// <param name="Pattern">Compiled pattern.</param>
+    private sealed record CompiledGlob(string Text, GlobPattern Pattern);
+
+    /// <summary>
+    ///     Tests whether <paramref name="relativeFilePath"/> matches <see cref="Glob"/>. The
+    ///     comparison uses the path text only and reads no file system.
+    /// </summary>
+    /// <param name="relativeFilePath">File path to test, relative to the working directory.</param>
+    /// <returns><see langword="true"/> if the glob matches.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Glob"/> is empty, rooted, or malformed.</exception>
+    internal bool Matches(string relativeFilePath) => Compile().IsMatch(relativeFilePath);
+
+    /// <summary>
+    ///     Compiles <see cref="Glob"/> once and returns the cached result on later calls.
+    /// </summary>
+    /// <returns>The compiled glob pattern.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Glob"/> is empty, rooted, or malformed.</exception>
+    internal GlobPattern Compile()
+    {
+        var glob = Glob;
+        if (_compiled is { } cached && string.Equals(cached.Text, glob, StringComparison.Ordinal))
+        {
+            return cached.Pattern;
+        }
+
+        if (string.IsNullOrWhiteSpace(glob))
+        {
+            throw new InvalidOperationException(
+                "The profile glob is missing or empty. Set 'glob' to a relative glob pattern.");
+        }
+
+        try
+        {
+            if (FsPath.Classify(glob) != PathForm.Relative)
+            {
+                throw new InvalidOperationException(
+                    $"The profile glob '{glob}' is not a relative path. Write it relative to the working directory.");
+            }
+
+            var pattern = GlobPattern.Parse(glob);
+            _compiled = new CompiledGlob(glob, pattern);
+            return pattern;
+        }
+        catch (PathException ex)
+        {
+            throw new InvalidOperationException($"The profile glob '{glob}' is not valid: {ex.Message}", ex);
+        }
+    }
 
     /// <summary>
     ///     The mode to apply to files matching <see cref="Glob"/>, or <see langword="null"/> to
@@ -409,12 +477,16 @@ internal sealed class LintConfig
     /// <summary>
     ///     Glob patterns identifying Markdown files to lint when no positional glob arguments are
     ///     supplied on the command line. Defaults to an empty list, which <see cref="Linter"/>
-    ///     treats as <c>**/*.md</c>.
+    ///     treats as <c>**/*.md</c>. Patterns are relative to the working directory (or absolute),
+    ///     use <c>*</c>, <c>**</c>, <c>?</c>, and <c>[...]</c> wildcards, ignore case, and may
+    ///     start with <c>!</c> to exclude files; the last matching entry wins.
     /// </summary>
     public List<string> Include { get; set; } = [];
 
     /// <summary>
-    ///     Glob patterns identifying files to exclude from <see cref="Include"/> matches.
+    ///     Glob patterns identifying files to exclude from <see cref="Include"/> matches. Each entry
+    ///     is applied after every <see cref="Include"/> entry, so an excluded file stays excluded.
+    ///     An entry must not start with <c>!</c>.
     /// </summary>
     public List<string> Exclude { get; set; } = [];
 
@@ -487,7 +559,24 @@ internal sealed class LintConfig
 
             // An empty or comment-only file deserializes to null; treat it as all-defaults rather
             // than a null-reference failure downstream.
-            return deserializer.Deserialize<LintConfig>(yaml) ?? new LintConfig();
+            var config = deserializer.Deserialize<LintConfig>(yaml) ?? new LintConfig();
+
+            // Compile every profile glob now, so a malformed, empty, or rooted glob is reported
+            // here, with the configuration file named, instead of silently never matching.
+            foreach (var profile in config.Profiles)
+            {
+                try
+                {
+                    profile.Compile();
+                }
+                catch (InvalidOperationException ex)
+                {
+                    throw new InvalidOperationException(
+                        $"Invalid profile in lint configuration file '{path}': {ex.Message}", ex);
+                }
+            }
+
+            return config;
         }
         catch (Exception ex) when (ex is not InvalidOperationException)
         {
@@ -518,7 +607,7 @@ internal sealed class LintConfig
     {
         foreach (var profile in Profiles)
         {
-            if (profile.Mode is not { } mode || !MatchesGlob(profile.Glob, relativeFilePath))
+            if (profile.Mode is not { } mode || !profile.Matches(relativeFilePath))
             {
                 continue;
             }
@@ -550,7 +639,7 @@ internal sealed class LintConfig
         var resolved = Rules;
         foreach (var profile in Profiles)
         {
-            if (profile.Rules is null || !MatchesGlob(profile.Glob, relativeFilePath))
+            if (profile.Rules is null || !profile.Matches(relativeFilePath))
             {
                 continue;
             }
@@ -585,7 +674,7 @@ internal sealed class LintConfig
 
         foreach (var profile in Profiles)
         {
-            if (profile.Dictionary is null || !MatchesGlob(profile.Glob, relativeFilePath))
+            if (profile.Dictionary is null || !profile.Matches(relativeFilePath))
             {
                 continue;
             }
@@ -617,7 +706,7 @@ internal sealed class LintConfig
         for (var i = 0; i < Profiles.Count; i++)
         {
             var profile = Profiles[i];
-            if (profile.Dictionary?.AllowInPhrase is { Count: > 0 } && MatchesGlob(profile.Glob, relativeFilePath))
+            if (profile.Dictionary?.AllowInPhrase is { Count: > 0 } && profile.Matches(relativeFilePath))
             {
                 indexes.Add(i);
             }
@@ -648,7 +737,7 @@ internal sealed class LintConfig
 
         foreach (var profile in Profiles)
         {
-            if (profile.Dictionary is null || !MatchesGlob(profile.Glob, relativeFilePath))
+            if (profile.Dictionary is null || !profile.Matches(relativeFilePath))
             {
                 continue;
             }
@@ -675,19 +764,6 @@ internal sealed class LintConfig
         {
             target.Add(term);
         }
-    }
-
-    /// <summary>
-    ///     Tests whether <paramref name="relativeFilePath"/> matches <paramref name="glob"/>.
-    /// </summary>
-    /// <param name="glob">Glob pattern to match against.</param>
-    /// <param name="relativeFilePath">File path to test.</param>
-    /// <returns><see langword="true"/> if the glob matches.</returns>
-    private static bool MatchesGlob(string glob, string relativeFilePath)
-    {
-        var matcher = new Matcher();
-        matcher.AddInclude(glob);
-        return matcher.Match(relativeFilePath).HasMatches;
     }
 }
 

@@ -1,0 +1,110 @@
+---
+# FileScope OTS Software Requirements
+#
+# Requirements for the DemaConsulting.FileScope library, which the Linting subsystem uses to
+# select files from glob patterns, to match profile globs, and to resolve paths against an
+# explicit base folder.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: FileScope Requirements
+        requirements:
+          - id: Ste100Mark-OTS-FileScope-Enumeration
+            title: >-
+              FileScope shall enumerate the files below a base folder that an ordered list of include
+              and '!' exclude glob patterns selects, accepting relative, drive, UNC, and
+              extended-length patterns, ordering the result deterministically, and returning no files
+              and no error for a root that does not exist.
+            justification: |
+              DemaConsulting.FileScope (Scope.Glob with a PatternList) is the file selection engine
+              of the Linting subsystem. It resolves the positional and configured patterns of a lint
+              run, and the glossary and deprecated-terms globs, into the files to read. Passing tests
+              confirm that the library applies the last matching pattern of an ordered list, selects
+              files and not folders, enters a folder link only when the pattern names it, handles
+              absolute and UNC roots, sorts the result the same way on every platform, and reports a
+              missing root as zero matches.
+            tags: [ots]
+            tests:
+              - Run_PositionalGlobs_OverrideConfigInclude
+              - Run_RelativeGlobPattern_MatchesConfiguredFiles
+              - Run_AbsoluteGlobPattern_MatchesConfiguredFiles
+              - Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile
+              - Run_AbsoluteIncludeWithAbsoluteExclude_ExcludesMatchedFile
+              - Run_NegatedPositionalGlob_ExcludesMatchingFiles
+              - Run_NegatedPositionalGlobs_AreOrdered_LaterIncludeRestoresFile
+              - Run_ConfigExclude_RemovesFilesMatchedByEveryInclude
+              - Run_ConfigIncludeWithNegatedEntry_ExcludesMatchingFiles
+              - Run_AbsoluteGlobUnderMissingFolder_ReportsNoFilesMatched
+              - Run_ResultOrder_IsOrdinalOnRelativePath
+              - Run_LinkedFolderBelowBase_IsNotEntered
+              - Run_LinkedFolderNamedInPattern_IsEntered
+              - Load_GlobPattern_MergesAllMatches
+              - Load_GlobWithQuestionMarkAndClass_MatchesFiles
+
+          - id: Ste100Mark-OTS-FileScope-GlobSyntax
+            title: >-
+              FileScope shall compile a glob in which '*', '**', '?', and '[...]' classes have their
+              usual meaning, names are compared ignoring case, dot names match like any other name,
+              and braces are ordinary characters, and shall decide from the text of a path alone
+              whether the path matches.
+            justification: |
+              DemaConsulting.FileScope (GlobPattern) defines the glob syntax that the Linting
+              subsystem documents to its users, for file selection, glossary paths, and the profile
+              globs that it matches in memory against the relative path of a file. Passing tests
+              confirm that the library gives the documented meaning to each wildcard, treats the
+              extension case of a file name and a dot folder as the documentation states, and
+              matches an in-memory path with a profile glob without touching the file system.
+            tags: [ots]
+            tests:
+              - Run_UppercaseGlobExtension_MatchesLowercaseFile
+              - Run_QuestionMarkAndCharacterClassGlobs_SelectMatchingFiles
+              - Run_BracketedFileNameWrittenAsClassEscape_SelectsLiteralName
+              - Run_DotFilesAndDotFolders_AreMatchedByWildcards
+              - Run_TrailingSlashGlob_SelectsNoFiles_FolderStarStarSelectsFiles
+              - ResolveMode_MatchingProfileGlob_ReturnsOverriddenMode
+              - ResolveMode_MultipleProfiles_UsesFirstMatch
+              - ResolveMode_ProfileGlobDifferentCase_MatchesCaseInsensitively
+              - ResolveMode_ProfileGlobWithCharacterClass_MatchesFile
+              - ResolveMode_ProfileGlobWithParentSegment_MatchesFileOutsideBase
+              - Run_ProcedureModeOverride_AppliesStricterWordLimit
+
+          - id: Ste100Mark-OTS-FileScope-MalformedPattern
+            title: >-
+              FileScope shall refuse a malformed pattern, meaning '**' inside a segment, an unclosed
+              class, a parent segment after a wildcard, empty text, or a root-relative or
+              drive-relative form, with an exception when it compiles the pattern.
+            justification: |
+              DemaConsulting.FileScope reports a malformed glob when it builds the pattern, which
+              lets the Linting subsystem turn the fault into a configuration error that names the
+              pattern, instead of a pattern that silently selects nothing. Passing tests confirm
+              that malformed patterns from the command line, the configuration file, a profile, and
+              a glossary path reach the user as an error and not as an empty selection.
+            tags: [ots]
+            tests:
+              - Run_MalformedGlob_ReportsErrorAndFails
+              - windows@Run_RootRelativeGlob_ReportsConfigurationError
+              - windows@Run_UncGlobUnreachableHost_ReportsError
+              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
+              - Load_MalformedGlob_ThrowsInvalidOperation
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
+
+          - id: Ste100Mark-OTS-FileScope-PathResolution
+            title: >-
+              FileScope shall resolve a path against an explicit base folder without reading the
+              working directory, and shall return a fully qualified, extended-length, or UNC path as
+              given, normalized.
+            justification: |
+              DemaConsulting.FileScope (Scope.Resolve and FsPath.Resolve) resolves the glossary,
+              deprecated-terms, and project dictionary paths of a configuration file against the
+              folder of that file, so a run finds the same files from every working directory.
+              Passing tests confirm that a relative path resolves against the configuration
+              folder, and that an absolute or UNC path is used as written.
+            tags: [ots]
+            tests:
+              - Load_RelativePath_ResolvesAgainstConfigDirectory
+              - Load_AbsolutePath_IsUsedAsIs
+              - windows@Load_UncStylePath_IsResolvedWithoutCombiningWithConfigDirectory
+              - Load_ProjectDictionaryFile_MergedOverEmbedded
+              - Load_AbsoluteDictionaryFilePath_UsedAsIs

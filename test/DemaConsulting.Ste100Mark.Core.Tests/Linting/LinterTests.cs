@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Text.RegularExpressions;
+using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
 // The linting tests drive the linter through a test host that behaves like the command-line host.
@@ -451,7 +452,7 @@ public sealed class LinterTests : IDisposable
         // exclude pattern from configuration
         File.WriteAllText(Path.Combine(_tempDirectory.FullName, "clean.md"), "# Title\n\nOpen the panel.\n");
         File.WriteAllText(Path.Combine(_tempDirectory.FullName, "excluded.md"), "# Title\n\nOpen the panel.\n");
-        var absoluteInclude = Path.Combine(_tempDirectory.FullName, "*.md");
+        var absoluteInclude = Path.Combine(Directory.GetCurrentDirectory(), "*.md");
         File.WriteAllText(
             Path.Combine(_tempDirectory.FullName, ".ste100mark.yaml"),
             $"include: [\"{absoluteInclude.Replace("\\", "\\\\")}\"]\nexclude: [\"excluded.md\"]\n");
@@ -477,22 +478,22 @@ public sealed class LinterTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that an absolute include pattern spelled with different directory casing than the
-    ///     current directory still correctly excludes the matched file via a relative exclude
-    ///     pattern, proving root directories are normalized to their true on-disk casing before
-    ///     the absolute-path equality used to subtract excludes - rather than relying on an
-    ///     operating-system-based guess about case sensitivity, since case sensitivity is a
-    ///     per-volume/per-directory file system setting, not a per-OS one.
+    ///     Test that an absolute include pattern whose directory portion is spelled with different
+    ///     casing than the current directory still selects the files and still has a relative
+    ///     exclude pattern applied. The literal directory prefix of a pattern follows the case
+    ///     rule of the operating system, so the test is skipped on Linux, where it is case
+    ///     sensitive.
     /// </summary>
     [Fact]
     public void Run_AbsoluteIncludeWithMismatchedCasingAndRelativeExclude_ExcludesMatchedFile()
     {
         // Arrange: two files matched by an absolute include glob whose directory portion is
-        // spelled in a different case than the actual on-disk directory, with one file excluded
-        // by a relative exclude pattern resolved against the true-cased current directory
+        // spelled in a different case than the actual directory, with one file excluded by a
+        // relative exclude pattern
+        Assert.SkipWhen(OperatingSystem.IsLinux(), "The literal directory prefix of a pattern is case sensitive on Linux.");
         File.WriteAllText(Path.Combine(_tempDirectory.FullName, "clean.md"), "# Title\n\nOpen the panel.\n");
         File.WriteAllText(Path.Combine(_tempDirectory.FullName, "excluded.md"), "# Title\n\nOpen the panel.\n");
-        var mismatchedCaseDirectory = _tempDirectory.FullName.ToUpperInvariant();
+        var mismatchedCaseDirectory = Directory.GetCurrentDirectory().ToUpperInvariant();
         var absoluteInclude = Path.Combine(mismatchedCaseDirectory, "*.md");
         File.WriteAllText(
             Path.Combine(_tempDirectory.FullName, ".ste100mark.yaml"),
@@ -892,6 +893,376 @@ public sealed class LinterTests : IDisposable
         {
             Console.SetOut(originalOut);
         }
+    }
+
+    /// <summary>
+    ///     Test that a glob written in capitals selects a file whose name is in lower case.
+    /// </summary>
+    [Fact]
+    public void Run_UppercaseGlobExtension_MatchesLowercaseFile()
+    {
+        // Arrange: one Markdown file with a lower-case name
+        WriteFile("a.md", CleanMarkdown);
+
+        // Act: select it with an upper-case extension
+        var (exitCode, files) = ListCheckedFiles("**/*.MD");
+
+        // Assert: the file was selected
+        Assert.Equal(["a.md"], files);
+        Assert.Equal(0, exitCode);
+    }
+
+    /// <summary>
+    ///     Test that the question mark and the character classes are wildcards in a glob.
+    /// </summary>
+    [Theory]
+    [InlineData("a?.md", "a1.md,a2.md,a3.md,ab.md")]
+    [InlineData("a[12].md", "a1.md,a2.md")]
+    [InlineData("a[1-2].md", "a1.md,a2.md")]
+    [InlineData("a[!1].md", "a2.md,a3.md,ab.md")]
+    public void Run_QuestionMarkAndCharacterClassGlobs_SelectMatchingFiles(string glob, string expected)
+    {
+        // Arrange: four files whose names differ in the second character
+        foreach (var name in new[] { "a1.md", "a2.md", "a3.md", "ab.md", "abc.md" })
+        {
+            WriteFile(name, CleanMarkdown);
+        }
+
+        // Act: select files with the glob
+        var (_, files) = ListCheckedFiles(glob);
+
+        // Assert: only the files that match the wildcard were selected
+        Assert.Equal(expected.Split(','), files);
+    }
+
+    /// <summary>
+    ///     Test that a file name with square brackets is selected by a glob that writes the
+    ///     opening bracket as a one-character class.
+    /// </summary>
+    [Fact]
+    public void Run_BracketedFileNameWrittenAsClassEscape_SelectsLiteralName()
+    {
+        // Arrange: a file with brackets in its name, and a file the unescaped class would select
+        WriteFile("file[1].md", CleanMarkdown);
+        WriteFile("file1.md", CleanMarkdown);
+
+        // Act: select the file with the escaped opening bracket
+        var (_, files) = ListCheckedFiles("file[[]1].md");
+
+        // Assert: only the file with brackets in its name was selected
+        Assert.Equal(["file[1].md"], files);
+    }
+
+    /// <summary>
+    ///     Test that a positional glob that starts with an exclamation mark removes the files it
+    ///     matches from the files that the earlier globs selected.
+    /// </summary>
+    [Fact]
+    public void Run_NegatedPositionalGlob_ExcludesMatchingFiles()
+    {
+        // Arrange: one file in a folder and one file at the top
+        WriteFile("docs/a.md", CleanMarkdown);
+        WriteFile("b.md", CleanMarkdown);
+
+        // Act: select all files, then exclude the folder
+        var (_, files) = ListCheckedFiles("**/*.md", "!docs/**");
+
+        // Assert: only the file outside the folder was selected
+        Assert.Equal(["b.md"], files);
+    }
+
+    /// <summary>
+    ///     Test that globs apply in order, so that a later glob selects again a file that an
+    ///     earlier negated glob excluded.
+    /// </summary>
+    [Fact]
+    public void Run_NegatedPositionalGlobs_AreOrdered_LaterIncludeRestoresFile()
+    {
+        // Arrange: two files in a folder and one file at the top
+        WriteFile("docs/drop.md", CleanMarkdown);
+        WriteFile("docs/keep.md", CleanMarkdown);
+        WriteFile("b.md", CleanMarkdown);
+
+        // Act: select all files, exclude the folder, then select one file of the folder again
+        var (_, files) = ListCheckedFiles("**/*.md", "!docs/**", "docs/keep.md");
+
+        // Assert: the file that the last glob names is back in the selection
+        Assert.Equal(["b.md", "docs/keep.md"], files);
+    }
+
+    /// <summary>
+    ///     Test that each configured exclude pattern removes its files from the files that every
+    ///     include pattern selected.
+    /// </summary>
+    [Fact]
+    public void Run_ConfigExclude_RemovesFilesMatchedByEveryInclude()
+    {
+        // Arrange: two include patterns that both reach a file that the exclude pattern names
+        WriteFile("a/keep.md", CleanMarkdown);
+        WriteFile("a/skip.md", CleanMarkdown);
+        WriteFile("b/skip.md", CleanMarkdown);
+        WriteFile(".ste100mark.yaml", "include: [\"a/*.md\", \"b/*.md\"]\nexclude: [\"**/skip.md\"]\n");
+
+        // Act: select the files with the configuration
+        var (_, files) = ListCheckedFiles();
+
+        // Assert: both files that the exclude pattern names are gone
+        Assert.Equal(["a/keep.md"], files);
+    }
+
+    /// <summary>
+    ///     Test that an include entry that starts with an exclamation mark is an ordered
+    ///     exclusion in the configuration, and that a configured exclude pattern still wins.
+    /// </summary>
+    [Fact]
+    public void Run_ConfigIncludeWithNegatedEntry_ExcludesMatchingFiles()
+    {
+        // Arrange: files in two folders, and a configuration with a negated include entry
+        WriteFile("docs/a.md", CleanMarkdown);
+        WriteFile("docs/b.md", CleanMarkdown);
+        WriteFile("top.md", CleanMarkdown);
+        WriteFile(".ste100mark.yaml", "include: [\"**/*.md\", \"!docs/a.md\"]\nexclude: [\"top.md\"]\n");
+
+        // Act: select the files with the configuration
+        var (_, files) = ListCheckedFiles();
+
+        // Assert: the negated entry and the exclude pattern both removed their file
+        Assert.Equal(["docs/b.md"], files);
+    }
+
+    /// <summary>
+    ///     Test that a configured exclude pattern that starts with an exclamation mark is a
+    ///     configuration error.
+    /// </summary>
+    [Fact]
+    public void Run_ConfigExcludeStartingWithBang_ReportsConfigurationError()
+    {
+        // Arrange: a file and a configuration with a negated exclude entry
+        WriteFile("a.md", CleanMarkdown);
+        WriteFile(".ste100mark.yaml", "exclude: [\"!docs/**\"]\n");
+
+        // Act: run the linter
+        var (exitCode, output) = RunLinter();
+
+        // Assert: the run failed and the message names the entry
+        Assert.Equal(1, exitCode);
+        Assert.Contains("The exclude pattern '!docs/**' starts with '!'", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a malformed glob is reported as an error that names the pattern, and that no
+    ///     exception leaves the run.
+    /// </summary>
+    [Fact]
+    public void Run_MalformedGlob_ReportsErrorAndFails()
+    {
+        // Arrange: a file, and a glob with a double star inside a name
+        WriteFile("a.md", CleanMarkdown);
+
+        // Act: run the linter with the malformed glob
+        var (exitCode, output) = RunLinter("**x/*.md");
+
+        // Assert: the run failed with an error that names the pattern
+        Assert.Equal(1, exitCode);
+        Assert.Contains("**x/*.md", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a wildcard selects files and folders whose names start with a dot.
+    /// </summary>
+    [Fact]
+    public void Run_DotFilesAndDotFolders_AreMatchedByWildcards()
+    {
+        // Arrange: a dot file, a file in a dot folder, and an ordinary file
+        WriteFile(".hidden.md", CleanMarkdown);
+        WriteFile(".dot/d.md", CleanMarkdown);
+        WriteFile("v.md", CleanMarkdown);
+
+        // Act: select every Markdown file
+        var (_, files) = ListCheckedFiles("**/*.md");
+
+        // Assert: all three files were selected
+        Assert.Equal([".dot/d.md", ".hidden.md", "v.md"], files);
+    }
+
+    /// <summary>
+    ///     Test that a glob with a trailing slash selects no file, and that the folder wildcard
+    ///     selects the files below the folder.
+    /// </summary>
+    [Fact]
+    public void Run_TrailingSlashGlob_SelectsNoFiles_FolderStarStarSelectsFiles()
+    {
+        // Arrange: one file in a folder
+        WriteFile("docs/a.md", CleanMarkdown);
+
+        // Act: select with the trailing slash and with the folder wildcard
+        var (_, trailingSlash) = ListCheckedFiles("docs/");
+        var (_, folderWildcard) = ListCheckedFiles("docs/**");
+
+        // Assert: only the folder wildcard selected the file
+        Assert.Empty(trailingSlash);
+        Assert.Equal(["docs/a.md"], folderWildcard);
+    }
+
+    /// <summary>
+    ///     Test that a link to a folder inside the working directory is not entered by a wildcard,
+    ///     so the files below it are listed only once, under their real folder.
+    /// </summary>
+    [Fact]
+    public void Run_LinkedFolderBelowBase_IsNotEntered()
+    {
+        // Arrange: a folder with a file, and a link to that folder
+        using var scratch = ScratchDirectory.Create("ste100mark-link-test-");
+        scratch.WriteText("real/r.md", CleanMarkdown);
+        CreateFolderLinkOrSkip(scratch, "link", "real");
+
+        // Act: select every Markdown file from the folder that holds the link
+        var (_, files) = ListCheckedFilesIn(scratch.Path, "**/*.md");
+
+        // Assert: only the file under the real folder was selected
+        Assert.Equal(["real/r.md"], files);
+    }
+
+    /// <summary>
+    ///     Test that a link to a folder is entered when the glob names the link.
+    /// </summary>
+    [Fact]
+    public void Run_LinkedFolderNamedInPattern_IsEntered()
+    {
+        // Arrange: a folder with a file, and a link to that folder
+        using var scratch = ScratchDirectory.Create("ste100mark-link-test-");
+        scratch.WriteText("real/r.md", CleanMarkdown);
+        CreateFolderLinkOrSkip(scratch, "link", "real");
+
+        // Act: select the files below the link by name
+        var (_, files) = ListCheckedFilesIn(scratch.Path, "link/*.md");
+
+        // Assert: the file below the link was selected
+        Assert.Equal(["link/r.md"], files);
+    }
+
+    /// <summary>
+    ///     Test that an absolute glob below a folder that does not exist selects no file and is not
+    ///     an error, so the run ends with the exit code for an empty selection.
+    /// </summary>
+    [Fact]
+    public void Run_AbsoluteGlobUnderMissingFolder_ReportsNoFilesMatched()
+    {
+        // Arrange: an absolute glob below a folder that does not exist
+        var glob = Path.Combine(Directory.GetCurrentDirectory(), "missing", "**", "*.md");
+
+        // Act: run the linter
+        var (exitCode, _) = RunLinter(glob, "--silent");
+
+        // Assert: the run ended with the exit code for an empty selection
+        Assert.Equal(Context.NoFilesMatchedExitCode, exitCode);
+    }
+
+    /// <summary>
+    ///     Test that a glob that starts with a slash is a configuration error on Windows, where it
+    ///     is relative to the root of the current drive.
+    /// </summary>
+    [Fact]
+    public void Run_RootRelativeGlob_ReportsConfigurationError()
+    {
+        // Arrange: a root-relative glob
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "A leading slash is a root-relative path on Windows only.");
+
+        // Act: run the linter
+        var (exitCode, output) = RunLinter("/docs/*.md");
+
+        // Assert: the run failed with an error that names the pattern
+        Assert.Equal(1, exitCode);
+        Assert.Contains("/docs/*.md", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a glob on a network share that cannot be reached is reported as an error and
+    ///     not as an empty selection.
+    /// </summary>
+    [Fact]
+    public void Run_UncGlobUnreachableHost_ReportsError()
+    {
+        // Arrange: a glob on a host that does not exist
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "UNC paths are a Windows concept.");
+
+        // Act: run the linter
+        var (exitCode, output) = RunLinter(@"\\ste100mark-no-such-host\share\**\*.md");
+
+        // Assert: the run failed with an error that names the host
+        Assert.Equal(1, exitCode);
+        Assert.Contains("ste100mark-no-such-host", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the selected files are in ordinal order of their relative path with forward
+    ///     slashes, whatever the operating system.
+    /// </summary>
+    [Fact]
+    public void Run_ResultOrder_IsOrdinalOnRelativePath()
+    {
+        // Arrange: names that sort differently with a backslash than with a forward slash
+        WriteFile("a.md", CleanMarkdown);
+        WriteFile("a/b.md", CleanMarkdown);
+        WriteFile("a0.md", CleanMarkdown);
+        WriteFile("B.md", CleanMarkdown);
+
+        // Act: select every Markdown file
+        var (_, files) = ListCheckedFiles("**/*.md");
+
+        // Assert: the order is ordinal on the forward-slash relative path
+        Assert.Equal(["B.md", "a.md", "a/b.md", "a0.md"], files);
+    }
+
+    /// <summary>
+    ///     Markdown text without any finding.
+    /// </summary>
+    private const string CleanMarkdown = "# Title\n\nOpen the panel.\n";
+
+    /// <summary>
+    ///     Runs the linter in the working directory with the JSON report and returns the exit code
+    ///     and the relative paths of the checked files in the reported order. An empty selection
+    ///     is allowed.
+    /// </summary>
+    private static (int ExitCode, List<string> Files) ListCheckedFiles(params string[] args)
+    {
+        var (exitCode, output) = RunLinter([.. args, "--format", "json", "--allow-empty"]);
+        using var document = System.Text.Json.JsonDocument.Parse(output);
+        var files = document.RootElement.GetProperty("files").EnumerateArray()
+            .Select(f => f.GetProperty("path").GetString()!)
+            .ToList();
+        return (exitCode, files);
+    }
+
+    /// <summary>
+    ///     Runs <see cref="ListCheckedFiles"/> with <paramref name="directory"/> as the working
+    ///     directory, and restores the working directory of the test before it returns.
+    /// </summary>
+    private (int ExitCode, List<string> Files) ListCheckedFilesIn(string directory, params string[] args)
+    {
+        Directory.SetCurrentDirectory(directory);
+        try
+        {
+            return ListCheckedFiles(args);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(_tempDirectory.FullName);
+        }
+    }
+
+    /// <summary>
+    ///     Creates a link to a folder in <paramref name="scratch"/>, or skips the test when the
+    ///     platform or the account cannot create one: a junction on Windows and a symbolic link
+    ///     elsewhere.
+    /// </summary>
+    private static void CreateFolderLinkOrSkip(ScratchDirectory scratch, string link, string target)
+    {
+        var kind = OperatingSystem.IsWindows() ? LinkKind.Junction : LinkKind.SymbolicLinkFolder;
+        var canCreate = scratch.CanCreateLink(kind, out var reason);
+        Assert.SkipUnless(canCreate, reason);
+        var created = scratch.TryCreateLink(kind, link, target, out _, out var failure);
+        Assert.SkipUnless(created, failure);
     }
 
     /// <summary>

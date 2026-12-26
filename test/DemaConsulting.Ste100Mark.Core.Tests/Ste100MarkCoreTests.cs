@@ -203,6 +203,29 @@ public sealed class Ste100MarkCoreTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a positional glob that starts with an exclamation mark removes the files it
+    ///     matches from the files selected by an earlier positional glob.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_FileSelection_NegatedPositionalGlob_ExcludesMatchingFiles()
+    {
+        // Arrange: one file in a folder and one file at the top, both clean
+        WriteFile("docs/a.md", "# Title\n\nOpen the panel.\n");
+        WriteFile("top.md", "# Title\n\nClose the panel.\n");
+
+        // Act: select every Markdown file, then exclude the folder
+        var (exitCode, output) = RunLinter("**/*.md", "!docs/**", "--format", "json");
+
+        // Assert: only the file outside the excluded folder was checked
+        using var document = JsonDocument.Parse(output);
+        var files = document.RootElement.GetProperty("files").EnumerateArray()
+            .Select(f => f.GetProperty("path").GetString())
+            .ToList();
+        Assert.Equal(["top.md"], files);
+        Assert.Equal(0, exitCode);
+    }
+
+    /// <summary>
     ///     Test that a file selection that matches no file ends with the distinct exit code.
     /// </summary>
     [Fact]

@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PartOfSpeech;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
@@ -30,11 +31,21 @@ namespace DemaConsulting.Ste100Mark.Core.Tests.Linting;
 public sealed class LintGlossaryTests : IDisposable
 {
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("ste100mark-glossary-test-");
+    private readonly Scope _scope;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="LintGlossaryTests"/> class.
+    /// </summary>
+    public LintGlossaryTests() => _scope = Scope.Trusted(_dir.FullName);
 
     /// <summary>
     ///     Removes the temporary directory.
     /// </summary>
-    public void Dispose() => _dir.Delete(true);
+    public void Dispose()
+    {
+        _scope.Dispose();
+        _dir.Delete(true);
+    }
 
     /// <summary>
     ///     Writes a file under the temporary directory and returns its full path.
@@ -54,7 +65,7 @@ public sealed class LintGlossaryTests : IDisposable
     {
         var configPath = Write(".ste100mark.yaml", "dictionary:\n" + dictionaryBody);
         var config = LintConfig.Load(configPath);
-        return LintGlossary.Load(config, configPath, _dir.FullName);
+        return LintGlossary.Load(config, configPath, _scope);
     }
 
     /// <summary>
@@ -64,7 +75,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_NoGlossaryConfig_ReturnsEmptyGlossary()
     {
         // Act
-        var glossary = LintGlossary.Load(new LintConfig(), null, _dir.FullName);
+        var glossary = LintGlossary.Load(new LintConfig(), null, _scope);
 
         // Assert
         Assert.Empty(glossary.Terms);
@@ -262,9 +273,10 @@ public sealed class LintGlossaryTests : IDisposable
         var config = new LintConfig { Dictionary = new DictionaryConfig { GlossaryFile = path } };
         var unrelated = Path.Combine(_dir.FullName, "unrelated");
         Directory.CreateDirectory(unrelated);
+        using var unrelatedScope = Scope.Trusted(unrelated);
 
         // Act
-        var glossary = LintGlossary.Load(config, null, unrelated);
+        var glossary = LintGlossary.Load(config, null, unrelatedScope);
 
         // Assert
         Assert.Equal(Path.GetFullPath(path), Assert.Single(glossary.Terms).Source);
@@ -285,7 +297,7 @@ public sealed class LintGlossaryTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsWindows(), "UNC paths are a Windows concept.");
 
         // Act
-        var ex = Assert.Throws<InvalidOperationException>(() => LintGlossary.Load(config, null, _dir.FullName));
+        var ex = Assert.Throws<InvalidOperationException>(() => LintGlossary.Load(config, null, _scope));
 
         // Assert
         Assert.Contains("ste100mark-no-such-host", ex.Message);
@@ -308,6 +320,58 @@ public sealed class LintGlossaryTests : IDisposable
 
         // Assert
         Assert.Equal(2, glossary.Terms.Count);
+    }
+
+    /// <summary>
+    ///     Test that a glossary glob accepts the question mark and character-class wildcards.
+    /// </summary>
+    [Fact]
+    public void Load_GlobWithQuestionMarkAndClass_MatchesFiles()
+    {
+        // Arrange
+        Write("g/t1.yaml", "Zorbix: One.\n");
+        Write("g/t2.yaml", "Acme Hub: Two.\n");
+        Write("g/t3.yaml", "Quux Port: Three.\n");
+
+        // Act
+        var question = Load("  glossary-file: g/t?.yaml\n");
+        var classed = Load("  glossary-file: g/t[12].yaml\n");
+
+        // Assert
+        Assert.Equal(3, question.Terms.Count);
+        Assert.Equal(2, classed.Terms.Count);
+    }
+
+    /// <summary>
+    ///     Test that a malformed glossary glob is a configuration error naming the pattern.
+    /// </summary>
+    [Fact]
+    public void Load_MalformedGlob_ThrowsInvalidOperation()
+    {
+        // Act / Assert
+        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: 'g/**x/*.yaml'\n"));
+        Assert.Contains("g/**x/*.yaml", ex.Message);
+    }
+
+    /// <summary>
+    ///     Test that a glossary glob on an unreachable network share is reported as an error and
+    ///     not as an empty match.
+    /// </summary>
+    [Fact]
+    public void Load_UncGlobUnreachable_ThrowsError()
+    {
+        // Arrange
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "UNC paths are a Windows concept.");
+        var config = new LintConfig
+        {
+            Dictionary = new DictionaryConfig { GlossaryFile = @"\\ste100mark-no-such-host\share\*.yaml" }
+        };
+
+        // Act
+        var ex = Assert.Throws<InvalidOperationException>(() => LintGlossary.Load(config, null, _scope));
+
+        // Assert
+        Assert.Contains("ste100mark-no-such-host", ex.Message);
     }
 
     /// <summary>
@@ -611,7 +675,7 @@ public sealed class LintGlossaryTests : IDisposable
             ".ste100mark.yaml",
             "dictionary:\n  allow: [utilize]\n  glossary:\n    utilize: A made-up meaning.\n");
         var config = LintConfig.Load(configPath);
-        var glossary = LintGlossary.Load(config, configPath, _dir.FullName);
+        var glossary = LintGlossary.Load(config, configPath, _scope);
         var dictionary = LintDictionary.Load(config, _dir.FullName, glossary.Deprecated);
 
         // Act / Assert

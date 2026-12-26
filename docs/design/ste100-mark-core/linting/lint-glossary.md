@@ -32,13 +32,22 @@ error that names the term and the source file. `pos` is one value or a list of `
 
 #### Key Methods
 
-**Load**: `Load(DictionaryConfig, string? configPath, string configDirectory)` reads inline and
-file entries and returns a `LintGlossary`.
+**Load**: `Load(DictionaryConfig, string? configPath, Scope configScope)` reads inline and
+file entries and returns a `LintGlossary`. `configScope` is a FileScope scope whose base folder is
+the folder of the configuration file (the working directory when there is no file), created by
+`Linter.RunCore`.
 
 - *Path rules*: `${VAR}` references are expanded first (an undefined variable is an error). A
-  relative path or glob is resolved against the configuration file directory, an absolute or UNC
-  path is used as is. A pattern that matches nothing, a missing file, and an unreachable
-  directory are errors with distinct messages.
+  value that has a wildcard (the test is `GlobPattern.HasWildcard`, so the `?` of an
+  extended-length `\\?\` prefix is not a wildcard) is a glob that `Linter.ResolvePatterns`
+  resolves through `configScope`, with the glob syntax of FileScope: `*`, `**`, `?`, `[...]`,
+  and names compared ignoring case. Any other value is a literal path that `configScope.Resolve`
+  resolves: a relative path against the base folder of the scope, and an absolute or UNC path as
+  written. A malformed value is an error that names the path (`<kind> path '<value>' is not
+  valid: ...`). A pattern that matches nothing, a missing file, and an unreachable directory are
+  errors with distinct messages. The literal check opens the file with a `FileStream` probe,
+  because FileScope has no equal that tells a missing file from an unreachable folder and
+  tolerates a file that another process holds open.
 - *Merge rules*: terms compare case-insensitively after whitespace normalization. Identical
   duplicates collapse into one. A term whose fields differ between two sources, a term that is
   both approved (or a variant of an approved term) and deprecated, and a deprecated term that is
@@ -73,7 +82,7 @@ the pattern. `Linter` reports it as an error and fails the run. A glossary is no
 - **LintConfig** (`DictionaryConfig`) - the configuration values.
 - **LintDictionary** - the effective dictionary for conflict checks.
 - **YamlDotNet** (OTS) - parses glossary files.
-- **Microsoft.Extensions.FileSystemGlobbing** (OTS) - resolves globs.
+- **FileScope** (OTS) - resolves globs and literal paths; see *FileScope*.
 - **PartOfSpeech** (OTS) - the `Glossary` type.
 
 #### Callers

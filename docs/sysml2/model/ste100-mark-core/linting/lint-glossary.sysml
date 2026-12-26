@@ -19,10 +19,12 @@ package Ste100MarkCore_LintGlossary {
 
     // LintGlossary reads glossary settings from LintConfig, checks conflicts against the
     // effective LintDictionary, parses YAML, builds the tagger glossary, and resolves glob
-    // patterns through Linter.ResolvePatterns. Linter imports LintGlossary, so Linter is qualified.
+    // patterns through Linter.ResolvePatterns and literal paths through FileScope. Linter imports
+    // LintGlossary, so Linter is qualified.
     dependency LintGlossary to LintConfig;
     dependency LintGlossary to LintDictionary;
     dependency LintGlossary to OtsDependencies::YamlDotNet;
     dependency LintGlossary to OtsDependencies::PartOfSpeech;
+    dependency LintGlossary to OtsDependencies::FileScope;
     dependency LintGlossary to Ste100MarkCore_Linter::Linter;
 }

@@ -158,7 +158,8 @@ lookup, whole-term matching, and suggestions. This scenario is tested by
 `Load_InlineDisallowOverridesEmbeddedTerm_ReplacesAllSenses`,
 `Load_AllowListedTerm_RemovedFromMergedDictionary`,
 `Load_IgnoreListedTerm_RemovedFromMergedDictionary`,
-`Load_ProjectDictionaryFile_MergedOverEmbedded`,
+`Load_ProjectDictionaryFile_MergedOverEmbedded` (a relative file path resolves against the
+configuration directory), `Load_AbsoluteDictionaryFilePath_UsedAsIs`,
 `Load_MissingProjectDictionaryFile_ThrowsInvalidOperationException`,
 `TryGetEntry_DifferentCasing_MatchesEntry`,
 `Evaluate_DisallowedEmbeddedTerm_FlagsDiagnosticWithSuggestion`,
@@ -492,6 +493,8 @@ is tested by `Extract_TableWithSeparatorRow_FirstRowIsTableHeader`,
 
 **Ste100MarkCore-Linting-Configuration**: YAML configuration loading and resolution are verified for
 defaults, malformed files, missing files, complete schemas, first-match-wins mode profiles,
+profile globs (case, character classes, and the rejection of a malformed, empty, or rooted glob
+when the file loads),
 and layered rules/dictionary profile deltas. This scenario is tested by
 `Load_NullPath_ReturnsDefaultConfiguration`,
 `Load_NonExistentPath_ThrowsInvalidOperationException`,
@@ -500,6 +503,13 @@ and layered rules/dictionary profile deltas. This scenario is tested by
 `ResolveMode_MatchingProfileGlob_ReturnsOverriddenMode`,
 `ResolveMode_MultipleProfiles_UsesFirstMatch`,
 `ResolveMode_MatchingProfileWithNullMode_FallsThroughToDefault`,
+`ResolveMode_ProfileGlobDifferentCase_MatchesCaseInsensitively`,
+`ResolveMode_ProfileGlobWithCharacterClass_MatchesFile`,
+`ResolveMode_ProfileGlobWithParentSegment_MatchesFileOutsideBase`,
+`Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile`,
+`Load_ProfileGlobRooted_ThrowsInvalidOperationException`,
+`Load_ProfileGlobMissing_ThrowsInvalidOperationException`,
+`ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException`,
 `ResolveRules_NoMatchingProfile_ReturnsGlobalRules`,
 `ResolveRules_MatchingProfile_LayersDeltaOverGlobalRules`,
 `ResolveRules_MultipleMatchingProfiles_LayersAllDeltasInOrder`,
@@ -618,9 +628,47 @@ addition to patterns relative to the current directory, is verified by
 `Run_AbsoluteLiteralFilePath_MatchesSingleFile`,
 `Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile`,
 `Run_AbsoluteIncludeWithAbsoluteExclude_ExcludesMatchedFile`, and
-`Run_AbsoluteIncludeWithMismatchedCasingAndRelativeExclude_ExcludesMatchedFile`. The parsing of
+`Run_AbsoluteIncludeWithMismatchedCasingAndRelativeExclude_ExcludesMatchedFile`. The mismatched
+casing scenario compares a literal folder prefix, which follows the case rule of the operating
+system, so it is skipped on Linux and linked with the `windows@` source filter. The absolute
+spelling of the working directory in these scenarios is taken from the working directory itself,
+because matching of absolute patterns is lexical and does not resolve a link alias of the folder.
+The glob syntax is verified by `Run_UppercaseGlobExtension_MatchesLowercaseFile` (case),
+`Run_QuestionMarkAndCharacterClassGlobs_SelectMatchingFiles` (`?`, `[12]`, and `[!1]`),
+`Run_BracketedFileNameWrittenAsClassEscape_SelectsLiteralName` (`[[]` for a literal bracket),
+`Run_DotFilesAndDotFolders_AreMatchedByWildcards`, and
+`Run_TrailingSlashGlob_SelectsNoFiles_FolderStarStarSelectsFiles` (a trailing `/` selects no
+file, and `/**` selects the files below the folder). The handling of links is verified by
+`Run_LinkedFolderBelowBase_IsNotEntered` (the link is not entered, so the files appear once) and
+`Run_LinkedFolderNamedInPattern_IsEntered`; both are skipped when the platform cannot create a
+link. A missing absolute folder gives no file and no error in
+`Run_AbsoluteGlobUnderMissingFolder_ReportsNoFilesMatched`, and the order of the result is
+ordinal on the relative path in `Run_ResultOrder_IsOrdinalOnRelativePath`. The parsing of
 the command-line options that supply the patterns is verified in the Ste100Mark system
 verification.
+
+**Ste100MarkCore-Linting-FileSelection-Exclusions**: The `!` exclusions are verified for the
+positional globs, where `Run_NegatedPositionalGlob_ExcludesMatchingFiles` shows that a `!` glob
+removes the files it matches and `Run_NegatedPositionalGlobs_AreOrdered_LaterIncludeRestoresFile`
+shows that a later glob restores a file. For the configuration file,
+`Run_ConfigExclude_RemovesFilesMatchedByEveryInclude` shows that an `exclude` pattern removes its
+files from every `include` pattern, `Run_ConfigIncludeWithNegatedEntry_ExcludesMatchingFiles`
+shows that a `!` entry of the `include` list is an exclusion with the exclude patterns still
+winning, and `Run_ConfigExcludeStartingWithBang_ReportsConfigurationError` shows that an `exclude`
+entry that starts with `!` fails the run with an error that names the entry. An absolute include
+with a relative exclude is verified by
+`Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile`.
+
+**Ste100MarkCore-Linting-FileSelection-InvalidPattern**: The errors are verified for a malformed
+positional glob (`Run_MalformedGlob_ReportsErrorAndFails`: exit code 1, the pattern named, no
+exception), a root-relative glob on Windows (`Run_RootRelativeGlob_ReportsConfigurationError`), and
+a UNC glob whose host cannot be reached on Windows (`Run_UncGlobUnreachableHost_ReportsError`),
+which both use the `windows@` source filter. The exclude entry that starts with `!` is verified by
+`Run_ConfigExcludeStartingWithBang_ReportsConfigurationError`. Invalid profile globs are verified
+by `Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile`,
+`Load_ProfileGlobRooted_ThrowsInvalidOperationException`,
+`Load_ProfileGlobMissing_ThrowsInvalidOperationException`, and
+`ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException`.
 
 **Ste100MarkCore-Linting-OutputFormats**: Text and JSON reporting are verified at the formatter
 level. This scenario is tested by
@@ -703,7 +751,9 @@ tested by
 `Report_JsonFormat_NoFilesMatchedTrue_IncludesNoFilesMatchedField`.
 
 **Ste100MarkCore-Linting-ProjectGlossary**: Glossary loading is verified by unit tests for entry
-parsing (including the required, non-empty definition), path and glob resolution,
+parsing (including the required, non-empty definition), path and glob resolution (the `?` and
+`[...]` wildcards, a malformed glob, and on Windows a UNC glob whose host cannot be reached, which
+uses the `windows@` source filter),
 environment-variable expansion, unreachable sources, merge and conflict rules (independent of
 file order), deprecated terms, and tagger-glossary mode. The
 resolver is verified with the real tagger: a glossary changes the sense decision and makes an

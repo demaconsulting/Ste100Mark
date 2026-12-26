@@ -85,6 +85,95 @@ ste100mark docs/**/*.md --format json
 JSON mode writes one parseable JSON document to stdout. In that mode, the tool suppresses the
 normal banner so no non-JSON text is mixed into the output.
 
+## File Selection and Glob Syntax
+
+The positional globs, the `include` and `exclude` lists of the configuration file, the `glob` of a
+profile, and the glossary and deprecated-terms paths all use the same glob syntax. The tool never
+selects folders, only files.
+
+| Pattern | Meaning |
+| --- | --- |
+| `*` | Any run of characters within one folder level |
+| `**` | Any number of folder levels, written as a whole segment (`docs/**/*.md`) |
+| `?` | Exactly one character within a folder level |
+| `[abc]`, `[a-z]` | One character from the set or range |
+| `[!abc]` | One character that is not in the set |
+| `[[]` | A literal `[` |
+
+These rules also apply:
+
+- Names compare without regard to case, so `**/*.md` selects both `a.md` and `B.MD`. The folder
+  prefix before the first wildcard follows the case rule of the operating system: on Linux,
+  `Docs/*.md` does not find the folder `docs`, and `**/Docs/*.md` does.
+- Dot files and dot folders match like any other name, so `**/*.md` also selects `.hidden.md` and
+  everything below `.git/` or `node_modules/`. Exclude those folders when you do not want them.
+- Write `/` as the separator. On Windows, `\` is also a separator. On Linux and macOS, `\` is an
+  ordinary name character.
+- A pattern selects files and never folders. A trailing `/` selects nothing: write `docs/**/*.md`,
+  not `docs/`.
+- A folder link (a symbolic link or a junction) inside the tree is not entered, unless the pattern
+  names the link, as in `current/*.md`.
+- Braces are not expanded: `{a,b}` is literal text.
+- An absolute pattern (`C:/docs/**/*.md`, `//server/share/docs/**/*.md`, `/home/me/docs/*.md`) is
+  matched as written. The tool does not replace a link in the path with its target, so spell the
+  folder the way the working directory is spelled.
+- A drive-relative pattern (`C:docs/*.md`) and, on Windows, a root-relative pattern (`/docs/*.md`)
+  are errors.
+- A malformed pattern (for example `**x/*.md` or `docs/[`) is an error that names the pattern, and
+  the exit code is `1`. A folder or share that exists but cannot be read is also an error. A root
+  folder that does not exist selects no file.
+- Files come in a fixed order, so the same selection gives the same report on every platform.
+
+### Excluding With '!'
+
+A pattern that starts with `!` excludes the files it matches. For positional globs, the list is
+ordered and the last pattern that matches a file decides, so a later pattern can bring a file
+back:
+
+```bash
+ste100mark 'docs/**/*.md' '!docs/drafts/**' 'docs/drafts/ready.md'
+```
+
+Quote a pattern that starts with `!` in a shell with history expansion, such as interactive
+`bash`. A selection that has only excluding patterns selects nothing.
+
+In the configuration file, the tool reads `include` (or `**/*.md` when there is none) in order and
+then every `exclude` entry as an exclusion, so an `exclude` entry always wins over every `include`
+entry. Write an `exclude` entry without the `!`, because every entry there already excludes. An
+entry that starts with `!` is an error. An `include` entry may start with `!`; it keeps its place
+in the list.
+
+### Behavior Changes From Earlier Versions
+
+Earlier versions used `Microsoft.Extensions.FileSystemGlobbing`. The tool now uses
+`DemaConsulting.FileScope`. Names already compared without regard to case, and dot files already
+matched, so nothing changed there. These changes can affect an existing configuration:
+
+- `?` and `[...]` are now wildcards. They were literal characters, so a file named `file[1].md`
+  no longer matches the pattern `file[1].md`; write `file[[]1].md`.
+- A malformed pattern is now an error. It used to select nothing, or fail with an unhandled
+  exception.
+- `!` at the start of an `include` entry or a positional glob now excludes. It used to be a literal
+  character that matched nothing.
+- A trailing `/` no longer selects the files below a folder. Change `docs/` to `docs/**`. A profile
+  `glob` that ends in `/` stops matching without an error, so check your profiles.
+- A folder link inside the tree is no longer entered unless the pattern names it. Files below a
+  link used to appear twice, once through the link and once through the real folder.
+- `\` is a separator only on Windows. On Linux and macOS, write `/`.
+- A pattern that starts with `/` is an error on Windows. It used to mean the root of the current
+  drive.
+- An absolute pattern is matched as written. It no longer matches the same folder under a different
+  spelling, such as a symbolic link to the working directory.
+- A profile `glob` is checked when the configuration loads. An empty, malformed, or absolute glob
+  is an error.
+- A `glob` in a profile can start with `../`, and a double separator (`docs//x.md`) is accepted.
+- A configuration `exclude` entry that starts with `!` is an error, and an `include` list that has
+  only exclusions selects nothing.
+- A file path that cannot be read stops the run with an error, so a run never checks fewer files
+  without telling you.
+- The files appear in ordinal order of their relative paths, which can change the order in the
+  `files` array of the JSON report for some names on Windows.
+
 ## Mechanical and Advisory Checks
 
 Ste100Mark reports these official mechanical checks:
@@ -228,8 +317,10 @@ dictionary:
 
 Configuration fields:
 
-- `include` - file-selection globs used when no positional globs are supplied
-- `exclude` - exclusions applied to `include`
+- `include` - file-selection globs used when no positional globs are supplied; see "File Selection
+  and Glob Syntax" above
+- `exclude` - exclusions applied after `include`; an entry always wins over every `include` entry,
+  and must not start with `!`
 - `default-mode` - `descriptive` or `procedure`
 - `profiles` - glob-scoped mode/rules/dictionary tuning; see "Profiles" below
 - `rules` - global rule tuning for sentence limits, semicolons, contractions, paragraph
@@ -245,9 +336,12 @@ step-by-step guides need the shorter Rule 4.1 sentence limit, while a requiremen
 legitimately uses the word "shall" in every entry and would otherwise trip a project's
 dictionary. Each entry in `profiles` may set:
 
-- `glob` (required) - the pattern identifying the files the profile applies to. It is
+- `glob` (required) - one relative pattern identifying the files the profile applies to, with the
+  syntax described in "File Selection and Glob Syntax". It is
   matched against each file's path relative to the directory where you run the tool (the
-  current working directory), not the configuration file's directory.
+  current working directory), not the configuration file's directory. The tool checks every
+  `glob` when it loads the configuration: an empty, malformed, or absolute `glob` is an error.
+  Write `docs/**` for a folder, because `docs/` matches no file.
 - `mode` (optional) - sets the writing mode for matching files. When a file matches more
   than one profile, the **first** declared profile that specifies a `mode` wins; a
   profile with no `mode` is skipped for mode resolution and falls through to
@@ -471,10 +565,12 @@ Product A:
 `Avoid 'Product A'; use 'Product B' instead.`
 
 **Paths:** A relative path or glob is resolved against the directory of the configuration file,
-not the current directory. An absolute path and a UNC path (for example `\\server\share\terms.yaml`)
+not the current directory, and a glob has the syntax described in "File Selection and Glob
+Syntax". An absolute path and a UNC path (for example `\\server\share\terms.yaml`)
 are used as they are. `${VAR}` is replaced by the environment variable; an undefined variable is an
 error. Your CI job must be able to reach every shared location. A missing file, an unreachable
-location, and a glob that matches no file are errors, never an empty glossary.
+location, a malformed glob, and a glob that matches no file are errors, never an empty glossary.
+The `dictionary.file` path follows the same rule: it is relative to the configuration file.
 
 **Conflicts:** The same term in two sources is accepted when the entries are identical. These cases
 are errors that name the term and the files, whatever the file order: a term with different fields
@@ -750,7 +846,8 @@ file that cannot be written, follow `--silent` and `--log`: they are hidden from
 
 Exit codes are: `0` for a clean pass (including a pass with only warn-severity findings when
 `--strict` is not active), `1` when an error-severity lint finding was reported, a warn-severity
-finding was reported with `--strict` active, or an argument/configuration error occurred, and
+finding was reported with `--strict` active, or an argument/configuration error occurred (this
+includes a malformed file pattern), and
 `2` when the file selection (positional globs, or configured `include`/`exclude` patterns)
 matched zero files. The `2` exit code exists because
 `filesChecked: 0` alone is indistinguishable from a genuine clean pass to a caller that only
@@ -773,7 +870,7 @@ The following command-line options are supported:
 
 | Option | Description |
 | --- | --- |
-| `[globs...]` | Optional Markdown globs/paths to lint (relative or absolute). Defaults to include/exclude patterns. |
+| `[globs...]` | Optional Markdown globs/paths to lint; `!` excludes. Defaults to include/exclude patterns. |
 | `-v`, `--version` | Display version information |
 | `-?`, `-h`, `--help` | Display help message |
 | `--silent` | Suppress console output |

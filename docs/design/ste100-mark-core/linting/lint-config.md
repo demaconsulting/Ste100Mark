@@ -63,7 +63,15 @@ files it matches.
 
 **Profile**: glob-scoped mode/rules/dictionary tuning entry (the `profiles:` list item type).
 
-- `Glob`: `string` - glob pattern relative to the current working directory.
+- `Glob`: `string` - one glob pattern relative to the current working directory, written with `/`.
+  It has the glob syntax of FileScope: `*`, `**`, `?`, and `[...]` classes, names compared ignoring
+  case, dot files matched like any other, and no folder shorthand (`docs/**`, not `docs/`). A
+  malformed, empty, rooted (a drive, UNC, or root), or drive-relative glob is invalid. A leading
+  `!` is a literal character here, as before, so such a profile never matches.
+- `Matches(relativeFilePath)`: `bool` - compiles `Glob` once with `GlobPattern.Parse`, caches the
+  compiled pattern together with the glob text it came from, rejects an invalid glob with an
+  `InvalidOperationException`, and tests the path text in memory. It reads no file system. The
+  compile step also runs when a configuration is built in code, without `Load`.
 - `Mode`: `LintMode?` - writing mode to apply when `Glob` matches, or `null` to leave mode
   resolution to `DefaultMode` or another matching profile.
 - `Rules`: `RulesOverride?` - partial rule-tuning delta applied for files matching `Glob`, or
@@ -100,8 +108,10 @@ files it matches.
 
 **LintConfig**: root configuration class.
 
-- `Include`: `List<string>` - default empty; treated by `Linter` as `**/*.md` when empty.
-- `Exclude`: `List<string>` - exclusion globs.
+- `Include`: `List<string>` - default empty; treated by `Linter` as `**/*.md` when empty. An entry
+  that starts with `!` is an exclusion in the order of the list.
+- `Exclude`: `List<string>` - exclusion globs. `Linter` appends them after every include, so an
+  exclusion always wins. An entry must not start with `!`.
 - `DefaultMode`: `LintMode` - default `Descriptive`.
 - `Profiles`: `List<Profile>` - glob-scoped mode/rules/dictionary tuning, evaluated in
   declaration order (see Key Methods for the distinct first-match-wins vs. layered-merge
@@ -122,7 +132,10 @@ files it matches.
   defaults.
 
 Uses YamlDotNet with the hyphenated naming convention and `IgnoreUnmatchedProperties`.
-`Load` treats `null` as "no configuration file resolved" rather than an error.
+`Load` treats `null` as "no configuration file resolved" rather than an error. After it
+deserializes the file, `Load` compiles every profile glob, so that a malformed, empty, or rooted
+glob is an `InvalidOperationException` that names the configuration file and the glob, and is not
+a profile that silently never matches.
 
 **ResolveMode**: Resolves the effective mode for one file path.
 
@@ -182,20 +195,22 @@ path.
 - *Postconditions*: Two files with the same key have the same `ResolveAllowedPhrases` result,
   so `Linter` builds one `PhraseIndex` per key instead of per file.
 
-Creates a fresh `Matcher` per profile glob check (via the private `MatchesGlob` helper) so
-each glob is evaluated independently.
+Each profile glob check calls `Profile.Matches`, which uses the glob compiled once for that
+profile, so each glob is evaluated independently.
 
 #### Error Handling
 
 `Load` throws `InvalidOperationException` when `path` is non-null but the file does not
-exist, or when YamlDotNet fails to parse the file. `ResolveMode`, `ResolveRules`,
-`ResolveAllowedTerms`, and `ResolveAllowedPhrases` do not catch matcher or null-argument
-failures; `ArgumentNullException` propagates for a null path.
+exist, when YamlDotNet fails to parse the file, or when a profile glob is invalid. `ResolveMode`,
+`ResolveRules`, `ResolveAllowedTerms`, and `ResolveAllowedPhrases` throw the same
+`InvalidOperationException` for an invalid profile glob when the configuration was built without
+`Load`; `ArgumentNullException` propagates for a null path.
 
 #### Dependencies
 
 - **YamlDotNet** - `DeserializerBuilder`, `HyphenatedNamingConvention`, and YAML binding.
-- **Microsoft.Extensions.FileSystemGlobbing** - `Matcher` for profile glob resolution.
+- **FileScope** (OTS) - `GlobPattern` for the profile glob match, and `FsPath.Classify` to refuse a
+  rooted glob; see *FileScope*.
 - **Severity** - advisory severity configuration.
 - **.NET BCL** - file-system access through `File`.
 

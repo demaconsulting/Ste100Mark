@@ -23,6 +23,6 @@ package Ste100MarkCore {
         part linting : LintingSubsystem;
         part yamlDotNet : YamlDotNet;
         part partOfSpeech : PartOfSpeech;
-        part fileSystemGlobbing : FileSystemGlobbing;
+        part fileScope : FileScope;
     }
 }

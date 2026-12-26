@@ -139,12 +139,17 @@ sections:
           - id: Ste100MarkCore-Linting-Dictionary
             title: >-
               The Linting subsystem shall enforce an effective disallow dictionary built from the
-              configured dictionary sources.
+              configured dictionary sources, resolving a project dictionary file path against the
+              configuration file directory unless the path is absolute.
             justification: |
               Vocabulary control is central to Simplified Technical English usage. The subsystem
               must merge the embedded illustrative baseline, any project-supplied dictionary file,
               and inline allow/disallow/ignore settings into one case-insensitive effective
-              dictionary and report matched terms with suggested alternatives.
+              dictionary and report matched terms with suggested alternatives. A project
+              dictionary file must be found from the configuration file, not from the current
+              directory, so a CI job and a developer machine read the same file.
+            children:
+              - Ste100Mark-OTS-FileScope-PathResolution
             tests:
               - Load_DefaultConfig_IncludesEmbeddedEntries
               - Load_MultiSenseEmbeddedTerm_IncludesBothSenses
@@ -154,6 +159,7 @@ sections:
               - Load_AllowListedTerm_RemovedFromMergedDictionary
               - Load_IgnoreListedTerm_RemovedFromMergedDictionary
               - Load_ProjectDictionaryFile_MergedOverEmbedded
+              - Load_AbsoluteDictionaryFilePath_UsedAsIs
               - Load_MissingProjectDictionaryFile_ThrowsInvalidOperationException
               - TryGetEntry_DifferentCasing_MatchesEntry
               - Evaluate_DisallowedEmbeddedTerm_FlagsDiagnosticWithSuggestion
@@ -660,18 +666,32 @@ sections:
             title: >-
               The Linting subsystem shall resolve per-file writing mode, rule tuning, and dictionary
               allowances from glob-scoped profiles, using first-match-wins for mode and layered
-              deltas for rules and dictionary allowances.
+              deltas for rules and dictionary allowances, where the glob of a profile is one
+              relative pattern with the same glob syntax as the file selection that the tool
+              validates when it loads the configuration file.
             justification: |
               A repository often mixes document types with different requirements: procedural
               guides need a shorter sentence limit, while a requirements folder legitimately uses
               restricted words such as "shall" in every entry. Profiles let a project express these
               differences per glob without duplicating the whole configuration file, and without
-              weakening vocabulary or rule enforcement for the rest of the project.
+              weakening vocabulary or rule enforcement for the rest of the project. A profile glob
+              that is malformed, empty, or rooted would never match, which silently drops the
+              stricter rules it should apply, so the tool must reject it when it loads the file.
+            children:
+              - Ste100Mark-OTS-FileScope-GlobSyntax
+              - Ste100Mark-OTS-FileScope-MalformedPattern
             tests:
               - ResolveMode_NoMatchingProfile_ReturnsDefaultMode
               - ResolveMode_MatchingProfileGlob_ReturnsOverriddenMode
               - ResolveMode_MultipleProfiles_UsesFirstMatch
               - ResolveMode_MatchingProfileWithNullMode_FallsThroughToDefault
+              - ResolveMode_ProfileGlobDifferentCase_MatchesCaseInsensitively
+              - ResolveMode_ProfileGlobWithCharacterClass_MatchesFile
+              - ResolveMode_ProfileGlobWithParentSegment_MatchesFileOutsideBase
+              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
+              - Load_ProfileGlobMissing_ThrowsInvalidOperationException
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
               - ResolveRules_NoMatchingProfile_ReturnsGlobalRules
               - ResolveRules_MatchingProfile_LayersDeltaOverGlobalRules
               - ResolveRules_MultipleMatchingProfiles_LayersAllDeltasInOrder
@@ -687,14 +707,21 @@ sections:
             title: >-
               The Linting subsystem shall resolve the files of a lint run from positional glob
               patterns, or from the configured include and exclude patterns when no positional
-              pattern is given, accepting relative and absolute patterns and file paths.
+              pattern is given, accepting relative and absolute patterns and file paths, with the
+              glob syntax of '*', '**', '?', and '[...]' classes, names compared ignoring case,
+              dot files and folders matched like any other, files (never folders) selected, a
+              folder link entered only when the pattern names it, and the result in a
+              deterministic order.
             justification: |
               A lint run must be controllable by file scope so that users and CI jobs can choose,
               for each run, which files to check. Positional patterns override the configured
               scope for a single run, and both relative and absolute forms must select the same
-              files.
+              files. One documented glob syntax, the same on every platform, lets a pattern that
+              works on a developer machine select the same files in CI, and a deterministic order
+              keeps reports comparable between runs.
             children:
-              - Ste100Mark-OTS-FileSystemGlobbing
+              - Ste100Mark-OTS-FileScope-Enumeration
+              - Ste100Mark-OTS-FileScope-GlobSyntax
             tests:
               - Run_PositionalGlobs_OverrideConfigInclude
               - Run_RelativeGlobPattern_MatchesConfiguredFiles
@@ -703,7 +730,61 @@ sections:
               - Run_AbsoluteLiteralFilePath_MatchesSingleFile
               - Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile
               - Run_AbsoluteIncludeWithAbsoluteExclude_ExcludesMatchedFile
-              - Run_AbsoluteIncludeWithMismatchedCasingAndRelativeExclude_ExcludesMatchedFile
+              - windows@Run_AbsoluteIncludeWithMismatchedCasingAndRelativeExclude_ExcludesMatchedFile
+              - Run_AbsoluteGlobUnderMissingFolder_ReportsNoFilesMatched
+              - Run_UppercaseGlobExtension_MatchesLowercaseFile
+              - Run_QuestionMarkAndCharacterClassGlobs_SelectMatchingFiles
+              - Run_BracketedFileNameWrittenAsClassEscape_SelectsLiteralName
+              - Run_DotFilesAndDotFolders_AreMatchedByWildcards
+              - Run_TrailingSlashGlob_SelectsNoFiles_FolderStarStarSelectsFiles
+              - Run_LinkedFolderBelowBase_IsNotEntered
+              - Run_LinkedFolderNamedInPattern_IsEntered
+              - Run_ResultOrder_IsOrdinalOnRelativePath
+
+          - id: Ste100MarkCore-Linting-FileSelection-Exclusions
+            title: >-
+              The Linting subsystem shall treat the positional glob patterns as one ordered list in
+              which a pattern that starts with '!' excludes the files it matches and the last
+              matching pattern decides, and shall apply the configured exclude patterns after
+              every include pattern so that an exclusion always wins, rejecting a configured
+              exclude pattern that itself starts with '!'.
+            justification: |
+              A person who runs the tool from a shell or a CI job needs to remove a folder or a file
+              type from a selection without editing the configuration file, and the order of the
+              patterns must decide the result so that a later pattern can restore a file. In the
+              configuration file, an exclude entry is already an exclusion, so a leading '!' there
+              is a mistake that would silently exclude nothing, and the tool must report it.
+            children:
+              - Ste100Mark-OTS-FileScope-Enumeration
+            tests:
+              - Run_NegatedPositionalGlob_ExcludesMatchingFiles
+              - Run_NegatedPositionalGlobs_AreOrdered_LaterIncludeRestoresFile
+              - Run_ConfigExclude_RemovesFilesMatchedByEveryInclude
+              - Run_ConfigIncludeWithNegatedEntry_ExcludesMatchingFiles
+              - Run_ConfigExcludeStartingWithBang_ReportsConfigurationError
+              - Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile
+
+          - id: Ste100MarkCore-Linting-FileSelection-InvalidPattern
+            title: >-
+              The Linting subsystem shall report a malformed file pattern, a pattern that cannot be
+              read, or a pattern in a form the platform does not allow as a configuration error
+              that names the pattern, and shall fail the run instead of checking fewer files.
+            justification: |
+              A mistyped pattern that quietly selects nothing, or fewer files than the author meant,
+              lets a CI job pass without checking what it should. A loud error that names the
+              pattern is quick to fix. The same rule covers a share that cannot be reached, so a
+              run never reports success for a part of the tree it could not read.
+            children:
+              - Ste100Mark-OTS-FileScope-MalformedPattern
+            tests:
+              - Run_MalformedGlob_ReportsErrorAndFails
+              - windows@Run_RootRelativeGlob_ReportsConfigurationError
+              - windows@Run_UncGlobUnreachableHost_ReportsError
+              - Run_ConfigExcludeStartingWithBang_ReportsConfigurationError
+              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
+              - Load_ProfileGlobMissing_ThrowsInvalidOperationException
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
 
           - id: Ste100MarkCore-Linting-OutputFormats
             title: The Linting subsystem shall report diagnostics in human-readable text and structured JSON formats.

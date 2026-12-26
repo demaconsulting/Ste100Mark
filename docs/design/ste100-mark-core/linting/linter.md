@@ -33,24 +33,31 @@ the command-line tool implements it in its `Context` class through `InternalsVis
 - *Returns*: `void`.
 - *Preconditions*: `context` is not null.
 - *Postconditions*: Either a full lint report has been written or an expected configuration/
-  dictionary error has been reported through `context.WriteError`.
+  dictionary/file-pattern error has been reported through `context.WriteError`.
 
-`Run` delegates to `RunCore` and catches `InvalidOperationException` so expected
-user-fixable configuration problems become normal lint errors rather than top-level crashes.
+`Run` creates `Scope.Trusted()`, the FileScope scope for the working directory, and passes it to
+`RunCore`. It is the one place that reads the working directory, so a later public entry point
+that takes a scope from its caller needs no change to the steps of the run. `Run` delegates to
+`RunCore` and catches `InvalidOperationException` so expected user-fixable configuration problems
+become normal lint errors rather than top-level crashes.
 
 **RunCore**: Private implementation of the lint pass.
 
-- *Parameters*: `ILintRunContext context` - run inputs and output channels of the host.
+- *Parameters*: `ILintRunContext context` - run inputs and output channels of the host;
+  `Scope workingScope` - the scope for the working directory.
 - *Returns*: `void`.
 - *Preconditions*: `context` is not null.
 - *Postconditions*: Files are resolved, diagnostics are reported, and the exit code is driven
   according to error and strict-mode semantics.
 
-`RunCore` resolves the configuration path, loads `LintConfig`, resolves
+`RunCore` resolves the configuration path, loads `LintConfig`, creates a second trusted scope for
+the folder of the configuration file (the working directory when no file is used), resolves
 files, reads file contents, extracts prose, resolves each file's mode/rules/allowed-terms/
 allowed-phrases via `LintConfig.ResolveMode`/`ResolveRules`/`ResolveAllowedTerms`/
 `ResolveAllowedPhrases` (applying any matching `Profile` deltas), evaluates structural and
 dictionary rules against that per-file configuration, and reports the aggregated diagnostics.
+The relative path that the profile globs see is the path of the file relative to the working
+directory, written with `/`.
 
 Immediately before resolving files, when the dictionary is enabled, `RunCore` loads the project
 glossary with `LintGlossary.Load`, then `LintDictionary` (passing the deprecated terms), and then
@@ -95,46 +102,58 @@ invocation out of that treatment.
 **ResolveFiles**: Computes the Markdown file set for the run.
 
 - *Parameters*: `IReadOnlyList<string> globs` - positional globs; `LintConfig config` -
-  effective configuration.
-- *Returns*: `List<string>` - absolute file paths sorted in ordinal order.
+  effective configuration; `Scope scope` - the scope for the working directory.
+- *Returns*: `List<string>` - absolute file paths in the deterministic order of the scope
+  (ordinal on the forward-slash path relative to the working directory).
 - *Preconditions*: `config` is not null.
 - *Postconditions*: Positional globs fully replace configured include/exclude patterns for the
   invocation.
 
-Include and exclude patterns are each resolved independently to absolute file paths via
-`ResolvePatterns`, and excludes are subtracted from includes by absolute path equality. This
-supports include/exclude patterns rooted differently from one another (for example, an
-absolute include with a relative exclude), which a single shared `Matcher` cannot do.
+`ResolveFiles` builds one ordered pattern list and passes it to `ResolvePatterns`:
 
-**ResolvePatterns**: Resolves a list of glob patterns (including plain literal file paths, which
-are simply patterns with no wildcard characters) to matched absolute file paths.
+- With positional globs, the list is the globs exactly as written. A glob that starts with `!`
+  excludes the files it matches, the last matching glob wins, and a later glob can restore a file.
+- Without positional globs, the list is the configured `include` patterns in order (`**/*.md`
+  when there are none), followed by each configured `exclude` pattern written as `!` plus the
+  pattern. The exclusions come last, so an exclusion always wins over every include. An `include`
+  entry may itself start with `!`; it keeps its place in the order. An `exclude` entry that starts
+  with `!` is rejected with an `InvalidOperationException`, because it would exclude a name that
+  starts with `!` and so exclude nothing.
+- A list that has only exclusions selects no file, and the run then reports that no files matched.
 
-- *Parameters*: `IReadOnlyList<string> patterns` - glob patterns (or plain literal file paths).
-- *Returns*: `List<string>` - matched absolute file paths (unsorted, may contain duplicates).
+Because the patterns share one list and one base, an absolute include with a relative exclude
+works, and an excluded folder is not walked.
 
-Because a `Matcher` only matches patterns relative to one root directory, patterns are grouped
-by their effective root - the current directory for a relative pattern, or the fixed directory
-computed by `ResolvePatternRoot` for a rooted (absolute) pattern - and one `Matcher` runs per
-root group. A root that does not exist on disk is skipped, contributing zero matches rather
-than throwing.
+**ResolvePatterns**: Resolves an ordered list of glob patterns (including plain literal file
+paths, which are simply patterns with no wildcard characters) to matched absolute file paths.
 
-**ResolvePatternRoot**: Splits a rooted pattern into a fixed root directory and the remaining
-pattern relative to it, at the first glob metacharacter (`*`, `?`, `[`).
+- *Parameters*: `IReadOnlyList<string> patterns` - ordered glob patterns (or plain literal file
+  paths); `Scope scope` - the scope that anchors relative patterns.
+- *Returns*: `List<string>` - matched absolute file paths, de-duplicated and in the order of
+  the scope.
+- *Postconditions*: A missing root or folder contributes no match and is not an error.
 
-- *Parameters*: `string pattern` - rooted glob pattern (or plain literal file path).
-- *Returns*: `(string Root, string Pattern)` - the fixed absolute root directory and the
-  remaining pattern relative to it.
+`ResolvePatterns` calls `Scope.Glob(PatternList.Of(patterns))`. It maps a `PathException`
+(a malformed pattern, or a root-relative or drive-relative form) to an `InvalidOperationException`
+with the text `Invalid file pattern: ` and the message of the library, which names the pattern. It
+also fails with `Cannot select files: ` and the message of the diagnostic when the result has a
+diagnostic of the kind `Unreadable` (a folder or share that exists but cannot be read) or `Refused`,
+so a run never checks fewer files than selected without saying so. It ignores the diagnostics that
+describe a normal outcome (no match, a missing literal, a link that was not entered, a folder
+skipped as already visited, and a depth limit). `LintGlossary` also calls it for its glob values.
 
-A literal absolute file path with no metacharacter reduces to its parent directory and file
-name. Both `\` and `/` separators are accepted. This enables any absolute pattern (Windows drive
-letters, UNC paths, or POSIX-style leading `/`) to match, whether or not it contains wildcard
-characters, whereas previously it was fed unchanged to a `Matcher` rooted at the current
-directory and silently matched nothing.
+The glob syntax is the one of FileScope (see *FileScope*): `*`, `**`, `?`, and `[...]` classes,
+names compared ignoring case from the first wildcard on, dot files and dot folders matched like any
+other, files selected and never folders (so `docs/` selects nothing and `docs/**` selects the
+files), and a link to a folder entered only when the pattern names it. Rooted patterns (a drive
+letter, a UNC path, an extended-length path, or a POSIX absolute path) are matched lexically: their
+spelling follows the pattern and no symbolic link alias of the working directory is resolved.
 
 #### Error Handling
 
 `Run` propagates `ArgumentNullException` for a null context. It catches
-`InvalidOperationException` from configuration or dictionary loading and reports the message
+`InvalidOperationException` from configuration, dictionary, or file-pattern handling (a malformed
+pattern, an unreadable location, or an exclude entry that starts with `!`) and reports the message
 through `ILintRunContext.WriteError`. Other exceptions are not caught and propagate to the host
 as unexpected failures; the command-line tool handles them in `Program.Main`.
 
@@ -150,7 +169,7 @@ as unexpected failures; the command-line tool handles them in `Program.Main`.
 - **MarkdownProseExtractor** - extracts prose segments from each Markdown file.
 - **StructuralRules** and **DictionaryChecker** - produce diagnostics.
 - **DiagnosticReporter** - formats and writes the final report.
-- **Microsoft.Extensions.FileSystemGlobbing** - resolves file-selection patterns.
+- **FileScope** (OTS) - selects the files of a pattern list and resolves paths; see *FileScope*.
 - **.NET BCL** - file-system and file-content access.
 
 #### Callers

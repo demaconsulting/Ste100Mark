@@ -25,9 +25,12 @@
 
   <!-- Runtime Dependencies -->
   <ItemGroup>
+    <!-- FileScope is pre-1.0: its API may change in any minor release, so the reference is an exact pin (a [x.y.z] range, not a minimum) and is
+         bumped deliberately, in the same change as its OTS requirements, design, and verification evidence.
+         Its FileScopeBannedApis analyzer option is intentionally not enabled, because this library uses System.IO widely. -->
+    <PackageReference Include="DemaConsulting.FileScope" Version="[0.2.1]" />
     <PackageReference Include="DemaConsulting.PartOfSpeech" Version="0.1.0" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
-    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.14" />
   </ItemGroup>
 
   <!-- Embedded Resources -->
