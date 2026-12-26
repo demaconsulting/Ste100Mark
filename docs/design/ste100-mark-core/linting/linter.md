@@ -48,7 +48,8 @@ the phrase-index cache.
 
 These settings are options and not part of `LintConfig`, because they are not keys of the YAML file.
 
-**LintResult**: `public sealed class`, created only by `Linter`, with read-only members.
+**LintResult**: `public sealed class`, created only by `Linter`, with read-only members. The
+constructor copies the lists it receives into read-only snapshots, so no caller can change a result.
 
 - `Diagnostics`: `IReadOnlyList<Diagnostic>` - the findings, in the order the files were checked and,
   within a file, the structural findings followed by the dictionary findings.
@@ -202,7 +203,9 @@ pattern and no symbolic link alias of the base directory is resolved.
 - *Postconditions*: The index is built once for each distinct set of contributing sources (the global
   list plus each matching profile that carries `allow-in-phrase` entries, identified by
   `LintConfig.ResolveAllowedPhraseKey`) and reused for every file with the same key. At most 64 sets
-  are cached, so memory stays bounded, and one file never sees the phrases of another profile.
+  are cached, so memory stays bounded: lookups are lock-free, and the admission of a new set is
+  serialized, so concurrent runs never exceed the bound. One file never sees the phrases of another
+  profile.
 
 #### Error Handling
 

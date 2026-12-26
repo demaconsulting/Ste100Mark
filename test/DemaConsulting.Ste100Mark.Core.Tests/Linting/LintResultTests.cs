@@ -52,6 +52,31 @@ public class LintResultTests
     }
 
     /// <summary>
+    ///     Test that the lists of a result are snapshots: changing the lists that were passed in
+    ///     does not change the result, and the exposed lists cannot be changed through a cast.
+    /// </summary>
+    [Fact]
+    public void LintResult_Lists_AreSnapshotsOfTheSuppliedLists()
+    {
+        // Arrange: a result built from lists the caller keeps
+        var diagnostics = new List<Diagnostic> { Finding(Severity.Error) };
+        var files = new List<string> { "a.md" };
+        var result = new LintResult(diagnostics, files, false, false, 2);
+
+        // Act: change the caller's lists afterwards
+        diagnostics.Add(Finding(Severity.Warn));
+        files.Add("b.md");
+
+        // Assert: the result is unchanged and its lists are read-only
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(["a.md"], result.Files);
+        Assert.Equal(1, result.ErrorCount);
+        Assert.Equal(0, result.WarningCount);
+        Assert.Throws<NotSupportedException>(() => ((IList<Diagnostic>)result.Diagnostics).Add(Finding(Severity.Warn)));
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)result.Files).Add("c.md"));
+    }
+
+    /// <summary>
     ///     Test the precedence of the outcome: an unaccepted empty selection first, then errors or
     ///     strict warnings, then success.
     /// </summary>

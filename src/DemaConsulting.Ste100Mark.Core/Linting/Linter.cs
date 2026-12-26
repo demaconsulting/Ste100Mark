@@ -126,6 +126,9 @@ public sealed class Linter
     /// <summary>Indexes of explicit allow-in-phrase sets, keyed by the contributing-profile set.</summary>
     private readonly ConcurrentDictionary<string, PhraseIndex?> _phraseIndexes = new();
 
+    /// <summary>Serializes the admission of a new entry into <see cref="_phraseIndexes"/>, so the size bound is strict.</summary>
+    private readonly object _phraseIndexAdmission = new();
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="Linter"/> class with the default
     ///     configuration (all rule defaults, the embedded dictionary) and default options.
@@ -685,9 +688,15 @@ public sealed class Linter
 
         var phrases = _config.ResolveAllowedPhrases(relativePath);
         var index = phrases.Count > 0 ? new PhraseIndex(phrases) : null;
-        if (_phraseIndexes.Count < MaxCachedPhraseIndexes)
+
+        // Admission is serialized so that concurrent runs cannot each pass the size check and
+        // together exceed the bound; lookups above stay lock-free.
+        lock (_phraseIndexAdmission)
         {
-            _phraseIndexes.TryAdd(key, index);
+            if (_phraseIndexes.Count < MaxCachedPhraseIndexes)
+            {
+                _phraseIndexes.TryAdd(key, index);
+            }
         }
 
         return index;

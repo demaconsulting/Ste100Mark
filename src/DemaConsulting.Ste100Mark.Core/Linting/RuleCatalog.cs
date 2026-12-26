@@ -87,7 +87,9 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///                 A word or phrase of the effective dictionary, or a deprecated term, is used; the suggestion names
 ///                 the approved word. Default severity: Error, always (the same for a deprecated term). Setting:
 ///                 <see cref="DictionaryConfig.Enabled"/> set to <see langword="false"/> switches the whole check off,
-///                 and the other <see cref="DictionaryConfig"/> settings change which words it reports.
+///                 and the other <see cref="DictionaryConfig"/> settings change which words it reports. Where the
+///                 part of speech of a word decides which dictionary sense applies, the check uses a heuristic
+///                 tagger, so it can miss a word or report one in those cases.
 ///                 Topic: <c>rules/dictionary</c>.
 ///             </description>
 ///         </item>
@@ -237,12 +239,14 @@ public static partial class RuleCatalog
 /// </param>
 /// <param name="Classification">
 ///     <c>"official"</c> for an actual ASD-STE100 numbered rule; <c>"mechanical"</c> for a
-///     tool-defined, deterministic check that is not itself a numbered ASD-STE100 rule (for
-///     example <c>STE100-DICT</c>); or <c>"advisory"</c> for a heuristic that may under- or
-///     over-detect and is not itself a numbered ASD-STE100 rule (for example
-///     <c>STE100-ADV-PASSIVE</c>). This distinguishes "not a numbered rule, but still a reliable
-///     mechanical check" from "not a numbered rule, and a fallible heuristic", which a bare
-///     official/advisory boolean cannot express.
+///     tool-defined check that is driven by a dictionary lookup and is not itself a numbered
+///     ASD-STE100 rule (for example <c>STE100-DICT</c>); or <c>"advisory"</c> for a heuristic that
+///     may under- or over-detect and is not itself a numbered ASD-STE100 rule (for example
+///     <c>STE100-ADV-PASSIVE</c>). A mechanical check is predictable: the same text and
+///     configuration always give the same findings. It is not exact: when the part of speech of a
+///     word decides whether a dictionary sense applies, the check resolves the part of speech with
+///     a heuristic tagger, so it can still miss a word or report one in those cases. A bare
+///     official/advisory boolean cannot express this difference.
 /// </param>
 /// <param name="SuggestionKind">
 ///     <c>"advice"</c> when the rule's suggestion is free prose advice, or <c>"citationForm"</c>

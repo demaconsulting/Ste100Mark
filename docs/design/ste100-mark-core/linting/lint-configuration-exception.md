@@ -15,10 +15,12 @@ position is known, the file, the line, and the column. It is a public, sealed cl
 #### Data Model
 
 **FilePath**: `string?` - the path or source name of the configuration, dictionary, or glossary file
-that holds the problem, or `null` when the problem is not tied to one file.
+that holds the problem, or `null` when the problem is not tied to one file. A validation error of a
+glossary, deprecated-terms, or dictionary file, and of an inline glossary entry, carries the path of the
+file that holds the entry (for an inline entry, the configuration file).
 
 **Line**: `int?` - the 1-based line of the problem within `FilePath`, or `null` when it is not
-known. Only a YAML parse error carries a position.
+known. Only a YAML parse error carries a position; a validation error of an entry has none.
 
 **Column**: `int?` - the 1-based column of the problem within `FilePath`, or `null` when it is not
 known.

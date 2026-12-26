@@ -49,7 +49,10 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     </para>
 ///     <para>
 ///     <see cref="FilePath"/>, <see cref="Line"/>, and <see cref="Column"/> are set when the
-///     failing location is known (for example the YAML position of a parse error). They are
+///     failing location is known. <see cref="FilePath"/> names the configuration, dictionary,
+///     glossary, or deprecated-terms file that holds the problem, for a validation error as well as
+///     for a parse error; <see cref="Line"/> and <see cref="Column"/> are set only when the YAML
+///     reader reports a position (a parse error), not for a validation error of an entry. They are
 ///     <see langword="null"/> when the problem is not tied to one file position. When a lower-level
 ///     exception caused the failure, it is available through <see cref="Exception.InnerException"/>.
 ///     </para>

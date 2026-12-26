@@ -281,6 +281,7 @@ reviews:
     paths:
       - "docs/design/ste100-mark-core/linting/diagnostic.md"
       - "src/**/Linting/Diagnostic.cs"
+      - "test/**/Linting/DiagnosticTests.cs"
 
   - id: Ste100MarkCore-Linting-LintConfig
     title: Review of Ste100MarkCore LintConfig unit implementation

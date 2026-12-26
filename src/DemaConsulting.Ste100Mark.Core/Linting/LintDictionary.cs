@@ -255,7 +255,11 @@ internal sealed class LintDictionary
             catch (PathException ex)
             {
                 throw new LintConfigurationException(
-                    $"The dictionary file path '{dictionaryConfig.File}' is not valid: {ex.Message}", ex);
+                    $"The dictionary file path '{dictionaryConfig.File}' is not valid: {ex.Message}",
+                    dictionaryConfig.File,
+                    null,
+                    null,
+                    ex);
             }
 
             foreach (var entry in LoadDictionaryFile(path))
@@ -270,7 +274,15 @@ internal sealed class LintDictionary
         // as every other layer.
         foreach (var (term, senses) in dictionaryConfig.Disallow)
         {
-            entries[term] = new DictionaryEntry(term, ConvertSenses(senses));
+            try
+            {
+                entries[term] = new DictionaryEntry(term, ConvertSenses(senses));
+            }
+            catch (LintConfigurationException ex) when (ex.FilePath is null && config.SourcePath is not null)
+            {
+                throw new LintConfigurationException(ex.Message, config.SourcePath, ex.Line, ex.Column, ex.InnerException);
+            }
+
             sources[term] = "dictionary.disallow in the configuration file";
         }
 
@@ -413,6 +425,11 @@ internal sealed class LintDictionary
                         .Select(s => new DictionarySense { Pos = s.Pos, Alternatives = [.. s.Alternatives ?? []], Note = s.Note })
                         .ToList())))
                 .ToList();
+        }
+        catch (LintConfigurationException ex) when (ex.FilePath is null && source != EmbeddedResourceName)
+        {
+            // A validation error of an entry: keep the message and name the dictionary file.
+            throw new LintConfigurationException(ex.Message, source, ex.Line, ex.Column, ex.InnerException);
         }
         catch (Exception ex) when (ex is not LintConfigurationException)
         {

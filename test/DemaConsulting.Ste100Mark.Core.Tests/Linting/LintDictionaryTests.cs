@@ -325,6 +325,38 @@ public class LintDictionaryTests
     }
 
     /// <summary>
+    ///     Test that a validation error in a project dictionary file carries the path of that file.
+    /// </summary>
+    [Fact]
+    public void Load_ProjectDictionaryFileWithDeterminerRole_ExceptionCarriesFilePath()
+    {
+        // Arrange: a dictionary file whose sense uses the resolver-only determiner role
+        var tempDir = Directory.CreateTempSubdirectory("ste100mark-dictionary-test-");
+        try
+        {
+            var path = Path.Combine(tempDir.FullName, "bad-dictionary.yaml");
+            File.WriteAllText(path, "any:\n  - pos: determiner\n    alternatives: [some]\n");
+            var config = new LintConfig
+            {
+                Dictionary = new DictionaryConfig { File = "bad-dictionary.yaml" }
+            };
+
+            // Act
+            var exception = Assert.Throws<LintConfigurationException>(() => LintDictionary.Load(config, tempDir.FullName));
+
+            // Assert: the file is named in the metadata, and a validation error has no position
+            Assert.Equal(path, exception.FilePath);
+            Assert.Contains("resolver-only", exception.Message, StringComparison.Ordinal);
+            Assert.Null(exception.Line);
+            Assert.Null(exception.Column);
+        }
+        finally
+        {
+            tempDir.Delete(true);
+        }
+    }
+
+    /// <summary>
     ///     Test that TryGetEntry lookup is case-insensitive.
     /// </summary>
     [Fact]

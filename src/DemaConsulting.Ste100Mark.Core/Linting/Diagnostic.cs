@@ -88,6 +88,20 @@ public sealed record Diagnostic(
     string? Suggestion,
     IReadOnlyList<DictionaryCitation>? Citations = null)
 {
+    /// <summary>The read-only snapshot of the citations that were supplied.</summary>
+    private readonly IReadOnlyList<DictionaryCitation>? _citations = Snapshot(Citations);
+
+    /// <summary>
+    ///     Gets the structured approved-term citations backing <see cref="Suggestion"/>, or
+    ///     <see langword="null"/> when the suggestion is free-text advice or no approved alternative
+    ///     exists. The list is a read-only snapshot taken when the diagnostic is created, so changing
+    ///     the list that was passed in does not change the diagnostic.
+    /// </summary>
+    public IReadOnlyList<DictionaryCitation>? Citations
+    {
+        get => _citations;
+        init => _citations = Snapshot(value);
+    }
     /// <summary>
     ///     Gets the detailed evidence for a dictionary finding (location, sentence, context lines,
     ///     match and tagger evidence, confidence class, and suppression hints), or
@@ -105,6 +119,14 @@ public sealed record Diagnostic(
     ///     into <see cref="Detail"/> and then clears it so a result does not keep prose segments alive.
     /// </summary>
     internal DictionaryEvidence? Evidence { get; init; }
+
+    /// <summary>
+    ///     Copies a citation list into a read-only snapshot that the caller cannot change.
+    /// </summary>
+    /// <param name="citations">The list to copy, or <see langword="null"/>.</param>
+    /// <returns>The snapshot, or <see langword="null"/> when <paramref name="citations"/> is <see langword="null"/>.</returns>
+    private static IReadOnlyList<DictionaryCitation>? Snapshot(IReadOnlyList<DictionaryCitation>? citations) =>
+        citations is null ? null : Array.AsReadOnly(citations.ToArray());
 }
 
 /// <summary>

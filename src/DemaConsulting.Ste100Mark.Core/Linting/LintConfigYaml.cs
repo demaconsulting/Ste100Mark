@@ -248,7 +248,10 @@ internal sealed class DictionaryConfigYaml
         }
         catch (LintConfigurationException ex)
         {
-            target.DeferredError = ex;
+            // Name the configuration file in the structured metadata when the error has no path.
+            target.DeferredError = ex.FilePath is null && sourcePath is not null
+                ? new LintConfigurationException(ex.Message, sourcePath, ex.Line, ex.Column, ex.InnerException)
+                : ex;
         }
     }
 

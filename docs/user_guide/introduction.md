@@ -254,8 +254,9 @@ Each entry has the shape:
 ```
 
 `classification` is one of `"official"` (an actual ASD-STE100 numbered rule), `"mechanical"`
-(a tool-defined, deterministic check that is not itself a numbered rule, for example
-`STE100-DICT`), or `"advisory"` (a heuristic that may under- or over-detect and is not itself
+(a tool-defined, dictionary-driven check that is not itself a numbered rule, for example
+`STE100-DICT`; it is predictable but can miss or over-report a word where the part of speech
+decides the result), or `"advisory"` (a heuristic that may under- or over-detect and is not itself
 a numbered rule).
 
 ## Strict Mode

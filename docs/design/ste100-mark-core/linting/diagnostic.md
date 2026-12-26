@@ -39,7 +39,9 @@ IReadOnlyList<DictionaryCitation>? Citations = null)`, with the init-only member
   dictionary sense/candidate with no alternatives at all. Additive alongside `Suggestion`
   (which is unchanged) rather than a replacement, so a consumer can use structured term/
   part-of-speech data instead of parsing it back out of prose, without breaking existing
-  text-mode/JSON consumers of `Suggestion`.
+  text-mode/JSON consumers of `Suggestion`. The record copies the supplied list into a read-only
+  snapshot when it is created (the same applies to a list set with `with`), so a change to the
+  caller's list never changes the diagnostic.
 - `Evidence`: `DictionaryEvidence?` - internal init-only member, defaulting to `null`, carrying the
   raw evidence for a dictionary finding. `DictionaryChecker` sets it only when detail collection
   is requested (`LinterOptions.DetailedFindings`); `FindingDetail.Build` turns it into the public

@@ -160,14 +160,14 @@ internal sealed partial class LintGlossary
         var label = InlineLabel(configPath);
         foreach (var (rawTerm, entry) in dictionaryConfig.Glossary)
         {
-            approved.Add(ConvertEntry(rawTerm, entry, label));
+            approved.Add(AttributeTo(configPath, () => ConvertEntry(rawTerm, entry, label)));
         }
 
         foreach (var path in ResolveFiles(dictionaryConfig.GlossaryFiles, configScope, "Glossary file"))
         {
             foreach (var (term, value) in ReadMap(path))
             {
-                approved.Add(ParseGlossaryEntry(term, value, path));
+                approved.Add(AttributeTo(path, () => ParseGlossaryEntry(term, value, path)));
             }
         }
 
@@ -175,7 +175,7 @@ internal sealed partial class LintGlossary
         {
             foreach (var (term, value) in ReadMap(path))
             {
-                deprecated.Add(ParseDeprecatedEntry(term, value, path));
+                deprecated.Add(AttributeTo(path, () => ParseDeprecatedEntry(term, value, path)));
             }
         }
 
@@ -194,6 +194,27 @@ internal sealed partial class LintGlossary
             : BuildTagging(mergedTerms, dictionaryConfig.GlossaryMode);
 
         return new LintGlossary(mergedTerms, mergedDeprecated, tagging);
+    }
+
+    /// <summary>
+    ///     Runs a parse step and, when it throws a <see cref="LintConfigurationException"/> that has
+    ///     no file path, throws the same error with <paramref name="path"/> as its
+    ///     <see cref="LintConfigurationException.FilePath"/>.
+    /// </summary>
+    /// <typeparam name="T">The type the step returns.</typeparam>
+    /// <param name="path">The file that holds the entries being parsed, or <see langword="null"/> when unknown.</param>
+    /// <param name="parse">The parse step.</param>
+    /// <returns>The result of <paramref name="parse"/>.</returns>
+    private static T AttributeTo<T>(string? path, Func<T> parse)
+    {
+        try
+        {
+            return parse();
+        }
+        catch (LintConfigurationException ex) when (path is not null && ex.FilePath is null)
+        {
+            throw new LintConfigurationException(ex.Message, path, ex.Line, ex.Column, ex.InnerException);
+        }
     }
 
     /// <summary>
@@ -350,7 +371,11 @@ internal sealed partial class LintGlossary
             if (directory is not null && !Directory.Exists(directory))
             {
                 throw new LintConfigurationException(
-                    $"{kind} '{full}' is unreachable (directory '{directory}' does not exist or cannot be accessed).");
+                    $"{kind} '{full}' is unreachable (directory '{directory}' does not exist or cannot be accessed).",
+                    full,
+                    null,
+                    null,
+                    null);
             }
 
             try

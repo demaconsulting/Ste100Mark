@@ -170,6 +170,7 @@ public sealed class LintGlossaryTests : IDisposable
         Assert.Contains("'Zorbix'", ex.Message);
         Assert.Contains(path, ex.Message);
         Assert.Contains("definition", ex.Message);
+        Assert.Equal(path, ex.FilePath);
     }
 
     /// <summary>
@@ -631,6 +632,41 @@ public sealed class LintGlossaryTests : IDisposable
         // Act / Assert
         var ex = Assert.Throws<LintConfigurationException>(() => Load("  deprecated-file: dep.yaml\n"));
         Assert.Contains("'use'", ex.Message);
+    }
+
+    /// <summary>
+    ///     Test that a validation error in a deprecated-terms file carries the path of that file.
+    /// </summary>
+    [Fact]
+    public void Load_DeprecatedMissingUse_ExceptionCarriesFilePath()
+    {
+        // Arrange
+        var path = Write("dep.yaml", "Old Name:\n  where: Legacy pages\n");
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  deprecated-file: dep.yaml\n"));
+
+        // Assert: the file is known; a validation error has no YAML position
+        Assert.Equal(path, ex.FilePath);
+        Assert.Null(ex.Line);
+        Assert.Null(ex.Column);
+    }
+
+    /// <summary>
+    ///     Test that a validation error in an inline glossary entry carries the path of the
+    ///     configuration file.
+    /// </summary>
+    [Fact]
+    public void Load_InlineEntryWithoutDefinition_ExceptionCarriesConfigurationFilePath()
+    {
+        // Arrange
+        var configPath = Path.Combine(_dir.FullName, ".ste100mark.yaml");
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary:\n    Zorbix: \"\"\n"));
+
+        // Assert
+        Assert.Equal(configPath, ex.FilePath);
     }
 
     /// <summary>

@@ -19,11 +19,13 @@ data consumed by the tool's `--list-rules` dispatch path and by library hosts. `
 - `Code`: `string` - the stable rule identifier, for example `STE100-4.1`.
 - `Title`: `string` - short human-readable description of what the rule checks.
 - `Classification`: `string` - `"official"` for an actual ASD-STE100 numbered rule;
-  `"mechanical"` for a tool-defined, deterministic check that is not itself a numbered
-  ASD-STE100 rule (for example `STE100-DICT`); or `"advisory"` for a heuristic that may
-  under- or over-detect and is not itself a numbered ASD-STE100 rule (for example
-  `STE100-ADV-PASSIVE`). This distinguishes a reliable non-numbered check from a fallible
-  heuristic, which a bare official/advisory boolean could not express.
+  `"mechanical"` for a tool-defined check that is driven by a dictionary lookup and is not itself a
+  numbered ASD-STE100 rule (for example `STE100-DICT`); or `"advisory"` for a heuristic that
+  may under- or over-detect and is not itself a numbered ASD-STE100 rule (for example
+  `STE100-ADV-PASSIVE`). A mechanical check is predictable (the same text and configuration
+  always give the same findings) but not exact: where the part of speech of a word decides
+  whether a dictionary sense applies, the check uses a heuristic tagger and can miss or
+  over-report a word. A bare official/advisory boolean could not express this difference.
 - `SuggestionKind`: `string` - `"advice"` when the rule's suggestion is free prose advice, or
   `"citationForm"` when the rule's suggestion is an ASD-STE100 dictionary citation-form
   replacement.
@@ -49,9 +51,11 @@ corresponding numbered ASD-STE100 rule: it is instead a tool-defined dictionary/
 check whose word list may be the embedded illustrative default or a project-supplied
 configured dictionary, per `DictionaryChecker`'s own remarks and
 `docs/design/ste100-mark-core/linting.md`. It is also classified `"mechanical"` rather than
-`"advisory"` because, unlike the `STE100-ADV-*` heuristics, it is a deterministic check
-(reported at error severity) that does not guess or under/over-detect: a term either is or
-is not present in the effective dictionary's disallow/citation-form list. Every rule applies
+`"advisory"` because, unlike the `STE100-ADV-*` heuristics, it is a predictable
+dictionary lookup (reported at error severity): a term either is or is not present in the
+effective dictionary's disallow/citation-form list. It is not exact where the part of speech
+decides the result, because the sense selection uses the heuristic `IPartOfSpeechResolver`, so
+it can under- or over-detect in those cases. Every rule applies
 in both linting
 modes: `StructuralRules.Evaluate` and `DictionaryChecker.Evaluate` run unconditionally for
 every file regardless of the resolved `LintMode`; only `STE100-4.1`'s numeric word-count

@@ -180,13 +180,14 @@ public sealed class LintResult
         bool strict,
         int contextLines)
     {
-        Diagnostics = diagnostics;
-        Files = files;
+        // Snapshot the lists so a caller that kept or cast the argument cannot change the result.
+        Diagnostics = Array.AsReadOnly(diagnostics.ToArray());
+        Files = Array.AsReadOnly(files.ToArray());
         Strict = strict;
         ContextLines = contextLines;
-        ErrorCount = diagnostics.Count(d => d.Severity == Severity.Error);
-        WarningCount = diagnostics.Count(d => d.Severity == Severity.Warn);
-        NoFilesMatched = files.Count == 0 && !allowEmptySelection;
+        ErrorCount = Diagnostics.Count(d => d.Severity == Severity.Error);
+        WarningCount = Diagnostics.Count(d => d.Severity == Severity.Warn);
+        NoFilesMatched = Files.Count == 0 && !allowEmptySelection;
     }
 
     /// <summary>
