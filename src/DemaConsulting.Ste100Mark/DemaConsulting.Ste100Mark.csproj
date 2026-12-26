@@ -47,18 +47,15 @@
     <SBOMPackageSupplier>Organization: $(Company)</SBOMPackageSupplier>
   </PropertyGroup>
 
-  <!-- Runtime Dependencies -->
+  <!-- Runtime Dependencies: the linting library and its dependencies come from the Core project reference. -->
   <ItemGroup>
     <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.0" />
     <PackageReference Include="DemaConsulting.TestResults" Version="1.10.0" />
-    <PackageReference Include="DemaConsulting.PartOfSpeech" Version="0.1.0" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
-    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.14" />
   </ItemGroup>
 
-  <!-- Embedded Resources -->
+  <!-- Project References -->
   <ItemGroup>
-    <EmbeddedResource Include="Linting\DefaultDictionary.yaml" />
+    <ProjectReference Include="..\DemaConsulting.Ste100Mark.Core\DemaConsulting.Ste100Mark.Core.csproj" />
   </ItemGroup>
 
   <!-- Build Tool Dependencies -->

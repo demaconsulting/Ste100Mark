@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.Ste100Mark.Core.Linting;
 using DemaConsulting.Ste100Mark.Utilities;
 
 namespace DemaConsulting.Ste100Mark.Cli;
@@ -25,7 +26,7 @@ namespace DemaConsulting.Ste100Mark.Cli;
 /// <summary>
 ///     Context class that handles command-line arguments and program output.
 /// </summary>
-internal sealed class Context : IDisposable
+internal sealed class Context : IDisposable, ILintRunContext
 {
     /// <summary>
     ///     Log file stream writer (if logging is enabled).
@@ -634,7 +635,7 @@ internal sealed class Context : IDisposable
     ///     with an interleaved error line. Prefer <see cref="WriteError"/> whenever a
     ///     human-readable error line is also desired.
     /// </remarks>
-    internal void MarkFailure()
+    public void MarkFailure()
     {
         _hasErrors = true;
     }
@@ -649,7 +650,7 @@ internal sealed class Context : IDisposable
     ///     interleaved with a stderr line, exactly as <see cref="MarkFailure"/> does today for lint
     ///     failures.
     /// </remarks>
-    internal void MarkNoFilesMatched()
+    public void MarkNoFilesMatched()
     {
         _noFilesMatched = true;
     }
