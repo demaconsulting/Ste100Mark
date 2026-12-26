@@ -12,19 +12,44 @@ sections:
         requirements:
           - id: Ste100Mark-OTS-ApiMark
             title: >-
-              ApiMark shall generate the API reference of a library as Markdown pages during the build
-              and shall place the pages in the NuGet package of the library.
+              ApiMark shall generate the API reference of a library as Markdown pages for its
+              namespaces, types, and members during the build.
             justification: |
               DemaConsulting.ApiMark.MSBuild generates one Markdown page for each namespace, type, and
               member of the public API of the Ste100MarkCore library, with the landing text and the
-              namespace text that the library supplies, and its `ApiMarkPackDocs` property places the
-              pages under `api/` in the package. Its enforcement setting makes the build fail when a
-              public item has no documentation. FileAssert opens the packed library package and asserts
-              that the landing page, the namespace pages, the page of the main type, and a minimum
-              number of pages are present, which proves that the package build ran ApiMark and packed its
-              output. The build is configured to fail when a public item has no documentation; this was
-              shown once by removing one summary, and the compiler warning for a missing summary also
-              fails the build.
+              namespace text that the library supplies. FileAssert opens the packed library package and
+              asserts that the page of the main type and the page of one of its members are present and
+              name the members, and that a minimum number of pages exist, which proves that the build
+              ran ApiMark and that it wrote the pages of the types and members, and not only the
+              namespace pages.
+            tags: [ots]
+            tests:
+              - ApiMark_GeneratesTypeAndMemberPages
+
+          - id: Ste100Mark-OTS-ApiMark-Packaging
+            title: >-
+              ApiMark shall place the generated API reference under `api/` in the NuGet package of the
+              library.
+            justification: |
+              The `ApiMarkPackDocs` property of DemaConsulting.ApiMark.MSBuild places the pages in the
+              package, so the reference that ships matches the version in use. FileAssert opens the
+              packed library package and asserts that the landing page and the page of each namespace
+              are present under `api/`.
             tags: [ots]
             tests:
               - ApiMark_NuGetPackageContainsDocs
+
+          - id: Ste100Mark-OTS-ApiMark-EnforceDocs
+            title: >-
+              ApiMark shall fail the build of a library when a public item of the library has no
+              documentation comment.
+            justification: |
+              The enforcement setting of DemaConsulting.ApiMark.MSBuild (`ApiMarkEnforceDocs` set to
+              `Public`, with the severity `Error`) turns an undocumented public item into a build
+              error, so the reference cannot fall behind the public API. The CI evidence is a FileAssert
+              check that the project file sets both properties, together with the library package that
+              the same build job packs only when the build passed: a build with an undocumented public
+              item fails and writes no package for the package assertions to open.
+            tags: [ots]
+            tests:
+              - ApiMark_EnforcesDocsAndPackageBuilt

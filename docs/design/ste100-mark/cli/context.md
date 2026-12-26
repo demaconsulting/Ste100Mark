@@ -13,8 +13,8 @@ whether any errors were reported.
 
 **_logWriter**: `StreamWriter?` — Log file writer; `null` when logging is not active.
 
-**_hasErrors**: `bool` — Set to `true` on the first `WriteError` call; once set, cannot return
-to `false` within the same invocation.
+**_hasErrors**: `bool` — Set to `true` on the first `WriteError` or `MarkFailure` call; once set,
+cannot return to `false` within the same invocation.
 
 **_noFilesMatched**: `bool` — Set to `true` by `WriteNoFilesMatchedError` or
 `MarkNoFilesMatched` when the file selection matched zero files and this was not accepted via
@@ -106,6 +106,19 @@ distinct exit-code state, without affecting `_hasErrors`.
   and in the log file (if open); `ExitCode` returns `NoFilesMatchedExitCode` (2) unless a
   separate error was also reported.
 
+**MarkFailure**: Sets the failure exit-code state without any console or log output, for JSON
+output mode where the single buffered JSON document must not be interleaved with a stderr line
+(the failure counterpart of `MarkNoFilesMatched`).
+
+- *Parameters*: None.
+- *Returns*: `void`.
+- *Preconditions*: None.
+- *Postconditions*: `_hasErrors` is true, so `ExitCode` returns 1 (it takes precedence over
+  `_noFilesMatched`); no output is produced on stdout, stderr, or in the log file. Calling it
+  again has no further effect. `Program` calls it when a lint run fails in a JSON format, after
+  it wrote the JSON report with `WriteLine`; use `WriteError` when a human-readable error line is
+  also wanted.
+
 **MarkNoFilesMatched**: Sets the zero-files-matched exit-code state without any console or log
 output, for JSON output mode where the single buffered JSON document must not be interleaved
 with a stderr line (mirrors `MarkFailure`).
@@ -138,7 +151,7 @@ created or the file cannot be opened. Both
 exceptions propagate to `Program.Main`.
 
 `WriteLine` and `WriteError` do not throw; they write to whichever output channels are
-available.
+available. `MarkFailure` and `MarkNoFilesMatched` only set a state flag and cannot throw.
 
 `Dispose` is idempotent: repeated calls are safe and do not throw. Any disposal errors are
 silently ignored.

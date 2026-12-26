@@ -14,21 +14,53 @@ sections:
           - id: Ste100MarkCore-Help-LibraryTopics
             title: >-
               The Help subsystem shall provide, embedded in the library assembly, a help card for each
-              linting topic (rules and their four groups, configuration, dictionaries, suppressions, report
-              output, and use of the library), free of command-line text, that pass the strict card
-              validation and render as text and as JSON.
+              linting topic: rules and their four groups, configuration, dictionaries, suppressions, report
+              output, and use of the library.
             justification: |
-              The explanation of the rules and the configuration belongs to the engine, and must be true for
-              every host. A card that mentioned a command-line option would be wrong in a host that has none,
-              and a defective card must fail the build of the library and not reach a user.
+              The explanation of the rules and the configuration belongs to the engine, and must be
+              available to every host without a copy of the text.
             children:
               - Ste100MarkCore-Ste100MarkHelp-Catalog
-              - Ste100MarkCore-Ste100MarkHelp-CardQuality
-              - Ste100MarkCore-Ste100MarkHelp-Tokens
             tests:
               - Ste100MarkHelp_Source_LoadsTheEmbeddedCardsAndExamples
               - Ste100MarkHelp_Catalog_HasTheLibraryRootsTagsAndNoCommandLineText
+              - Ste100MarkHelp_Catalog_EveryCardHasTitleSummaryAndBody
+
+          - id: Ste100MarkCore-Help-NoCommandLineText
+            title: >-
+              The Help subsystem shall keep every user-visible field of a library help card, and the
+              metadata of its examples, free of command-line options and command examples.
+            justification: |
+              A card that mentioned a command-line option would be wrong in a host that has none. The
+              host adds its own option text in an overlay card.
+            children:
+              - Ste100MarkCore-Ste100MarkHelp-CardQuality
+            tests:
+              - Ste100MarkHelp_Catalog_HasTheLibraryRootsTagsAndNoCommandLineText
+              - Ste100MarkHelp_UserVisibleText_CoversEveryCardFieldAndExampleMetadata
+
+          - id: Ste100MarkCore-Help-StrictValidation
+            title: >-
+              The Help subsystem shall provide library help cards that pass the strict card validation
+              of the help card package.
+            justification: |
+              A defective card must fail the build of the library and not reach a user.
+            children:
+              - Ste100MarkCore-Ste100MarkHelp-CardQuality
+            tests:
               - Ste100MarkHelp_LibraryCards_PassTheStrictValidation
+
+          - id: Ste100MarkCore-Help-Rendering
+            title: >-
+              The Help subsystem shall render every library help card as text and as JSON with every
+              link and token resolved, and with the token values taken from the code of the library.
+            justification: |
+              A reader must never see an unresolved token or link, and a number in a card that is copied
+              by hand goes stale when the code changes.
+            children:
+              - Ste100MarkCore-Ste100MarkHelp-CardQuality
+              - Ste100MarkCore-Ste100MarkHelp-Tokens
+            tests:
               - Ste100MarkHelp_Catalog_EveryCardRendersAsTextAndJson
               - Ste100MarkHelp_Tokens_AreTheCodeDefaults
 

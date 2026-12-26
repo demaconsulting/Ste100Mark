@@ -204,11 +204,19 @@ from `filesChecked: 0` of a clean run. This scenario is tested by
 finding. The test creates a `Linter` of the library for the folder, lints the file, and formats the
 result with `DiagnosticReporter.Format` in the JSON and detailed JSON formats, and in text. It then
 runs the published tool as a process on the same file in each format. The JSON and detailed JSON
-output of the tool equals the library report exactly (after the trailing newline is trimmed); the
-text output contains the summary line of the library report, which is compared instead of the whole
-text because the console encoding of the child process may change the dash of the finding lines.
-In every format the exit code of the process equals the numeric value of `LintResult.Outcome`.
+output of the tool equals the library report exactly (after the trailing newline is trimmed). The
+complete text output of the tool equals the library text report after normalization: the line endings
+are made equal, the banner (version, copyright, and a blank line) before the report and the status line that
+the tool writes to the error stream after it are removed, and the one character between the rule code and
+the message of a finding line is made equal, because the console encoding of the child process may change
+the dash. In every format the exit code of the process equals the numeric value of `LintResult.Outcome`.
 This scenario is tested by `Ste100Mark_LintReports_EqualTheLibraryReports`.
+
+**Ste100Mark_LintWithStrictFlag_PromotesWarningsToFailure**: A working folder holds a Markdown file with only
+an advisory passive-voice finding. The tool runs on it with the JSON format, without and with `--strict`. The
+exit code is 0 without `--strict` and 1 with it. The two JSON reports are identical: each has one warning,
+no error, and one `STE100-ADV-PASSIVE` finding with the severity `warn`, so strict mode changes the outcome and
+not the reported severity. This scenario is tested by `Ste100Mark_LintWithStrictFlag_PromotesWarningsToFailure`.
 
 **Ste100Mark_HelpTopics_HelpVerb_ListsTopics**: The `help` command is passed as the
 sole argument; the combined output starts the index with the `Help topics (ste100mark help <topic>):`

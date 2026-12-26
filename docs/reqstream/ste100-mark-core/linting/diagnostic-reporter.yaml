@@ -31,11 +31,14 @@ sections:
               - id: Ste100MarkCore-DiagnosticReporter-Json
                 title: >-
                   The DiagnosticReporter class shall format a lint result as one JSON document with the
-                  counts, the checked files, and the findings with their citations, in a schema that does
-                  not change between releases.
+                  counts, the checked files, and the findings with their citations, using the documented
+                  field names and structure.
                 justification: |
-                  CI systems and tools parse the JSON report, so its schema is an interface. A golden
-                  comparison keeps the bytes of the default report unchanged.
+                  CI systems and tools parse the JSON report, so its field names and structure are an
+                  interface. The tests assert each field name, its type, and the structure, and a golden
+                  comparison holds the bytes of the default report to a reference document of the same
+                  version. A comparison with the reports of earlier releases is not part of this
+                  requirement.
                 tests:
                   - Report_JsonFormat_WritesSingleJsonDocumentWithExpectedSchema
                   - Report_JsonFormat_WritesCitationsForDictionaryDiagnostic

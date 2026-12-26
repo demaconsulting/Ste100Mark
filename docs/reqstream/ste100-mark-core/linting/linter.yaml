@@ -14,6 +14,64 @@ sections:
         sections:
           - title: Linter Unit Requirements
             requirements:
+              - id: Ste100MarkCore-Linter-CodeConfiguration
+                title: >-
+                  The Linter class shall accept a configuration that a caller builds in code, shall treat
+                  a missing section or collection in it as the default, shall reject a missing
+                  configuration, and shall check the entries of the glossary of the configuration when
+                  the linter is created.
+                justification: |
+                  A host that owns its settings builds the configuration in code and must get a linter
+                  that behaves as the default for everything that it leaves out, and an error at creation
+                  time, not at the first lint, for an entry that cannot be used.
+                tests:
+                  - Linter_Constructor_CodeBuiltGlossary_ApprovesTermAndValidatesDefinition
+                  - Linter_Constructor_NullCollectionsAndSections_AreTreatedAsDefaults
+                  - Linter_Constructor_NullConfiguration_ThrowsArgumentNullException
+
+              - id: Ste100MarkCore-Linter-ConfigurationEquivalence
+                title: >-
+                  The Linter class shall give the same lint results for a configuration built in code and
+                  for the YAML text of the same settings.
+                justification: |
+                  A project that moves its settings between a file and code must not see its findings
+                  change. The two routes share the same meaning for every setting.
+                tests:
+                  - LintConfig_CodeAndYaml_EquivalentConfigurations_GiveIdenticalReports
+                  - LintConfig_FullConfiguration_AppliesGlossaryDeprecatedProfileAndPhraseSettings
+
+              - id: Ste100MarkCore-Linter-FromConfigFile
+                title: >-
+                  The Linter class shall create a linter from the path of a configuration file and shall
+                  resolve the relative dictionary, glossary, and deprecated-term paths against the folder
+                  of that file.
+                justification: |
+                  A project that already has a `.ste100mark.yaml` file uses it in a host application
+                  without change, and the paths in the file mean the same as for the command-line tool.
+                tests:
+                  - Linter_FromConfigFile_RelativeDictionaryPath_ResolvesAgainstFileFolder
+
+              - id: Ste100MarkCore-Linter-FromDirectory
+                title: >-
+                  The Linter class shall create a linter from the default configuration file in a folder,
+                  and shall use the default settings when the folder has no configuration file.
+                justification: |
+                  A folder without the file means the default settings, and only the named folder is
+                  searched, as for the command-line tool.
+                tests:
+                  - Linter_FromDirectory_WithAndWithoutConfigurationFile_UsesFileOrDefaults
+
+              - id: Ste100MarkCore-Linter-FromYaml
+                title: >-
+                  The Linter class shall create a linter from YAML text and a base directory, and shall
+                  resolve the relative dictionary, glossary, and deprecated-term paths in the text
+                  against the base directory.
+                justification: |
+                  A host that keeps its settings in a database, a resource, or a request has no file, but
+                  it still needs the paths in the text to mean something.
+                tests:
+                  - Linter_FromYaml_RelativeGlossaryPath_ResolvesAgainstBaseDirectory
+
               - id: Ste100MarkCore-Linter-LintString
                 title: >-
                   The Linter class shall lint a Markdown string and return the diagnostics, the checked

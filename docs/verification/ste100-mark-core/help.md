@@ -40,15 +40,16 @@ cards are embedded in the assembly and the catalog is built in memory.
   `dictionaries`, `suppressions`, `output`, and `library`, in that order.
 - Every card has a title, a summary, a body, and one purpose tag of the closed vocabulary, and the `rules`
   root has its four children.
-- No card of the library has a command example or names an option of the command line.
+- No card of the library has a command example or names an option of the command line, in any user-visible
+  field of a card or in the metadata of its examples.
 - Every card passes the validator of HelpCards with every warning treated as an error, and every card
   renders as text and as JSON with every token and every link resolved.
 - Every token has the value of the constant or default of the code, formatted with the invariant culture.
 - The catalog is built once, and every thread gets the same instance.
 - `Configure` applies the tag vocabulary, so a card with a tag outside it, or without a purpose tag, fails
   the catalog, and a null builder is rejected.
-- The `library` card names the public types that a caller needs, and every one of them is an exported type of
-  the library.
+- The `library` card names the public types that a caller needs, and every name in its code spans and C#
+  examples is a public type or member of the library, or a known framework name.
 - A host source that imports the library source layers its overlay and its own card on the library cards
   without changing the library catalog, and a host card with a broken link fails with the file of the link.
 
@@ -57,12 +58,24 @@ cards are embedded in the assembly and the catalog is built in memory.
 **Ste100MarkCore-Help-LibraryTopics**: Two scenarios cover the topics of the library. The library source is
 named and loads the embedded cards, and a catalog that is built from it alone has the library roots and a card
 with its example file. This is tested by `Ste100MarkHelp_Source_LoadsTheEmbeddedCardsAndExamples`. The catalog
-has the library roots in order, every card has a purpose tag, no card has a command example, and no text names an
-option of the command line. This is tested by `Ste100MarkHelp_Catalog_HasTheLibraryRootsTagsAndNoCommandLineText`.
-The validity and the rendering of every card, and the token values that the cards state, are verified in
-the scenarios for `Ste100MarkCore-Ste100MarkHelp-CardQuality` and `Ste100MarkCore-Ste100MarkHelp-Tokens`, which
-`Ste100MarkHelp_LibraryCards_PassTheStrictValidation`, `Ste100MarkHelp_Catalog_EveryCardRendersAsTextAndJson`,
-and `Ste100MarkHelp_Tokens_AreTheCodeDefaults` also give as evidence for this requirement.
+has the library roots in order and every card has a purpose tag, and every card has a title, a summary, and a
+body. These are tested by `Ste100MarkHelp_Catalog_HasTheLibraryRootsTagsAndNoCommandLineText` and
+`Ste100MarkHelp_Catalog_EveryCardHasTitleSummaryAndBody`.
+
+**Ste100MarkCore-Help-NoCommandLineText**: Every card of the library has no command example. The text of every
+user-visible field of a card (the identifier, title, summary, tags, aliases, links, extension values, and body)
+and of every example (its name, kind, language, file name, description, content, and expected output) has no
+command-line option. This is tested by `Ste100MarkHelp_Catalog_HasTheLibraryRootsTagsAndNoCommandLineText`. A
+second test builds a card with a marker in each of those fields and checks that the scanned text holds every
+marker, so the scan cannot silently skip a field. This is tested by
+`Ste100MarkHelp_UserVisibleText_CoversEveryCardFieldAndExampleMetadata`.
+
+**Ste100MarkCore-Help-StrictValidation**: Every card passes the validator of HelpCards with every warning
+treated as an error. This is tested by `Ste100MarkHelp_LibraryCards_PassTheStrictValidation`.
+
+**Ste100MarkCore-Help-Rendering**: Every card renders as text and as JSON with every token and every link
+resolved, and the token values are the constants and defaults of the code. These are tested by
+`Ste100MarkHelp_Catalog_EveryCardRendersAsTextAndJson` and `Ste100MarkHelp_Tokens_AreTheCodeDefaults`.
 
 **Ste100MarkCore-Ste100MarkHelp-Catalog**: The catalog of the library is built on first use and shared. Many threads
 that read it get the same instance. This is tested by
@@ -85,7 +98,13 @@ card has a title, a summary, and a body, and the `rules` root has its four child
 strict validation of HelpCards, which covers the roots, the tag vocabulary, the links, the tokens, and the
 examples, and every card renders as text and as JSON with every token and link resolved. The `library` card
 names the public types that a caller needs, and each of them is an exported type of the library, so the card
-cannot describe a type that does not exist. These are tested by
+cannot describe a type that does not exist. The test lists the names in the inline code spans of the card body
+and in the C# examples (without string literals), and requires every name to be an exported type, a member of an
+exported type, or a known name from the base class library or a namespace; it then requires that the sixteen
+types that a caller needs (`Linter`, `LintConfig`, `LinterOptions`, `LintResult`, `DiagnosticReporter`,
+`ReportOptions`, `RuleCatalog`, `LintConfigurationException`, `Ste100MarkHelp`, `RulesConfig`, `Profile`,
+`DictionaryConfig`, `LintMode`, `Severity`, `Diagnostic`, and `OutputFormat`) are named by the card and
+exported. These are tested by
 `Ste100MarkHelp_Catalog_EveryCardHasTitleSummaryAndBody`, `Ste100MarkHelp_LibraryCards_PassTheStrictValidation`,
 `Ste100MarkHelp_Catalog_EveryCardRendersAsTextAndJson`, and `Ste100MarkHelp_LibraryCard_NamesOnlyExportedTypes`.
 

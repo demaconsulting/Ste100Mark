@@ -20,7 +20,7 @@ package Ste100MarkCore_Linter {
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.Ste100Mark.Core/Linting/Linter.cs", "src/DemaConsulting.Ste100Mark.Core/Linting/LinterOptions.cs", "src/DemaConsulting.Ste100Mark.Core/Linting/LintResult.cs", "src/DemaConsulting.Ste100Mark.Core/Linting/NamespaceDoc.cs");
-            testFiles = ("test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LinterTests.cs", "test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LinterLibraryTests.cs", "test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LintResultTests.cs", "test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LintRunHost.cs");
+            testFiles = ("test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LinterTests.cs", "test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LinterLibraryTests.cs", "test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LintResultTests.cs", "test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LintRunHost.cs", "test/DemaConsulting.Ste100Mark.Core.Tests/Linting/LintConfigApiTests.cs");
             designFiles = ("docs/design/ste100-mark-core/linting/linter.md");
             verificationFiles = ("docs/verification/ste100-mark-core/linting.md");
             requirementFiles = ("docs/reqstream/ste100-mark-core/linting/linter.yaml");

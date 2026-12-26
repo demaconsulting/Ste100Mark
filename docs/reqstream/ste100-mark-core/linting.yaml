@@ -721,6 +721,9 @@ sections:
               keeps reports comparable between runs.
             children:
               - Ste100Mark-OTS-FileScope-Enumeration
+              - Ste100Mark-OTS-FileScope-PatternForms
+              - Ste100Mark-OTS-FileScope-Ordering
+              - Ste100Mark-OTS-FileScope-MissingRoot
               - Ste100Mark-OTS-FileScope-GlobSyntax
             tests:
               - Run_PositionalGlobs_OverrideConfigInclude
@@ -849,11 +852,15 @@ sections:
 
           - id: Ste100MarkCore-Linting-ExitCode
             title: >-
-              The Linting subsystem shall return a non-zero exit code for error-severity findings,
-              expected configuration failures, and warn-severity findings when `--strict` is active.
+              The Linting subsystem shall give a lint result the outcome `LintOutcome.Failed` when the
+              result has an error-severity finding, or a warn-severity finding while strict mode is
+              active, and the outcome `LintOutcome.Success` otherwise, and shall raise
+              `LintConfigurationException` instead of returning a result when a configuration is invalid.
             justification: |
-              CI/CD pipelines must be able to fail builds on lint problems and configuration
-              defects programmatically. Strict mode also lets a project temporarily promote all
+              A host must be able to fail a build on lint problems and on configuration defects
+              programmatically. In a library the pass or fail decision is the outcome of the result and
+              a configuration defect is an exception; the command-line tool maps both to its exit codes
+              (see the command-line requirements). Strict mode lets a project temporarily promote all
               warnings to failing conditions without changing the reported severities.
             tests:
               - Run_CleanMarkdownFile_ProducesSuccessExitCode
@@ -861,25 +868,28 @@ sections:
               - Run_WarnOnlyFinding_WithoutStrict_ProducesSuccessExitCode
               - Run_WarnOnlyFinding_WithStrict_ProducesFailureExitCode
               - Run_MissingExplicitConfigFile_ReportsErrorWithoutThrowing
+              - Linter_Lint_StrictAndSeverity_GiveTheDocumentedOutcome
+              - Linter_Creation_ConfigurationProblems_ThrowLintConfigurationException
 
           - id: Ste100MarkCore-Linting-EmptyFileSet
             title: >-
-              The Linting subsystem shall treat a file selection that matches zero files as a
-              distinct failure condition, signaled through a dedicated exit code and JSON/text
-              indicators, unless `--allow-empty` is specified.
+              The Linting subsystem shall give a lint result the outcome `LintOutcome.NoFilesMatched`
+              when a file selection matches zero files, and shall report it in the text and JSON reports,
+              unless `LinterOptions.AllowEmptySelection` is set.
             justification: |
-              A file selection (CLI globs, or configured include/exclude patterns) that matches
-              zero files is otherwise indistinguishable, via exit code alone, from a genuine clean
+              A file selection (explicit patterns, or configured include/exclude patterns) that matches
+              zero files is otherwise indistinguishable, from the outcome alone, from a genuine clean
               pass over zero files. A typo'd glob, a misconfigured include pattern, or a moved
-              directory could then silently "pass" a CI job that verified nothing. A dedicated
-              exit code, an explicit JSON field, and distinct text wording let automation detect
-              this condition, while `--allow-empty` provides an opt-out for legitimately empty
+              directory could then silently "pass" a CI job that verified nothing. A distinct outcome,
+              an explicit JSON field, and distinct text wording let automation detect this condition,
+              while the `AllowEmptySelection` option provides an opt-out for legitimately empty
               selections.
             tests:
               - Run_NoFilesMatchViaGlobs_ProducesNoFilesMatchedExitCode
               - Run_NoFilesMatchViaConfigInclude_ProducesNoFilesMatchedExitCode
               - Run_NoFilesMatchViaConfigIncludeExcludeSubtraction_ProducesNoFilesMatchedExitCode
               - Run_NoFilesMatchWithAllowEmpty_ProducesSuccessExitCode
+              - Linter_LintFiles_NoMatchingFiles_ReportsNoFilesMatchedUnlessAllowed
               - Report_NoFilesMatchedTrue_WritesFailureSummaryLine
               - Report_NoFilesMatchedFalseWithZeroFilesChecked_WritesZeroCountSummary
               - Report_JsonFormat_NoFilesMatchedTrue_IncludesNoFilesMatchedField
@@ -912,7 +922,8 @@ sections:
               impossible to express in code, so the code model covers the whole file.
             children:
               - Ste100MarkCore-LintConfig-CodeModel
-              - Ste100MarkCore-LintConfig-Equivalence
+              - Ste100MarkCore-Linter-CodeConfiguration
+              - Ste100MarkCore-Linter-ConfigurationEquivalence
             tests:
               - LintConfig_CodeAndYaml_EquivalentConfigurations_GiveIdenticalReports
               - LintConfig_FullConfiguration_AppliesGlossaryDeprecatedProfileAndPhraseSettings
@@ -933,6 +944,9 @@ sections:
             children:
               - Ste100MarkCore-LintConfig-YamlFile
               - Ste100MarkCore-LintConfig-YamlText
+              - Ste100MarkCore-Linter-FromConfigFile
+              - Ste100MarkCore-Linter-FromDirectory
+              - Ste100MarkCore-Linter-FromYaml
             tests:
               - LintConfig_FromFile_SameTextAsFromYaml_BindsTheSameValues
               - LintConfig_FromYaml_FullConfiguration_BindsEverySection

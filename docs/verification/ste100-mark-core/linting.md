@@ -693,7 +693,9 @@ by `Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile`
 `ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException`.
 
 **Ste100MarkCore-Linting-OutputFormats**: Text and JSON reporting are verified at the formatter
-level. This scenario is tested by
+level. The JSON tests assert the field names, their types, and the structure of the document, and a golden
+comparison holds the default JSON report to a reference document of the same version; the reports of earlier
+releases are not compared. This scenario is tested by
 `Report_TextFormat_WritesDiagnosticLinesAndSummary`,
 `Report_JsonFormat_WritesSingleJsonDocumentWithExpectedSchema`,
 `Report_NoDiagnostics_WritesZeroCountSummary`,
@@ -751,23 +753,30 @@ clamping and capping, and the context kind are verified. This scenario is tested
 `Build_Context_ClampsToFileAndOmitsForZero`, `Build_Context_CapsLongLines`, and
 `Build_ContextKind_FollowsSegmentRole`.
 
-**Ste100MarkCore-Linting-ExitCode**: Exit-code behavior is verified for clean files, build-breaking
-errors, strict-mode warning promotion, and configuration failures.
+**Ste100MarkCore-Linting-ExitCode**: The outcome of a result is verified for clean files, error findings,
+strict-mode warning promotion, and configuration failures. The test host maps the outcome `Success` to exit code
+0 and `Failed` to exit code 1; the library itself returns `LintOutcome` and raises
+`LintConfigurationException`, and does not have exit codes. A configuration that cannot be used raises
+`LintConfigurationException` when the linter is created.
 This scenario is tested by `Run_CleanMarkdownFile_ProducesSuccessExitCode`,
 `Run_FileWithSemicolon_ProducesFailureExitCode`,
 `Run_WarnOnlyFinding_WithoutStrict_ProducesSuccessExitCode`,
-`Run_WarnOnlyFinding_WithStrict_ProducesFailureExitCode`, and
-`Run_MissingExplicitConfigFile_ReportsErrorWithoutThrowing`. The JSON-mode failure signaling of
-the real host is verified in the Ste100Mark system verification.
+`Run_WarnOnlyFinding_WithStrict_ProducesFailureExitCode`,
+`Run_MissingExplicitConfigFile_ReportsErrorWithoutThrowing`,
+`Linter_Lint_StrictAndSeverity_GiveTheDocumentedOutcome`, and
+`Linter_Creation_ConfigurationProblems_ThrowLintConfigurationException`. The exit codes and the JSON-mode failure
+signaling of the real host are verified in the Ste100Mark system verification.
 
-**Ste100MarkCore-Linting-EmptyFileSet**: The distinct zero-files-matched exit code (2), the JSON
-`noFilesMatched` field, the distinct text wording, and the `--allow-empty` opt-out are verified
-for both the glob and configured-include/exclude routes to zero matched files. This scenario is
+**Ste100MarkCore-Linting-EmptyFileSet**: The outcome `NoFilesMatched`, the JSON
+`noFilesMatched` field, the distinct text wording, and the `LinterOptions.AllowEmptySelection` opt-out are
+verified for both the glob and configured-include/exclude routes to zero matched files; the test host maps
+the outcome to exit code 2 and the `--allow-empty` flag to the option. This scenario is
 tested by
 `Run_NoFilesMatchViaGlobs_ProducesNoFilesMatchedExitCode`,
 `Run_NoFilesMatchViaConfigInclude_ProducesNoFilesMatchedExitCode`,
 `Run_NoFilesMatchViaConfigIncludeExcludeSubtraction_ProducesNoFilesMatchedExitCode`,
 `Run_NoFilesMatchWithAllowEmpty_ProducesSuccessExitCode`,
+`Linter_LintFiles_NoMatchingFiles_ReportsNoFilesMatchedUnlessAllowed`,
 `Report_NoFilesMatchedTrue_WritesFailureSummaryLine`,
 `Report_NoFilesMatchedFalseWithZeroFilesChecked_WritesZeroCountSummary`, and
 `Report_JsonFormat_NoFilesMatchedTrue_IncludesNoFilesMatchedField`.
@@ -829,6 +838,24 @@ path resolves against the base directory for `Linter.FromYaml`. This scenario is
 `Linter_FromDirectory_WithAndWithoutConfigurationFile_UsesFileOrDefaults`,
 `Linter_FromConfigFile_RelativeDictionaryPath_ResolvesAgainstFileFolder`, and
 `Linter_FromYaml_RelativeGlossaryPath_ResolvesAgainstBaseDirectory`.
+
+The requirements of the two units that these scenarios cover are verified by the tests of their own unit.
+`LintConfigApiTests.cs` holds tests of both units because they share fixtures, and it is in the review sets of both. The
+tests named `LintConfig_*` that load and bind a configuration
+(`LintConfig_FromYaml_FullConfiguration_BindsEverySection`, `LintConfig_FromFile_SameTextAsFromYaml_BindsTheSameValues`,
+`LintConfig_FromYaml_EmptyText_GivesDefaults`, and
+`LintConfig_FromFileAndFromYaml_InvalidArguments_ThrowArgumentExceptions`) verify the requirements
+`Ste100MarkCore-LintConfig-CodeModel`, `-YamlFile`, and `-YamlText` of the `LintConfig` unit. The creation of a linter
+from a file (`Linter_FromConfigFile_RelativeDictionaryPath_ResolvesAgainstFileFolder`), a folder
+(`Linter_FromDirectory_WithAndWithoutConfigurationFile_UsesFileOrDefaults`), YAML text
+(`Linter_FromYaml_RelativeGlossaryPath_ResolvesAgainstBaseDirectory`), or code
+(`Linter_Constructor_CodeBuiltGlossary_ApprovesTermAndValidatesDefinition` and
+`Linter_Constructor_NullCollectionsAndSections_AreTreatedAsDefaults`), and the equivalence of the code and the YAML
+route (`LintConfig_CodeAndYaml_EquivalentConfigurations_GiveIdenticalReports` and
+`LintConfig_FullConfiguration_AppliesGlossaryDeprecatedProfileAndPhraseSettings`), verify the requirements
+`Ste100MarkCore-Linter-FromConfigFile`, `-FromDirectory`, `-FromYaml`, `-CodeConfiguration`, and
+`-ConfigurationEquivalence` of the `Linter` unit. The last two tests keep the `LintConfig_` prefix of their first
+release, but they lint through a `Linter`, so they are tests of the `Linter` unit.
 
 **Ste100MarkCore-Linting-LintStrings**: A clean string passes with the default display path `document.md`
 and no findings. A string with violations gives findings that carry the rule code, the severity, the line,

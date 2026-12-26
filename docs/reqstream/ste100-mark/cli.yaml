@@ -237,6 +237,9 @@ sections:
               Users and AI agents need help topics with worked examples from the installed tool.
             children:
               - Ste100Mark-HelpCommand-HelpVerb
+              - Ste100Mark-HelpCommand-NotHelpRequest
+              - Ste100Mark-HelpCommand-UnknownTopic
+              - Ste100Mark-HelpCommand-MalformedArguments
               - Ste100Mark-HelpCommand-ValidCards
               - Ste100Mark-HelpCommand-LineWidth
               - Ste100Mark-HelpCommand-TerminalWidth

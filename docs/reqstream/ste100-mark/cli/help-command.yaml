@@ -28,20 +28,75 @@ sections:
               - id: Ste100Mark-HelpCommand-Composition
                 title: >-
                   The HelpCommand class shall serve the help cards of the library together with the cards of
-                  the tool as one catalog, with the library topics first and then the tool topics, with every
-                  topic id that the tool had before the library cards, and with the options and the
-                  command examples of the tool added to the library cards that they belong to.
+                  the tool as one catalog.
                 justification: |
                   The rules, the configuration, and the report topics are explained by the library, which
-                  the tool uses, but a user of the tool still looks for them with `ste100mark help` and
-                  expects the command-line options and the worked examples there. Keeping every topic id
-                  means that existing links and scripts keep working.
+                  the tool uses, but a user of the tool still looks for them with `ste100mark help`.
                 children:
                   - Ste100Mark-OTS-HelpCards-Composition
                 tests:
-                  - HelpCommand_RootCardIds_AreTheLibraryRootsThenTheToolRoots
-                  - HelpCommand_TryRun_MovedTopic_HasLibraryTextToolTextAndCommandExample
                   - HelpCommand_TryRun_LibraryTopic_PrintsTheLibraryCard
+
+              - id: Ste100Mark-HelpCommand-Composition-Order
+                title: >-
+                  The HelpCommand class shall list the library topics first and then the tool topics.
+                justification: |
+                  The reader sees the topics in one stable order, with the topics that the library explains
+                  before the topics that only the tool has.
+                tests:
+                  - HelpCommand_RootCardIds_AreTheLibraryRootsThenTheToolRoots
+
+              - id: Ste100Mark-HelpCommand-Composition-TopicIds
+                title: >-
+                  The HelpCommand class shall keep every topic id that the tool had before the library
+                  cards were added.
+                justification: |
+                  Existing links and scripts name the topics of the tool by id, so they keep working.
+                tests:
+                  - HelpCommand_RootCardIds_AreTheLibraryRootsThenTheToolRoots
+
+              - id: Ste100Mark-HelpCommand-Composition-Overlays
+                title: >-
+                  The HelpCommand class shall add the options and the command examples of the tool to the
+                  library cards that they belong to.
+                justification: |
+                  A user of the tool expects the command-line options and the worked examples in the topic
+                  that explains the rule or the configuration, and the library cards have no command-line
+                  text.
+                tests:
+                  - HelpCommand_TryRun_MovedTopic_HasLibraryTextToolTextAndCommandExample
+
+              - id: Ste100Mark-HelpCommand-UnknownTopic
+                title: >-
+                  The HelpCommand class shall answer a `help` request for a topic that does not exist with
+                  exit code 2 and an error message that names the topic on the error stream, and
+                  shall write no topic text.
+                justification: |
+                  A script or an AI agent must be able to tell a mistyped topic from a successful answer,
+                  and must not read the error text as topic text.
+                tests:
+                  - HelpCommand_TryRun_UnknownTopic_ReturnsNonZeroAndWritesErrorToErrorStream
+
+              - id: Ste100Mark-HelpCommand-MalformedArguments
+                title: >-
+                  The HelpCommand class shall answer a `help` request with a malformed option or option
+                  value with exit code 2 and an error message on the error stream, and shall write
+                  no topic text.
+                justification: |
+                  A mistyped help option must not print a partial answer that a reader mistakes for the
+                  topic.
+                tests:
+                  - HelpCommand_TryRun_MalformedHelpArguments_ReturnsNonZeroAndWritesErrorToErrorStream
+
+              - id: Ste100Mark-HelpCommand-NotHelpRequest
+                title: >-
+                  The HelpCommand class shall leave arguments that are not a `help` request unanswered, so
+                  that the caller continues with the option parser, and shall write nothing.
+                justification: |
+                  The `help` command is not an option, so every other run must reach the option parser
+                  unchanged and without output from the help command.
+                tests:
+                  - HelpCommand_TryRun_NotAHelpRequest_ReturnsFalseAndWritesNothing
 
               - id: Ste100Mark-HelpCommand-ValidCards
                 title: >-

@@ -63,8 +63,10 @@ var linter = new Linter(config, new LinterOptions { Strict = true });
 ```
 
 The `Linter` constructor copies the configuration and the options, so later changes to your `LintConfig` do not change
-an existing linter. The constructor also reads and validates every dictionary, glossary, and deprecated-terms file
-that the configuration names, so a bad configuration fails at that point, and not later during a lint run.
+an existing linter. When `dictionary.enabled` is `true` (the default), the constructor also reads and validates every
+dictionary, glossary, and deprecated-terms file that the configuration names, so a bad configuration fails at that
+point, and not later during a lint run. When `dictionary.enabled` is `false` (`config.Dictionary.Enabled`), the
+constructor loads none of these files and does not validate them.
 
 `LinterOptions` has these init-only properties:
 

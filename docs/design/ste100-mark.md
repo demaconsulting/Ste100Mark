@@ -83,8 +83,11 @@ library itself never writes to the console or to the log file.
   positional Markdown glob arguments `[globs...]` plus
   `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`,
   `--result <file>` (legacy alias for `--results`), `--depth <n>`, `--log <file>`,
-  `--config <file>`, `--format <text|json>`, `--strict`, `--allow-empty`, and
-  `--list-rules`. Returns exit
+  `--config <file>`, `--format <text|json|json-detailed>`, `--context-lines <n>`, `--strict`,
+  `--allow-empty`, and `--list-rules`. `--format json-detailed` writes the JSON report with the
+  evidence of each dictionary finding added. `--context-lines` sets the number of source lines
+  shown before and after a finding in that evidence, from 0 to 10 (default 2), and is accepted
+  only together with `--format json-detailed`; any other use is an argument error. Returns exit
   code 0 when no failure condition is detected, exit code 1 for invalid arguments,
   configuration or dictionary load failures, any error-severity lint finding, or
   warn-severity findings when `--strict` is active, and exit code 2 when the resolved file

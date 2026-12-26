@@ -161,12 +161,21 @@ foreach (Diagnostic finding in one.Diagnostics)
     Console.WriteLine($"{finding.File}:{finding.Line} {finding.RuleCode} {finding.Message}");
 }
 
-// Write the text report of the tool, and use the outcome as the exit code: 0, 1, or 2.
+// Write the text report of each result, and combine the outcomes into one exit code: 0, 1, or 2.
+Console.WriteLine(DiagnosticReporter.Format(one));
 Console.WriteLine(DiagnosticReporter.Format(all));
-return (int)all.Outcome;
+
+LintOutcome outcome =
+    one.Outcome == LintOutcome.Failed || all.Outcome == LintOutcome.Failed ? LintOutcome.Failed
+    : one.Outcome == LintOutcome.NoFilesMatched && all.Outcome == LintOutcome.NoFilesMatched
+        ? LintOutcome.NoFilesMatched
+        : LintOutcome.Success;
+return (int)outcome;
 ```
 
-A problem in a configuration, dictionary, or glossary raises a `LintConfigurationException`. The package ships its API
+The outcome of a program that lints in several calls is the combination of the results: `Failed` when any result failed,
+`NoFilesMatched` only when every result is `NoFilesMatched`, and `Success` otherwise. A problem in a configuration,
+dictionary, or glossary raises a `LintConfigurationException`. The package ships its API
 reference, with examples for every public item, in `api/api.md`. The [Library chapter][link-guide-library] of the
 User Guide explains the configuration, file selection, cancellation, reports, help topics, exceptions, and thread
 safety. It also has the table of every rule code with its default severity and setting, the rule for the writing mode

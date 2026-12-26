@@ -27,10 +27,21 @@ the information table.
   file has been written or an error has been recorded for an unsupported extension.
 
 Calls `PrintValidationHeader`, constructs a `TestResults` object named
-`"Ste100Mark Self-Validation"`, runs five self-check runners (`RunVersionTest`,
+`"Ste100Mark Self-Validation"`, runs five self-check runners in this order (`RunVersionTest`,
 `RunHelpTest`, `RunLintCleanFileTest`, `RunLintViolationFileTest`, and
 `RunLintJsonOutputTest`), prints totals (using `WriteError` if any tests failed), and calls
 `WriteResultsFile` if `context.ResultsFile` is set.
+
+**Invocation contract of the runners**: `Program.Run` takes a `Context` and returns `void`; only
+`Program.Main` takes the raw arguments and returns an exit code. Each runner therefore builds the
+argument list of its scenario, creates its own `Context` with `Context.Create(args)` inside a
+`using`, passes that context to `Program.Run`, and reads `Context.ExitCode` from it (the version,
+help, clean-file, and violation-file runners; the JSON runner ignores the exit code) before the
+context is disposed, which closes its log file. Every scenario passes `--silent` and `--log`, so
+the output of the run goes to a log file in a `TemporaryDirectory` and not to the console of the
+outer run, and the runner reads that log to check the content. The runners never call
+`Program.Main`, so `HelpCommand` is not involved. The lint runners switch the current directory
+to the temporary directory around the call and restore it in a `finally` block.
 
 **PrintValidationHeader**: Writes the report heading and the information table.
 
@@ -44,28 +55,32 @@ as the longest entry when one is longer. The header, the separator, and every ro
 these same computed widths, so all lines of the table have the same width.
 
 **RunVersionTest**: Verifies that `--version` produces a version string. Expected outcome: the
-self-check passes when `Program.Run` exits with code `0` and the captured log contains a
-semantic-version-like string; it fails when execution returns a non-zero exit code, the version
+self-check passes when the `ExitCode` of the test `Context` is `0` after `Program.Run` and the
+captured log contains a
+semantic-version-like string; it fails when the exit code is non-zero, the version
 string is missing, or an exception occurs.
 
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
 Creates a `TemporaryDirectory`, constructs a log path with `PathHelpers.SafePathCombine`,
-invokes `Program.Run` with `["--silent", "--log", logFile, "--version"]`, reads the log, and
+creates a `Context` from `["--silent", "--log", logFile, "--version"]`, passes it to
+`Program.Run`, reads the log, and
 asserts the content matches a semver-like regex (`\b\d+\.\d+\.\d+`). Records pass or fail.
 Any exception is caught by a broad `catch (Exception)` and recorded via `HandleTestException`.
 
 **RunHelpTest**: Verifies that `--help` produces usage text. Expected outcome: the self-check
-passes when `Program.Run` exits with code `0` and the captured log contains both `"Usage:"`
-and `"Options:"`; it fails when execution returns a non-zero exit code, either marker is
+passes when the `ExitCode` of the test `Context` is `0` after `Program.Run` and the captured log
+contains both `"Usage:"`
+and `"Options:"`; it fails when the exit code is non-zero, either marker is
 missing, or an exception occurs.
 
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
 Creates a `TemporaryDirectory`, constructs a log path with `PathHelpers.SafePathCombine`,
-invokes `Program.Run` with `["--silent", "--log", logFile, "--help"]`, reads the log, and
+creates a `Context` from `["--silent", "--log", logFile, "--help"]`, passes it to `Program.Run`,
+reads the log, and
 asserts the content contains both `"Usage:"` and `"Options:"`. Records pass or fail. Any
 exception is caught by a broad `catch (Exception)` and recorded via `HandleTestException`.
 
@@ -79,9 +94,10 @@ exception occurs.
 
 Creates a `TemporaryDirectory`, writes a short compliant Markdown file, temporarily switches
 the current directory to the temp directory (so the linter's glob resolution finds the file by
-its relative name), invokes `Program.Run` with
-`[relativeFile, "--silent", "--log", logFile]` (no `--validate`, so the run reaches
-`RunToolLogic` instead of `Validation.Run`), and asserts `Context.ExitCode` is `0`. Records pass
+its relative name), creates a `Context` from
+`[relativeFile, "--silent", "--log", logFile]` (no `--validate`, so `Program.Run` reaches
+`RunToolLogic` instead of `Validation.Run`), passes it to `Program.Run`, and asserts
+`Context.ExitCode` is `0`. Records pass
 or fail. Any exception is caught by a broad `catch (Exception)` and recorded via
 `HandleTestException`.
 
@@ -95,7 +111,7 @@ exit code `0`, any expected rule code is missing, or an exception occurs.
 - *Returns*: `void`.
 
 Writes a Markdown file containing a too-long sentence, a semicolon, a contraction, and a
-disallowed dictionary term ("utilize"), invokes the linter the same way as
+disallowed dictionary term ("utilize"), runs the linter the same way as
 `RunLintCleanFileTest`, and asserts `Context.ExitCode` is non-zero and that the log content
 contains `STE100-4.1`, `STE100-8.1`, `STE100-4.2`, and `STE100-DICT`. Records pass or fail. Any
 exception is caught by a broad `catch (Exception)` and recorded via `HandleTestException`.
@@ -107,7 +123,9 @@ fails when the output is not valid JSON or an exception occurs.
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
-Writes a Markdown file, invokes the linter with `--format json` appended to the arguments,
+Writes a Markdown file, creates a `Context` the same way as `RunLintCleanFileTest` with
+`--format json` appended to the arguments and passes it to `Program.Run` (the exit code is not
+checked),
 reads the log content, and parses it with `System.Text.Json.JsonDocument.Parse`. A
 `JsonException` on a parse failure is caught by the broad `catch (Exception)` and recorded via
 `HandleTestException` like any other test failure.
@@ -165,8 +183,9 @@ the method returns without writing a file, causing `context.ExitCode` to return 
 
 #### Dependencies
 
-- **Context** — output channel for header lines, test result lines, and summary totals.
-- **Program** — `Program.Run` is called within each test runner to exercise the tool.
+- **Context** — output channel for header lines, test result lines, and summary totals, and the
+  `Context.Create` factory that builds the context of each self-check run.
+- **Program** — `Program.Run(Context)` is called within each test runner to exercise the tool.
 - **PathHelpers** — `SafePathCombine` constructs log file paths inside temporary directories;
   `CreateParentDirectory` creates the folder of the results file.
 - **DemaConsulting.TestResults** — `TestResults`, `TestResult`, and `TestOutcome` types for

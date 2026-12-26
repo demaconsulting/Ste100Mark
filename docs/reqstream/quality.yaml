@@ -143,6 +143,8 @@ sections:
           - Ste100Mark-OTS-CanvasNet-PandocFilter
           - Ste100Mark-OTS-CanvasNet-Render
           - Ste100Mark-OTS-ApiMark
+          - Ste100Mark-OTS-ApiMark-Packaging
+          - Ste100Mark-OTS-ApiMark-EnforceDocs
         tests:
           - Pandoc_BuildNotesHtml
           - Pandoc_CodeQualityHtml
@@ -168,6 +170,8 @@ sections:
           - CanvasNetTool_RenderPng
           - CanvasNetTool_Compare
           - ApiMark_NuGetPackageContainsDocs
+          - ApiMark_GeneratesTypeAndMemberPages
+          - ApiMark_EnforcesDocsAndPackageBuilt
 
       - id: Ste100Mark-Quality-TestInfrastructure
         title: >-

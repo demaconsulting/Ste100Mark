@@ -10,7 +10,8 @@ already collected, plus the source lines of the file, into location, sentence, c
 and tagger evidence, a confidence class, suggestions, and suppression hints. It performs no new
 analysis and never changes whether or how a finding is reported. The detail records are public data
 and part of the public API of the library, because a `Diagnostic` carries one in `Detail`; the
-builder, the classifier, and the evidence records are `internal`.
+builder, the classifier, and the `DictionaryEvidence` and `EvidenceSuggestion` records are `internal`
+(`EvidenceSense` is public).
 
 #### Data Model
 

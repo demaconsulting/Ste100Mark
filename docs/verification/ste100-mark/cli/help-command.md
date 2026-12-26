@@ -21,6 +21,10 @@ N/A - standard test environment.
 - Each topic that moved to the library prints the library text, the text that the tool overlay adds, and
   keeps the command examples of the tool, with no unresolved token.
 - The `library` topic prints the card of the library.
+- A topic that does not exist, and a malformed help option or option value, give exit code 2, an error message
+  on the error stream, and no topic text on the output.
+- Arguments that are not a help request are not answered: `TryRun` returns `false`, the exit code stays 0, and
+  nothing is written.
 - The shipped catalog passes validation with warnings treated as errors.
 - Every card prints in lines of at most 120 characters.
 - Every card printed at width 80 has no line outside a fenced code block longer than 80 characters.
@@ -51,6 +55,22 @@ written to the error writer. This scenario, one case for each of the nine topics
 it exits with code 0 and the text names the `DemaConsulting.Ste100Mark.Core` package and
 `LintConfigurationException`, with no unresolved token. This scenario is tested by
 `HelpCommand_TryRun_LibraryTopic_PrintsTheLibraryCard`.
+
+**HelpCommand_TryRun_UnknownTopic_ReturnsNonZeroAndWritesErrorToErrorStream**: `TryRun` is called with
+`["help", "no-such-topic"]`; it answers (returns `true`) with exit code 2, the error writer holds a message
+that names the topic, and the output writer is empty. This scenario is tested by
+`HelpCommand_TryRun_UnknownTopic_ReturnsNonZeroAndWritesErrorToErrorStream`.
+
+**HelpCommand_TryRun_MalformedHelpArguments_ReturnsNonZeroAndWritesErrorToErrorStream**: `TryRun` is called
+with `["help", "rules", "--no-such-option"]` and with `["help", "rules", "--width", "not-a-number"]`; each
+answers with exit code 2, the error writer holds an error message, and the output writer is empty. This
+scenario, one case for each malformed argument, is tested by
+`HelpCommand_TryRun_MalformedHelpArguments_ReturnsNonZeroAndWritesErrorToErrorStream`.
+
+**HelpCommand_TryRun_NotAHelpRequest_ReturnsFalseAndWritesNothing**: `TryRun` is called with `["--version"]`,
+with the glob `["docs/**/*.md"]`, and with `["--help"]`; each returns `false`, leaves the exit code at 0, and
+writes nothing to either writer, so the caller continues with the option parser. This scenario, one case for
+each argument, is tested by `HelpCommand_TryRun_NotAHelpRequest_ReturnsFalseAndWritesNothing`.
 
 **HelpCommand_CreateOptions_ShippedCatalog_PassesValidation**: The catalog configuration from
 `CreateOptions` is validated with warnings treated as errors; no defect is reported, which proves

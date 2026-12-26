@@ -28,7 +28,8 @@ The public API of the subsystem is the part of these units that a host uses: `Li
 `RuleCatalog` and `RuleCodes`; and the value types `Diagnostic`, `Severity`, and the `FindingDetail`
 family of records. The option, result, and section types have no unit of their own and are documented
 with the unit that owns them. The analysis, dictionary, glossary, and part-of-speech units, the YAML
-binding shapes, and the evidence records are `internal`. The source folder contains these units:
+binding shapes, and the `DictionaryEvidence` and `EvidenceSuggestion` records are `internal`; the
+`EvidenceSense` record is public because `FindingMatch` exposes it. The source folder contains these units:
 
 - `Severity` - public closed severity set (`Off`, `Warn`, `Error`) shared by configuration and
   diagnostics.

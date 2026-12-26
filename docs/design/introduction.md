@@ -53,10 +53,11 @@ relationships is illustrative and explanatory only; if it differs from the model
 precedence. The model has two systems: Ste100Mark, the command-line tool, and Ste100MarkCore, the
 lint engine library that the tool uses in process and that is also published as its own package. The
 model captures the shipped runtime
-composition, including the runtime OTS items, which are modeled as parts of the system that uses
-them in `docs/sysml2/model/ots.sysml`: YamlDotNet, PartOfSpeech, and FileScope are parts of
-Ste100MarkCore, HelpCards is a part of both Ste100MarkCore (its help source) and Ste100Mark (its help
-command), and TestResults is a part of Ste100Mark. The OTS tools that build,
+composition, including the runtime OTS items. `docs/sysml2/model/ots.sysml` holds the OTS part
+definitions (YamlDotNet, PartOfSpeech, FileScope, HelpCards, and TestResults), and the system model
+files hold the part usages: in `ste100-mark-core.sysml`, YamlDotNet, PartOfSpeech, FileScope, and
+HelpCards (its help source) are parts of Ste100MarkCore, and in `ste100-mark.sysml`, HelpCards (its
+help command) and TestResults are parts of Ste100Mark. The OTS tools that build,
 test, and document the tool and the library never ship; they are parts of the `Toolchain` in
 `docs/sysml2/model/tools.sysml`, shown by the `ToolchainView` diagram in `docs/design/ots.md`.
 

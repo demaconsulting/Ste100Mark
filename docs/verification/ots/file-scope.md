@@ -29,7 +29,14 @@ create one.
 
 ### Test Scenarios
 
-#### Enumeration (`Ste100Mark-OTS-FileScope-Enumeration`)
+#### Enumeration, PatternForms, Ordering, and MissingRoot
+
+The requirements `Ste100Mark-OTS-FileScope-Enumeration`, `-PatternForms`, `-Ordering`, and `-MissingRoot`
+are verified by the scenarios of this section. The scenarios of `Run_AbsoluteGlobPattern_MatchesConfiguredFiles`,
+`Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile`, and
+`Run_AbsoluteIncludeWithAbsoluteExclude_ExcludesMatchedFile` are the evidence for `PatternForms`;
+`Run_ResultOrder_IsOrdinalOnRelativePath` for `Ordering`; `Run_AbsoluteGlobUnderMissingFolder_ReportsNoFilesMatched`
+for `MissingRoot`; and every other scenario of this section for `Enumeration`.
 
 ##### Run_PositionalGlobs_OverrideConfigInclude
 
@@ -128,7 +135,8 @@ spelling taken from the working directory.
 
 **Scenario**: The glob `**/*.MD` runs over a folder that has `a.md`.
 
-**Expected**: FileScope selects `a.md`.
+**Expected**: FileScope selects `a.md`. The case rule applies from the first wildcard onward; the literal prefix
+before the first wildcard follows the case rule of the operating system, as the design document states.
 
 ##### Run_QuestionMarkAndCharacterClassGlobs_SelectMatchingFiles
 

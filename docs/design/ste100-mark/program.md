@@ -80,11 +80,16 @@ logic via `RunToolLogic(context)`. Exactly one path runs per invocation.
 
 **PrintHelp**: Writes the usage synopsis (including `ste100mark help [topic]`) and the umbrella
 CLI options table to `context`,
-including the lint-related options `--config`, `--format`, `--strict`, `--allow-empty`,
-`--list-rules`, and the
+including the lint-related options `--config`, `--format` (`text`, `json`, or `json-detailed`),
+`--context-lines`, `--strict`, `--allow-empty`, `--list-rules`, and the
 optional input glob arguments used by the main lint workflow, plus a summary of the three exit
 codes (0/1/2) and when `--allow-empty` changes that outcome. It ends with
 `HelpCommand.Default.Footer`, the pointer to the help command.
+
+The help text states that `json-detailed` adds evidence to the JSON report, and that
+`--context-lines <#>` sets the number of context lines per finding for `json-detailed`, from 0 to
+10 with a default of 2. The option applies only to the `json-detailed` format: `Context.Create`
+rejects it with any other format.
 
 - *Parameters*: `Context context` — output target.
 - *Returns*: `void`.
@@ -101,7 +106,9 @@ library and turns the result into the report and the exit code.
 The method runs five steps:
 
 1. It creates a `LinterOptions` from the context: `Strict`, `AllowEmptySelection` (from
-   `AllowEmpty`), `DetailedFindings` (true for the `json-detailed` format), and `ContextLines`.
+   `AllowEmpty`), `DetailedFindings` (true for the `json-detailed` format), and `ContextLines`
+   (0 to 10, default 2; only the `json-detailed` evidence uses it, and `Context.Create` has
+   already rejected `--context-lines` with any other format).
 2. It creates a `Linter` with `Linter.FromConfigFile` when `--config` was given, and with
    `Linter.FromDirectory` for the current folder otherwise, which loads `.ste100mark.yaml` only
    when that file exists.

@@ -76,25 +76,69 @@ sections:
 
       - id: Ste100MarkCore-System-Configuration
         title: >-
-          The library shall load the lint configuration (file scope, default mode, rule tuning,
-          dictionary settings, and glob-scoped profiles) from a YAML file, shall use an explicit
-          configuration file path when one is given, shall reject an invalid profile glob when it
-          loads the file, and shall report a missing configuration file as a failure.
+          The library shall load the lint configuration (file scope, default mode, rule tuning, and
+          dictionary settings) from a YAML file.
         justification: |
-          Projects need a repeatable, human-editable way to control file scope, writing mode,
-          rule severity, and vocabulary policy without recompiling the tool, and a caller must be
-          able to select a specific configuration file for one run and get clear feedback when
-          that file does not exist. Profiles let one configuration serve different document
-          types, and a profile glob that cannot match would silently drop the rules of the
-          profile, so the library reports it when it loads the file.
+          Projects need a repeatable, human-editable way to control file scope, writing mode, rule
+          severity, and vocabulary policy without recompiling the tool.
         tags: [system]
         children:
           - Ste100MarkCore-Linting-Configuration
-          - Ste100MarkCore-Linting-Profiles
         tests:
           - Ste100MarkCore_Configuration_ExplicitConfigFile_AppliesSettings
+
+      - id: Ste100MarkCore-System-Configuration-ExplicitFile
+        title: >-
+          The library shall use the configuration file at an explicit path when a caller gives one
+          for a run.
+        justification: |
+          A caller must be able to select a specific configuration file for one run, instead of the
+          default file of the current folder.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-YamlConfiguration
+        tests:
+          - Ste100MarkCore_Configuration_ExplicitConfigFile_AppliesSettings
+
+      - id: Ste100MarkCore-System-Configuration-Profiles
+        title: >-
+          The library shall apply the writing mode and the settings of a glob-scoped profile only
+          to the files that the glob of the profile matches.
+        justification: |
+          Profiles let one configuration serve different document types, such as procedures with a
+          shorter sentence limit and descriptive text with a longer one.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-Profiles
+        tests:
           - Ste100MarkCore_Configuration_ProfileGlob_AppliesModeToMatchingFilesOnly
+
+      - id: Ste100MarkCore-System-Configuration-InvalidProfile
+        title: >-
+          The library shall reject a profile glob that is not valid when it loads the configuration
+          file.
+        justification: |
+          A profile glob that cannot match would silently drop the rules of the profile, so the
+          library reports the fault when it loads the file and not later.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-Profiles
+        tests:
+          - Ste100MarkCore_FileSelection_MalformedPattern_ThrowsLintConfigurationException
+
+      - id: Ste100MarkCore-System-Configuration-MissingFile
+        title: >-
+          The library shall report a configuration file that does not exist as a failure that names
+          the file.
+        justification: |
+          A caller that names a configuration file must get clear feedback when that file does not
+          exist, and must not get a run with the default settings in its place.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-ConfigurationErrors
+        tests:
           - Ste100MarkCore_Configuration_MissingConfigFile_ReportsErrorAndFails
+          - Ste100MarkCore_Configuration_MainErrorPaths_ReportTheFileAndTheProblem
 
       - id: Ste100MarkCore-System-FileSelection
         title: >-
@@ -121,6 +165,7 @@ sections:
           - Ste100MarkCore_FileSelection_NegatedPositionalGlob_ExcludesMatchingFiles
           - Ste100MarkCore_FileSelection_NoMatchingFiles_ReturnsNoFilesMatchedExitCode
           - Ste100MarkCore_FileSelection_NoMatchingFilesWithAllowEmpty_Succeeds
+          - Ste100MarkCore_FileSelection_MalformedPattern_ThrowsLintConfigurationException
 
       - id: Ste100MarkCore-System-Reporting
         title: >-
@@ -191,7 +236,7 @@ sections:
         children:
           - Ste100MarkCore-Linting-RuleCatalog
         tests:
-          - Ste100MarkCore_RuleCatalog_ToJson_ListsRuleCodesAsJsonArray
+          - Ste100MarkCore_RuleCatalog_ListsEveryRuleWithItsCompleteMetadata
 
       - id: Ste100MarkCore-System-LibraryConfiguration
         title: >-
@@ -210,6 +255,7 @@ sections:
         tests:
           - Ste100MarkCore_Library_StringLintedWithCodeConfiguration_ReportsFindingsAndOutcome
           - Ste100MarkCore_Library_FilesLintedWithYamlConfiguration_ReportsSelectedFilesAsJson
+          - Ste100MarkCore_Configuration_CodeYamlTextAndYamlFile_GiveTheSameDiagnostics
 
       - id: Ste100MarkCore-System-LintStrings
         title: >-
@@ -241,6 +287,8 @@ sections:
         tests:
           - Ste100MarkCore_Library_FilesLintedWithYamlConfiguration_ReportsSelectedFilesAsJson
           - Ste100MarkCore_FileSelection_PositionalGlob_ChecksMatchingFilesOnly
+          - Ste100MarkCore_Library_CanceledToken_StopsFileRunsWithOperationCanceledException
+          - Ste100MarkCore_Library_CallerSuppliedScope_LintsInsideAndRefusesOutside
 
       - id: Ste100MarkCore-System-ReportParity
         title: >-
@@ -293,6 +341,7 @@ sections:
           - Ste100MarkCore-Linting-ConfigurationErrors
         tests:
           - Ste100MarkCore_Library_InvalidConfiguration_ThrowsLintConfigurationException
+          - Ste100MarkCore_Configuration_MainErrorPaths_ReportTheFileAndTheProblem
 
       - id: Ste100MarkCore-System-ThreadSafeReuse
         title: >-
@@ -322,9 +371,13 @@ sections:
         tags: [system]
         children:
           - Ste100MarkCore-Help-LibraryTopics
+          - Ste100MarkCore-Help-NoCommandLineText
+          - Ste100MarkCore-Help-StrictValidation
+          - Ste100MarkCore-Help-Rendering
           - Ste100MarkCore-Help-Composition
         tests:
           - Ste100MarkCore_Help_LibraryCatalog_ListsTheLibraryTopicsAndRendersALibraryCard
+          - Ste100MarkCore_Help_HostSourceImportingLibrarySource_RendersALayeredTopic
 
       - id: Ste100MarkCore-System-ApiReference
         title: >-
@@ -340,4 +393,5 @@ sections:
         tests:
           - Ste100MarkCore_Library_PublicSurface_ExportsExactlyTheDocumentedTypes
           - ApiMark_NuGetPackageContainsDocs
+          - ApiMark_EnforcesDocsAndPackageBuilt
           - Ste100MarkCore_PackageContents

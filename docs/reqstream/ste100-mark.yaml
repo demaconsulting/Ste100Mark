@@ -53,6 +53,9 @@ sections:
           - Ste100Mark-Program-HelpFooter
           - Ste100Mark-Cli-HelpTopics
           - Ste100Mark-HelpCommand-Composition
+          - Ste100Mark-HelpCommand-Composition-Order
+          - Ste100Mark-HelpCommand-Composition-TopicIds
+          - Ste100Mark-HelpCommand-Composition-Overlays
           - Ste100MarkCore-System-Help
         tests:
           - Ste100Mark_HelpTopics_HelpVerb_ListsTopics

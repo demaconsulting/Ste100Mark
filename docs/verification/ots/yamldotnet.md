@@ -32,12 +32,12 @@ error.
 
 **Requirement coverage**: `Ste100Mark-OTS-YamlDotNet`.
 
-#### Load_MalformedYaml_ThrowsInvalidOperationException
+#### Load_MalformedYaml_ThrowsLintConfigurationException
 
 **Scenario**: A configuration file containing malformed YAML is deserialized by YamlDotNet.
 
 **Expected**: YamlDotNet raises a parse error that the caller wraps in
-`InvalidOperationException`.
+`LintConfigurationException`, with the path of the file, the line, and the column of the error.
 
 **Requirement coverage**: `Ste100Mark-OTS-YamlDotNet`.
 
@@ -49,11 +49,11 @@ error.
 
 **Requirement coverage**: `Ste100Mark-OTS-YamlDotNet`.
 
-#### Load_NonExistentPath_ThrowsInvalidOperationException
+#### Load_NonExistentPath_ThrowsLintConfigurationException
 
 **Scenario**: A configuration path that does not exist on disk is supplied.
 
-**Expected**: The caller reports a consistent `InvalidOperationException` before any
+**Expected**: The caller raises a `LintConfigurationException` that carries the path, before any
 YamlDotNet deserialization is attempted.
 
 **Requirement coverage**: `Ste100Mark-OTS-YamlDotNet`.
@@ -78,11 +78,11 @@ embedded entries with the same term.
 
 **Requirement coverage**: `Ste100Mark-OTS-YamlDotNet`.
 
-#### Load_MissingProjectDictionaryFile_ThrowsInvalidOperationException
+#### Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException
 
 **Scenario**: A configured project dictionary file path does not exist on disk.
 
-**Expected**: The caller reports a consistent `InvalidOperationException` before any
+**Expected**: The caller raises a `LintConfigurationException` that carries the path, before any
 YamlDotNet deserialization is attempted.
 
 **Requirement coverage**: `Ste100Mark-OTS-YamlDotNet`.
