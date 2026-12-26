@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Text.RegularExpressions;
 using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Testing;
 using DemaConsulting.Ste100Mark.Cli;
@@ -32,6 +33,13 @@ namespace DemaConsulting.Ste100Mark.Tests;
 [Collection("Sequential")]
 public class IntegrationTests
 {
+    /// <summary>
+    ///     Matches the one character (a dash, or the character that replaces it in the console encoding) between
+    ///     the rule code and the message of a finding line of the text report.
+    /// </summary>
+    private static readonly Regex FindingDash =
+        new(@"(\] STE100-\S+ )\S(?= )", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
+
     private readonly string _dllPath;
 
     /// <summary>
@@ -651,12 +659,13 @@ public class IntegrationTests
             var detailedExit = Runner.RunInDirectory(
                 out var detailedOutput, workingDirectory, "dotnet", _dllPath, "doc.md", "--format", "json-detailed");
 
-            // Assert: the tool output holds the library report, and the exit codes equal the library outcome. The
-            // text report is compared by its summary line, because the console encoding of the child process
-            // may change the dash of the finding lines.
-            var textLines = DiagnosticReporter.Format(result, new ReportOptions { EmptySelectionAdvice = advice })
-                .TrimEnd().Split('\n');
-            Assert.Contains(textLines[^1].Trim(), textOutput);
+            // Assert: the complete normalized text of each report equals the library report, and the exit codes
+            // equal the library outcome. The text report is normalized by line endings, by the dash of the finding
+            // lines (the console encoding of the child process may change it), and by the status line that the
+            // tool writes to the error stream after the report.
+            Assert.Equal(
+                NormalizeText(DiagnosticReporter.Format(result, new ReportOptions { EmptySelectionAdvice = advice })),
+                NormalizeText(textOutput));
             Assert.Equal(
                 DiagnosticReporter.Format(result, new ReportOptions { Format = OutputFormat.Json, EmptySelectionAdvice = advice }),
                 jsonOutput.TrimEnd().ReplaceLineEndings());
@@ -674,7 +683,32 @@ public class IntegrationTests
     }
 
     /// <summary>
-    ///     Test that --strict promotes an otherwise-passing advisory finding to a non-zero exit code.
+    ///     Normalizes the text report of the tool for a comparison with the library report: line endings
+    ///     become <c>\n</c>, the dash between the rule code and the message becomes an em dash, the banner and the
+    ///     status line of the tool are removed, and the ends are trimmed.
+    /// </summary>
+    /// <param name="text">The report text.</param>
+    /// <returns>The normalized text.</returns>
+    private static string NormalizeText(string text)
+    {
+        var normalized = text.ReplaceLineEndings("\n").Trim();
+        if (normalized.StartsWith("Ste100Mark version ", StringComparison.Ordinal))
+        {
+            var blank = normalized.IndexOf("\n\n", StringComparison.Ordinal);
+            Assert.True(blank > 0, "The banner of the tool is not followed by a blank line.");
+            normalized = normalized[(blank + 2)..];
+        }
+
+        var lines = normalized.Split('\n')
+            .Where(line => !line.StartsWith("Ste100Mark found linting issues", StringComparison.Ordinal))
+            .Select(line => FindingDash.Replace(line, "$1\u2014"));
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    ///     Test that --strict makes an advisory finding fail the run while the finding stays a warning: the
+    ///     counts and the severity in the report are the same with and without --strict, and only the exit
+    ///     code changes.
     /// </summary>
     [Fact]
     public void Ste100Mark_LintWithStrictFlag_PromotesWarningsToFailure()
@@ -685,13 +719,26 @@ public class IntegrationTests
         {
             File.WriteAllText(Path.Combine(workingDirectory, "doc.md"), "# Title\n\nThe report was written by the team.\n");
 
-            // Act: run without and with --strict
-            var withoutStrict = Runner.RunInDirectory(out _, workingDirectory, "dotnet", _dllPath, "doc.md");
-            var withStrict = Runner.RunInDirectory(out _, workingDirectory, "dotnet", _dllPath, "doc.md", "--strict");
+            // Act: run without and with --strict, with the JSON report
+            var withoutStrict = Runner.RunInDirectory(out var plainOutput, workingDirectory, "dotnet", _dllPath, "doc.md", "--format", "json");
+            var withStrict = Runner.RunInDirectory(out var strictOutput, workingDirectory, "dotnet", _dllPath, "doc.md", "--format", "json", "--strict");
 
-            // Assert: verify expected behavior
+            // Assert: only the exit code changes
             Assert.Equal(0, withoutStrict);
-            Assert.NotEqual(0, withStrict);
+            Assert.Equal(1, withStrict);
+
+            // Assert: the report is the same: one warning, no error, and the finding keeps the warn severity
+            foreach (var output in new[] { plainOutput, strictOutput })
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(output);
+                Assert.Equal(1, document.RootElement.GetProperty("warningCount").GetInt32());
+                Assert.Equal(0, document.RootElement.GetProperty("errorCount").GetInt32());
+                var finding = Assert.Single(document.RootElement.GetProperty("diagnostics").EnumerateArray());
+                Assert.Equal("STE100-ADV-PASSIVE", finding.GetProperty("ruleCode").GetString());
+                Assert.Equal("warn", finding.GetProperty("severity").GetString());
+            }
+
+            Assert.Equal(plainOutput, strictOutput);
         }
         finally
         {

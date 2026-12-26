@@ -418,6 +418,52 @@ public class ProgramTests
     }
 
     /// <summary>
+    ///     Test that Main reports a configuration that is missing or invalid as one error message on the error
+    ///     stream and returns exit code 1, without a stack trace and without the report of a lint run.
+    /// </summary>
+    /// <param name="configContent">The content of the configuration file, or <see langword="null"/> for a missing file.</param>
+    /// <param name="expectedText">The text that the error message must contain.</param>
+    [Theory]
+    [InlineData(null, "config-under-test.yaml")]
+    [InlineData("default-mode: nonsense\n", "nonsense")]
+    public void Program_Main_WithInvalidConfiguration_ReportsErrorAndReturnsOne(string? configContent, string expectedText)
+    {
+        // Arrange: a project folder with a clean file, a configuration path, and captured console streams
+        using var project = new ProjectFolder();
+        project.Write("clean.md", "# Title\n\nOpen the panel.\n");
+        var configPath = System.IO.Path.Combine(project.Path, "config-under-test.yaml");
+        if (configContent is not null)
+        {
+            File.WriteAllText(configPath, configContent);
+        }
+
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        try
+        {
+            using var outWriter = new StringWriter();
+            using var errWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            Console.SetError(errWriter);
+
+            // Act: invoke Main with the configuration that cannot be used
+            var result = Program.Main(["clean.md", "--config", configPath]);
+
+            // Assert: exit code 1, a message that names the cause, no stack trace, and no lint report
+            Assert.Equal(1, result);
+            var error = errWriter.ToString();
+            Assert.Contains(expectedText, error, StringComparison.Ordinal);
+            Assert.DoesNotContain("   at ", error, StringComparison.Ordinal);
+            Assert.DoesNotContain("Checked 1 file(s)", outWriter.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
     ///     Test that the classification used by Main's expected-error catch includes every argument, file,
     ///     data, and YAML parse failure type.
     /// </summary>
@@ -490,12 +536,28 @@ public class ProgramTests
         // Act: run the tool on the same file
         var output = RunTool("bad.md", "--format", format);
 
-        // Assert: the library report is in the tool output, and in JSON it is all of it
-        Assert.Contains(expected, output, StringComparison.Ordinal);
-        if (expectedFormat != OutputFormat.Text)
+        // Assert: the complete normalized stdout text equals the library report, in every format
+        Assert.Equal(Normalize(expected), Normalize(output));
+    }
+
+    /// <summary>
+    ///     Normalizes report text for comparison: line endings become <c>\n</c> and the ends are trimmed.
+    ///     The banner that the tool writes before a text report (version, copyright, blank line) is removed.
+    /// </summary>
+    /// <param name="text">The report text.</param>
+    /// <returns>The normalized text.</returns>
+    private static string Normalize(string text)
+    {
+        var normalized = text.ReplaceLineEndings("\n").Trim();
+        if (normalized.StartsWith("Ste100Mark version ", StringComparison.Ordinal))
         {
-            Assert.Equal(expected, output.Trim());
+            var blank = normalized.IndexOf("\n\n", StringComparison.Ordinal);
+            Assert.True(blank > 0, "The banner of the tool is not followed by a blank line.");
+            Assert.Contains("Copyright", normalized[..blank], StringComparison.Ordinal);
+            normalized = normalized[(blank + 2)..];
         }
+
+        return normalized;
     }
 
     /// <summary>

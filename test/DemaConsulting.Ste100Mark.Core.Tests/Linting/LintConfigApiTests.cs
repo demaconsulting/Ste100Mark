@@ -25,9 +25,17 @@ namespace DemaConsulting.Ste100Mark.Core.Tests.Linting;
 using PartOfSpeech = DemaConsulting.Ste100Mark.Core.Linting.PartOfSpeech;
 
 /// <summary>
-///     Unit tests that show a configuration built in code behaves exactly like the equivalent
+///     Tests that show a configuration built in code behaves exactly like the equivalent
 ///     <c>.ste100mark.yaml</c>, and that a linter keeps its own copy of the configuration.
 /// </summary>
+/// <remarks>
+///     The tests of this class cross the boundary of two units on purpose, because they need the same
+///     fixtures. The <c>LintConfig_*</c> tests that only load and bind a configuration verify the
+///     LintConfig unit. The <c>Linter_*</c> tests (creation from a file, a folder, YAML text, or code) and
+///     the two <c>LintConfig_*</c> tests that lint through a <see cref="Linter"/> verify the Linter unit.
+///     The file is therefore in the review sets of both units, and each requirement links the tests of
+///     its own unit.
+/// </remarks>
 [Collection("Sequential")]
 public sealed class LintConfigApiTests : IDisposable
 {

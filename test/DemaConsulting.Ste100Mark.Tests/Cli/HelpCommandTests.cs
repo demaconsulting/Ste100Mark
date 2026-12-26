@@ -171,6 +171,82 @@ public class HelpCommandTests
     }
 
     /// <summary>
+    ///     Test that a help request for a topic that does not exist is answered with a non-zero exit code and an
+    ///     error message that names the topic, and that nothing is written to the output.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_UnknownTopic_ReturnsNonZeroAndWritesErrorToErrorStream()
+    {
+        // Arrange: a help command that writes to memory
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = HelpCommand.Create(output, error);
+
+        // Act: ask for a topic that does not exist
+        var answered = command.TryRun(["help", "no-such-topic"], out var exitCode);
+
+        // Assert: the help command answered the request, failed, and wrote the error and no topic text
+        Assert.True(answered);
+        Assert.Equal(2, exitCode);
+        Assert.Contains("no-such-topic", error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, output.ToString());
+    }
+
+    /// <summary>
+    ///     Test that malformed help arguments (an option that does not exist, a width that is not a number) are
+    ///     answered with a non-zero exit code and an error message, and that no topic text is written.
+    /// </summary>
+    /// <param name="argument">The malformed argument or option.</param>
+    /// <param name="value">The value of the option, or <see langword="null"/> when it has none.</param>
+    [Theory]
+    [InlineData("--no-such-option", null)]
+    [InlineData("--width", "not-a-number")]
+    public void HelpCommand_TryRun_MalformedHelpArguments_ReturnsNonZeroAndWritesErrorToErrorStream(string argument, string? value)
+    {
+        // Arrange: a help command that writes to memory
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = HelpCommand.Create(output, error);
+        string[] args = value is null ? ["help", "rules", argument] : ["help", "rules", argument, value];
+
+        // Act: run the help verb with the malformed argument
+        var answered = command.TryRun(args, out var exitCode);
+
+        // Assert: the help command answered the request, failed, and wrote an error and no topic text
+        Assert.True(answered);
+        Assert.Equal(2, exitCode);
+        Assert.NotEqual(string.Empty, error.ToString());
+        Assert.Equal(string.Empty, output.ToString());
+    }
+
+    /// <summary>
+    ///     Test that arguments that are not a help request are not answered: the command returns
+    ///     <see langword="false"/>, leaves the exit code at 0, and writes nothing, so the caller continues with
+    ///     the option parser.
+    /// </summary>
+    /// <param name="args">The arguments of a run that is not a help request.</param>
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("docs/**/*.md")]
+    [InlineData("--help")]
+    public void HelpCommand_TryRun_NotAHelpRequest_ReturnsFalseAndWritesNothing(string args)
+    {
+        // Arrange: a help command that writes to memory
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = HelpCommand.Create(output, error);
+
+        // Act: offer the arguments to the help command
+        var answered = command.TryRun([args], out var exitCode);
+
+        // Assert: not answered, no exit code set, and nothing written
+        Assert.False(answered);
+        Assert.Equal(0, exitCode);
+        Assert.Equal(string.Empty, output.ToString());
+        Assert.Equal(string.Empty, error.ToString());
+    }
+
+    /// <summary>
     ///     Test that the shipped catalog passes validation with warnings treated as errors; the
     ///     validation covers the expected topics, the purpose tags, and the command examples.
     /// </summary>

@@ -19,6 +19,9 @@
 // SOFTWARE.
 
 using System.Text.Json;
+using DemaConsulting.FileScope;
+using DemaConsulting.HelpCards.Catalog;
+using DemaConsulting.HelpCards.Loading;
 using DemaConsulting.Ste100Mark.Core.Help;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
@@ -319,6 +322,39 @@ public sealed class Ste100MarkCoreTests : IDisposable
         var detail = document.RootElement.GetProperty("diagnostics")[0].GetProperty("detail");
         Assert.Equal("The crew will perform the check.", detail.GetProperty("sentence").GetProperty("text").GetString());
         Assert.Equal(3, detail.GetProperty("context").GetProperty("lines").GetArrayLength());
+
+        // Assert: the match evidence names the flagged text, the term, the form, and the sense with its alternative
+        var match = detail.GetProperty("match");
+        Assert.Equal("perform", match.GetProperty("surface").GetString());
+        Assert.Equal("perform", match.GetProperty("base").GetString());
+        Assert.Equal("base", match.GetProperty("formKind").GetString());
+        Assert.Equal("verb", match.GetProperty("sensePos").GetString());
+        var sense = Assert.Single(match.GetProperty("senses").EnumerateArray());
+        Assert.Equal("verb", sense.GetProperty("pos").GetString());
+        Assert.Equal(["carry out"], sense.GetProperty("alternatives").EnumerateArray().Select(a => a.GetString()));
+
+        // Assert: the tagger evidence has the tag, the confidence, the threshold, and the outcome
+        var tagger = detail.GetProperty("tagger");
+        Assert.False(string.IsNullOrEmpty(tagger.GetProperty("tag").GetString()));
+        Assert.True(tagger.GetProperty("confidence").GetDouble() > 0);
+        Assert.True(tagger.GetProperty("threshold").GetDouble() > 0);
+        Assert.Equal(JsonValueKind.True, tagger.GetProperty("thresholdMet").ValueKind);
+        Assert.False(string.IsNullOrEmpty(tagger.GetProperty("outcome").GetString()));
+
+        // Assert: the confidence class is one of the three classes, with its reason
+        var confidence = detail.GetProperty("confidence");
+        Assert.Contains(confidence.GetProperty("class").GetString(), new[] { "certain", "probable", "doubtful" });
+        Assert.False(string.IsNullOrEmpty(confidence.GetProperty("reason").GetString()));
+
+        // Assert: the suggestion is the alternative, and the suppression hints have the warning and the allow option
+        var suggestion = Assert.Single(detail.GetProperty("suggestions").EnumerateArray());
+        Assert.Equal("carry out", suggestion.GetProperty("text").GetString());
+        var suppression = detail.GetProperty("suppression");
+        Assert.False(string.IsNullOrEmpty(suppression.GetProperty("warning").GetString()));
+        var allow = suppression.GetProperty("options").EnumerateArray()
+            .Single(o => o.GetProperty("kind").GetString() == "allow");
+        Assert.Contains("perform", allow.GetProperty("snippet").GetString(), StringComparison.Ordinal);
+        Assert.False(string.IsNullOrEmpty(allow.GetProperty("scope").GetString()));
     }
 
     /// <summary>
@@ -394,23 +430,59 @@ public sealed class Ste100MarkCoreTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the rule catalog is one JSON array that lists the rule codes of the library.
+    ///     Test that the rule catalog lists every rule code of the library, once and in order, with its
+    ///     title, classification, suggestion kind, and applicable modes, in the objects and in the JSON.
     /// </summary>
     [Fact]
-    public void Ste100MarkCore_RuleCatalog_ToJson_ListsRuleCodesAsJsonArray()
+    public void Ste100MarkCore_RuleCatalog_ListsEveryRuleWithItsCompleteMetadata()
     {
-        // Arrange: (none; the catalog needs no input)
+        // Arrange: the complete catalog contract: code, title, classification, suggestion kind, modes
+        (string Code, string Title, string Classification, string SuggestionKind)[] expected =
+        [
+            (RuleCodes.SentenceWordLimit, "Sentence word-count limit (Rules 4.1, 8.4-8.7).", "official", "advice"),
+            (RuleCodes.NoSemicolons, "No semicolons (Rule 8.1).", "official", "advice"),
+            (RuleCodes.NoContractions, "No contractions (Rule 4.2).", "official", "advice"),
+            (RuleCodes.Dictionary, "Dictionary/vocabulary enforcement against the effective (default or configured) dictionary.", "mechanical", "citationForm"),
+            (RuleCodes.AdvisoryParagraphLength, "Paragraph sentence-count cap (advisory heuristic, not an official STE100 rule).", "advisory", "advice"),
+            (RuleCodes.AdvisoryPassiveVoice, "Passive-voice detection (advisory heuristic, not an official STE100 rule).", "advisory", "advice"),
+            (RuleCodes.AdvisoryComplexVerb, "Perfect/modal-perfect tense detection (advisory heuristic, not an official STE100 rule).", "advisory", "advice"),
+            (RuleCodes.AdvisoryIngForm, "-ing form detection (advisory heuristic, not an official STE100 rule).", "advisory", "advice")
+        ];
+        string[] expectedCodes =
+            ["STE100-4.1", "STE100-8.1", "STE100-4.2", "STE100-DICT", "STE100-ADV-PARA", "STE100-ADV-PASSIVE", "STE100-ADV-COMPLEXVERB", "STE100-ADV-INGFORM"];
 
-        // Act: serialize the rule catalog
-        var json = RuleCatalog.ToJson();
+        // Act: read the catalog as objects and as JSON
+        var entries = RuleCatalog.Entries;
+        using var document = JsonDocument.Parse(RuleCatalog.ToJson());
 
-        // Assert: one array that contains an official rule, a mechanical rule, and the dictionary rule
-        using var document = JsonDocument.Parse(json);
+        // Assert: the code strings are the documented codes, and no code is missing or extra
+        Assert.Equal(expectedCodes, expected.Select(e => e.Code));
+        Assert.Equal(expectedCodes, entries.Select(e => e.Code));
+
+        // Assert: the objects carry the complete metadata, and each rule applies in both modes
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i].Title, entries[i].Title);
+            Assert.Equal(expected[i].Classification, entries[i].Classification);
+            Assert.Equal(expected[i].SuggestionKind, entries[i].SuggestionKind);
+            Assert.Equal(["procedure", "descriptive"], entries[i].Modes);
+        }
+
+        // Assert: the JSON is one array with the same entries and exactly the documented property names
         Assert.Equal(JsonValueKind.Array, document.RootElement.ValueKind);
-        var codes = document.RootElement.EnumerateArray().Select(e => e.GetProperty("code").GetString()).ToList();
-        Assert.Contains("STE100-4.1", codes);
-        Assert.Contains("STE100-8.1", codes);
-        Assert.Contains("STE100-DICT", codes);
+        var items = document.RootElement.EnumerateArray().ToList();
+        Assert.Equal(expected.Length, items.Count);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(
+                ["classification", "code", "modes", "suggestionKind", "title"],
+                items[i].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(expected[i].Code, items[i].GetProperty("code").GetString());
+            Assert.Equal(expected[i].Title, items[i].GetProperty("title").GetString());
+            Assert.Equal(expected[i].Classification, items[i].GetProperty("classification").GetString());
+            Assert.Equal(expected[i].SuggestionKind, items[i].GetProperty("suggestionKind").GetString());
+            Assert.Equal(["procedure", "descriptive"], items[i].GetProperty("modes").EnumerateArray().Select(m => m.GetString()));
+        }
     }
 
     /// <summary>
@@ -508,23 +580,61 @@ public sealed class Ste100MarkCoreTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the library ships its own help catalog for the linting concepts, and that a topic
-    ///     of it renders without the host adding anything.
+    ///     Test that the library ships its own help catalog for the linting concepts, with the six required
+    ///     topics as its roots, and that a topic of it renders without the host adding anything.
     /// </summary>
     [Fact]
     public void Ste100MarkCore_Help_LibraryCatalog_ListsTheLibraryTopicsAndRendersALibraryCard()
     {
-        // Arrange: the catalog that the library ships
+        // Arrange: the catalog that the library ships, and the topics that the requirement names
         var catalog = Ste100MarkHelp.Catalog;
+        string[] requiredRoots = ["rules", "configuration", "dictionaries", "suppressions", "output", "library"];
 
         // Act: render the card on library use
         var card = catalog.Find("library");
         var text = catalog.Render(card!);
 
-        // Assert: the library topics are the roots, and the library card names the entry point
-        Assert.Equal(Ste100MarkHelp.RootIds, catalog.Roots.Select(c => c.Id));
+        // Assert: the six topics are the roots, in order, and the rules topic has its four subtopics
+        Assert.Equal(requiredRoots, catalog.Roots.Select(c => c.Id));
+        Assert.Equal(
+            ["rules/dictionary", "rules/length", "rules/punctuation", "rules/verbs"],
+            catalog.Find("rules")!.ChildIds.Order(StringComparer.Ordinal));
+
+        // Assert: the library card renders and names the entry point
         Assert.NotNull(card);
         Assert.Contains("Linter", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a host source that imports the library source layers its own topic and an overlay on the
+    ///     library topics, while the library catalog stays as it is.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Help_HostSourceImportingLibrarySource_RendersALayeredTopic()
+    {
+        // Arrange: a host source with an overlay for the rules topic and a topic of its own
+        var host = HelpSource.FromFiles(
+                new Dictionary<string, string>
+                {
+                    ["rules.md"] = "---\nextends: rules\n---\n\n## Host rules\n\nThe host adds this text.",
+                    ["widgets.md"] = "---\ntitle: Widgets\nsummary: The widgets of the host.\ntags:\n  - reference\n---\n\nThe widgets follow [[rules]]."
+                },
+                "host")
+            .Imports(Ste100MarkHelp.Source);
+
+        // Act: one catalog of the library topics and the host topics, and a render of the layered topic
+        var combined = HelpCatalog.Create(builder => Ste100MarkHelp.Configure(builder).AddSource(host));
+        var layered = combined.Render(combined.Find("rules")!);
+
+        // Assert: the layered topic has the library text and then the host text, and the host topic is a new root
+        Assert.Contains("## Host rules", layered, StringComparison.Ordinal);
+        Assert.Contains("The host adds this text.", layered, StringComparison.Ordinal);
+        Assert.StartsWith(Ste100MarkHelp.Catalog.Find("rules")!.Body, combined.Find("rules")!.Body, StringComparison.Ordinal);
+        Assert.Equal(Ste100MarkHelp.RootIds.Append("widgets"), combined.Roots.Select(c => c.Id));
+
+        // Assert: the library catalog is unchanged
+        Assert.Null(Ste100MarkHelp.Catalog.Find("widgets"));
+        Assert.DoesNotContain("Host rules", Ste100MarkHelp.Catalog.Find("rules")!.Body, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -561,6 +671,176 @@ public sealed class Ste100MarkCoreTests : IDisposable
             .Order(StringComparer.Ordinal)
             .ToList();
         Assert.Equal(expected, exported);
+    }
+
+    /// <summary>
+    ///     Test that a canceled token stops every file method of the library with the documented exception,
+    ///     and that the same calls succeed with a token that is not canceled.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Library_CanceledToken_StopsFileRunsWithOperationCanceledException()
+    {
+        // Arrange: a project with one file, and a token that is already canceled
+        WriteFile("a.md", "# A\n\nOpen the panel.\n");
+        var linter = new Linter();
+        using var scope = Scope.Trusted(_tempDirectory.FullName);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+
+        // Act / Assert: each of the four file methods honors the token
+        Assert.Throws<OperationCanceledException>(() => linter.LintFiles(["a.md"], _tempDirectory.FullName, canceled.Token));
+        Assert.Throws<OperationCanceledException>(() => linter.LintConfiguredFiles(_tempDirectory.FullName, canceled.Token));
+        Assert.Throws<OperationCanceledException>(() => linter.LintFiles(scope, ["a.md"], canceled.Token));
+        Assert.Throws<OperationCanceledException>(() => linter.LintConfiguredFiles(scope, canceled.Token));
+
+        // Assert: the same run completes when the token is not canceled
+        var result = linter.LintFiles(["a.md"], _tempDirectory.FullName, TestContext.Current.CancellationToken);
+        Assert.Equal(["a.md"], result.Files);
+        Assert.Equal(LintOutcome.Success, result.Outcome);
+    }
+
+    /// <summary>
+    ///     Test that a host can pass its own contained file scope: the files inside the scope are linted,
+    ///     and a path outside the scope is refused with the documented exception.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Library_CallerSuppliedScope_LintsInsideAndRefusesOutside()
+    {
+        // Arrange: one file with an error inside the scope folder and one clean file outside it
+        WriteFile("inside/a.md", "# A\n\nOpen the panel; close it.\n");
+        WriteFile("outside/b.md", "# B\n\nOpen the panel.\n");
+        var inside = Path.Combine(_tempDirectory.FullName, "inside");
+        var outsideFile = Path.Combine(_tempDirectory.FullName, "outside", "b.md");
+        using var scope = Scope.Contained(inside, [inside]);
+        var linter = new Linter();
+
+        // Act: lint through the scope, with an explicit selection and with the configured selection
+        var selected = linter.LintFiles(scope, ["*.md"], TestContext.Current.CancellationToken);
+        var configured = linter.LintConfiguredFiles(scope, TestContext.Current.CancellationToken);
+
+        // Assert: both runs check only the file inside the scope and report its finding
+        Assert.Equal(["a.md"], selected.Files);
+        Assert.Equal(["a.md"], configured.Files);
+        Assert.Equal(RuleCodes.NoSemicolons, Assert.Single(selected.Diagnostics).RuleCode);
+        Assert.Equal(LintOutcome.Failed, selected.Outcome);
+
+        // Assert: a path outside the scope is refused, and the file outside is never reported
+        Assert.Throws<LintConfigurationException>(
+            () => linter.LintFiles(scope, [outsideFile], TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Test that the configuration built in code, the YAML text, and the YAML file give the same
+    ///     diagnostics for the same settings.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Configuration_CodeYamlTextAndYamlFile_GiveTheSameDiagnostics()
+    {
+        // Arrange: the same settings in three forms: procedure mode, a short word limit, semicolons allowed,
+        // passive voice as an error, and a dictionary that disallows "perform"
+        const string yaml =
+            "default-mode: procedure\nrules:\n  max-words-procedure: 8\n  allow-semicolons: true\n  passive-voice: error\n" +
+            "dictionary:\n  use-embedded: false\n  disallow:\n    perform:\n      - pos: verb\n        alternatives: [carry out]\n";
+        var code = new LintConfig { DefaultMode = LintMode.Procedure };
+        code.Rules.MaxWordsProcedure = 8;
+        code.Rules.AllowSemicolons = true;
+        code.Rules.PassiveVoice = Severity.Error;
+        code.Dictionary.UseEmbedded = false;
+        code.Dictionary.Disallow["perform"] = [new DictionarySense { Pos = PartOfSpeech.Verb, Alternatives = ["carry out"] }];
+        WriteFile("settings.yaml", yaml);
+        const string markdown =
+            "# Title\n\nThe crew will perform the check; then stop.\n\nThe report was written by the team.\n\nOpen the panel and check all of the valves now please.\n";
+
+        // Act: lint the same document with the three linters and write the JSON report of each
+        var reports = new[]
+        {
+            new Linter(code),
+            new Linter(LintConfig.FromYaml(yaml)),
+            Linter.FromConfigFile(Path.Combine(_tempDirectory.FullName, "settings.yaml"))
+        }.Select(linter => DiagnosticReporter.Format(
+            linter.Lint(markdown, "docs/doc.md"), new ReportOptions { Format = OutputFormat.Json })).ToList();
+
+        // Assert: the three reports are identical, and they show the settings at work
+        Assert.Equal(reports[0], reports[1]);
+        Assert.Equal(reports[0], reports[2]);
+        using var document = JsonDocument.Parse(reports[0]);
+        var codes = document.RootElement.GetProperty("diagnostics").EnumerateArray()
+            .Select(d => d.GetProperty("ruleCode").GetString())
+            .ToList();
+        Assert.Contains(RuleCodes.Dictionary, codes);
+        Assert.Contains(RuleCodes.SentenceWordLimit, codes);
+        Assert.Contains(RuleCodes.AdvisoryPassiveVoice, codes);
+        Assert.DoesNotContain(RuleCodes.NoSemicolons, codes);
+        var passive = document.RootElement.GetProperty("diagnostics").EnumerateArray()
+            .Single(d => d.GetProperty("ruleCode").GetString() == RuleCodes.AdvisoryPassiveVoice);
+        Assert.Equal("error", passive.GetProperty("severity").GetString());
+    }
+
+    /// <summary>
+    ///     Test that a malformed file pattern, a malformed configured pattern, and a malformed profile glob
+    ///     are each reported with the documented exception, naming the pattern.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_FileSelection_MalformedPattern_ThrowsLintConfigurationException()
+    {
+        // Arrange: a linter, and configurations with a malformed include pattern and a malformed profile glob
+        var linter = new Linter();
+        var configured = Linter.FromYaml("include: [\"docs/**x/*.md\"]\n", _tempDirectory.FullName);
+
+        // Act / Assert: a positional pattern with a double star inside a name
+        var positional = Assert.Throws<LintConfigurationException>(
+            () => linter.LintFiles(["docs/**x/*.md"], _tempDirectory.FullName, TestContext.Current.CancellationToken));
+        Assert.Contains("docs/**x/*.md", positional.Message, StringComparison.Ordinal);
+
+        // Act / Assert: the same pattern in the include list of the configuration
+        var include = Assert.Throws<LintConfigurationException>(
+            () => configured.LintConfiguredFiles(_tempDirectory.FullName, TestContext.Current.CancellationToken));
+        Assert.Contains("docs/**x/*.md", include.Message, StringComparison.Ordinal);
+
+        // Act / Assert: the same pattern as a profile glob
+        var profile = Assert.Throws<LintConfigurationException>(
+            () => LintConfig.FromYaml("profiles:\n  - glob: 'docs/**x/*.md'\n    mode: procedure\n"));
+        Assert.Contains("docs/**x/*.md", profile.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the main configuration errors raise the documented exception with the file they are
+    ///     tied to: a missing file, an invalid value, and a glossary term with an empty definition.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Configuration_MainErrorPaths_ReportTheFileAndTheProblem()
+    {
+        // Arrange: a missing file, a file with a value of the wrong kind, and two glossaries with an empty definition
+        var missing = Path.Combine(_tempDirectory.FullName, "missing.yaml");
+        WriteFile("invalid-value.yaml", "default-mode: nonsense\n");
+        WriteFile("inline-glossary.yaml", "dictionary:\n  glossary:\n    Zorbix: \"\"\n");
+        WriteFile("terms.yaml", "Zorbix: \"\"\n");
+        WriteFile("file-glossary.yaml", "dictionary:\n  glossary-file: terms.yaml\n");
+
+        // Act / Assert: the missing file is named in the metadata and the message
+        var notFound = Assert.Throws<LintConfigurationException>(() => Linter.FromConfigFile(missing));
+        Assert.Equal(missing, notFound.FilePath);
+        Assert.Contains("missing.yaml", notFound.Message, StringComparison.Ordinal);
+
+        // Act / Assert: the invalid value is named in the message, and the file in the metadata
+        var invalidPath = Path.Combine(_tempDirectory.FullName, "invalid-value.yaml");
+        var invalid = Assert.Throws<LintConfigurationException>(() => Linter.FromConfigFile(invalidPath));
+        Assert.Equal(invalidPath, invalid.FilePath);
+        Assert.Contains("nonsense", invalid.Message, StringComparison.Ordinal);
+
+        // Act / Assert: an inline glossary term without a definition names the term and the configuration file
+        var inlinePath = Path.Combine(_tempDirectory.FullName, "inline-glossary.yaml");
+        var inline = Assert.Throws<LintConfigurationException>(() => Linter.FromConfigFile(inlinePath));
+        Assert.Equal(inlinePath, inline.FilePath);
+        Assert.Contains("Zorbix", inline.Message, StringComparison.Ordinal);
+        Assert.Contains("definition", inline.Message, StringComparison.Ordinal);
+
+        // Act / Assert: a glossary file term without a definition names the term and the glossary file
+        var glossaryPath = Path.Combine(_tempDirectory.FullName, "terms.yaml");
+        var fromFile = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromConfigFile(Path.Combine(_tempDirectory.FullName, "file-glossary.yaml")));
+        Assert.Equal(glossaryPath, fromFile.FilePath);
+        Assert.Contains("Zorbix", fromFile.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

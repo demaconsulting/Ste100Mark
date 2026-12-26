@@ -44,6 +44,25 @@ public class Ste100MarkHelpTests
         new(@"(?<![\w-])--[a-z][a-z0-9-]+", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
 
     /// <summary>
+    ///     Matches a C# string literal, which holds prose and no API names.
+    /// </summary>
+    private static readonly Regex StringLiteral =
+        new("\"[^\"\\n]*\"", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    ///     Matches an inline code span of a card body and captures its text.
+    /// </summary>
+    private static readonly Regex CodeSpan =
+        new(@"`([^`\n]+)`", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    ///     Matches a PascalCase name that starts with an upper-case letter and has a lower-case letter or a digit
+    ///     after it, such as a type or a member name in a code span.
+    /// </summary>
+    private static readonly Regex PascalCaseName =
+        new(@"\b[A-Z][A-Za-z0-9]*[a-z0-9][A-Za-z0-9]*\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
+
+    /// <summary>
     ///     A host overlay that extends the <c>rules</c> card and links a card of the library and one of its own.
     /// </summary>
     private const string RulesOverlay =
@@ -147,9 +166,65 @@ public class Ste100MarkHelpTests
             Assert.Equal(Ste100MarkHelp.SourceName, card.SourceName);
             Assert.Contains(card.Tags, HelpTags.ScopeTags.Contains);
             Assert.DoesNotContain(card.Examples, e => e.Kind == HelpExample.CommandKind);
-            var text = string.Join('\n', card.Body, string.Join('\n', card.Examples.Select(e => e.Content)));
-            Assert.DoesNotMatch(CommandLineOption, text);
+            Assert.DoesNotMatch(CommandLineOption, UserVisibleText(card));
         }
+    }
+
+    /// <summary>
+    ///     Test that the scan for command-line text covers every user-visible field of a card and the
+    ///     metadata of its examples, so an option in the title, aliases, or an example description cannot hide.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkHelp_UserVisibleText_CoversEveryCardFieldAndExampleMetadata()
+    {
+        // Arrange: a card whose every text field and example field carries a marker
+        var host = HelpSource.FromFiles(
+            new Dictionary<string, string>
+            {
+                ["marked.md"] =
+                    "---\ntitle: MarkTitle\nsummary: MarkSummary\naliases:\n  - shortcut\ntags:\n  - reference\n" +
+                    "see-also:\n  - rules\nexamples:\n  - name: sample\n    kind: snippet\n    language: markdown\n" +
+                    "    file: sample-file.txt\n    description: MarkDescription\n---\n\nMarkBody",
+                ["sample-file.txt"] = "MarkContent"
+            },
+            "marked").Imports(Ste100MarkHelp.Source);
+        var catalog = HelpCatalog.Create(builder => Ste100MarkHelp.Configure(builder).AddSource(host));
+
+        // Act
+        var text = UserVisibleText(catalog.Find("marked")!);
+
+        // Assert: every field of the card and of its example is in the scanned text
+        string[] markers =
+        [
+            "MarkTitle", "MarkSummary", "shortcut", "reference", "rules", "sample", "snippet", "markdown",
+            "sample-file.txt", "MarkDescription", "MarkContent", "MarkBody"
+        ];
+        Assert.All(markers, marker => Assert.Contains(marker, text, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Joins every text a reader can see on a card: the identifier, title, summary, tags, aliases, links,
+    ///     extension values, and body, and for each example its name, kind, language, file name, description,
+    ///     content, and expected output.
+    /// </summary>
+    /// <param name="card">The card.</param>
+    /// <returns>The joined text.</returns>
+    private static string UserVisibleText(HelpCard card)
+    {
+        var parts = new List<string?> { card.Id, card.Title, card.Summary, card.Body };
+        parts.AddRange(card.Tags);
+        parts.AddRange(card.Aliases);
+        parts.AddRange(card.SeeAlsoIds);
+        parts.AddRange(card.ChildIds);
+        parts.AddRange(card.Extensions.Keys);
+        parts.AddRange(card.Extensions.Values);
+        foreach (var example in card.Examples)
+        {
+            parts.AddRange([example.Name, example.Kind, example.Language, example.FileName, example.Description, example.Content]);
+            parts.AddRange(example.Expect);
+        }
+
+        return string.Join('\n', parts.Where(p => !string.IsNullOrEmpty(p)));
     }
 
     /// <summary>
@@ -276,20 +351,41 @@ public class Ste100MarkHelpTests
     [Fact]
     public void Ste100MarkHelp_LibraryCard_NamesOnlyExportedTypes()
     {
-        // Arrange
+        // Arrange: the card text (body and C# examples) and the public API of the library
         var card = Ste100MarkHelp.Catalog.Find("library")!;
-        var exported = typeof(Linter).Assembly.GetExportedTypes().Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        string[] named =
+        var exportedTypes = typeof(Linter).Assembly.GetExportedTypes();
+        var typeNames = exportedTypes.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var memberNames = exportedTypes
+            .SelectMany(t => t.GetMembers())
+            .Select(m => m.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var text = string.Join(
+            '\n',
+            card.Examples.Where(e => e.Language == "csharp").Select(e => StringLiteral.Replace(e.Content, string.Empty))
+                .Concat(CodeSpan.Matches(card.Body).Select(m => m.Groups[1].Value)));
+
+        // Act: every PascalCase name in a code span or a C# snippet must be a public API name, a name of the
+        // snippets from the BCL, or a namespace name
+        string[] bclAndNamespaces =
+            ["Console", "WriteLine", "Add", "Error", "CancellationToken", "DemaConsulting", "Ste100Mark", "Core", "Linting", "Help"];
+        var names = PascalCaseName.Matches(text).Select(m => m.Value).Distinct(StringComparer.Ordinal).ToList();
+        var unknown = names
+            .Where(n => !typeNames.Contains(n) && !memberNames.Contains(n) && !bclAndNamespaces.Contains(n))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        // Assert: nothing the card names is missing from the public API, and the types it relies on are named
+        Assert.True(unknown.Count == 0, "Names that are not public API or known BCL names: " + string.Join(", ", unknown));
+        string[] required =
         [
             "Linter", "LintConfig", "LinterOptions", "LintResult", "DiagnosticReporter", "ReportOptions",
-            "RuleCatalog", "LintConfigurationException", "Ste100MarkHelp", "RulesConfig", "Profile", "DictionaryConfig"
+            "RuleCatalog", "LintConfigurationException", "Ste100MarkHelp", "RulesConfig", "Profile", "DictionaryConfig",
+            "LintMode", "Severity", "Diagnostic", "OutputFormat"
         ];
-
-        // Act / Assert: each named type appears in the card text and is exported
-        Assert.All(named, name =>
+        Assert.All(required, name =>
         {
-            Assert.Contains(name, card.Body, StringComparison.Ordinal);
-            Assert.Contains(name, exported);
+            Assert.Contains(name, names);
+            Assert.Contains(name, typeNames);
         });
     }
 
