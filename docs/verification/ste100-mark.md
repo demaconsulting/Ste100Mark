@@ -12,6 +12,10 @@ outputs; no internal implementation details are assumed.
 (e.g., "standard error is empty") are not possible at this level; all assertions are made
 against the combined output.
 
+The lint engine is the Ste100MarkCore system. The lint scenarios below prove that the tool
+passes the command line to the library and returns its results through the real process; the
+detailed lint behavior is verified in the Ste100MarkCore verification design.
+
 The help examples are verified with the example runner of HelpCards. It saves the source
 examples of each help card to a fresh scratch folder and calls a delegate for each command
 example; the delegate copies the Markdown files of `TestData/HelpExamples` into that folder, runs
@@ -163,7 +167,31 @@ named). This scenario is tested by
 `Ste100Mark_LintWithGlossaryFile_TermNotFlaggedAndExitZero`,
 `Ste100Mark_LintWithDeprecatedFile_ReportsUseSuggestion`,
 `Ste100Mark_LintWithConflictingGlossaryFiles_ReturnsNonZeroNamingTermAndPaths`, and
-`Ste100Mark_LintWithEmptyGlossaryGlob_ReturnsNonZero`.
+`Ste100Mark_LintWithEmptyGlossaryGlob_ReturnsNonZero`, and
+`Ste100Mark_LintWithGlossaryAbsolutePath_Works` (an absolute glossary path outside the working
+folder works).
+
+**Ste100Mark_LintInflectedDictionaryTerm_FlaggedUnlessWordFormsDisabled**: Lint mode runs
+against an inflected spelling of a disallowed term; the spelling is reported by default and is not
+reported when `match-word-forms` is false. The related scenario
+`Ste100Mark_LintWordFormCoverage_FlagsSplitHyphenAndCompoundForms` runs split phrasal verbs,
+hyphenated prefix forms, and compound irregular forms, which are reported, and a participle in a
+heading fragment, which is not reported. This scenario is tested by
+`Ste100Mark_LintInflectedDictionaryTerm_FlaggedUnlessWordFormsDisabled` and
+`Ste100Mark_LintWordFormCoverage_FlagsSplitHyphenAndCompoundForms`.
+
+**Ste100Mark_LintDefaultOutputs_Unchanged**: The default text output, the default JSON output,
+and the rule listing of a fixed scenario are compared with reference outputs and stay
+byte-identical; with the detailed format available, the default text and JSON outputs of the same
+input carry no schema or detail member. This scenario is tested by
+`Ste100Mark_LintDefaultOutputs_Unchanged` and
+`Ste100Mark_LintWithJsonDetailed_DefaultTextAndJsonUnchanged`.
+
+**Ste100Mark_LintWithNoMatchingFilesJsonFormat_ReportsNoFilesMatchedTrue**: Lint mode with the
+JSON format runs against a file selection that matches no file; the JSON document reports
+`noFilesMatched: true` and the exit code is 2, so a JSON consumer can tell the empty selection
+from `filesChecked: 0` of a clean run. This scenario is tested by
+`Ste100Mark_LintWithNoMatchingFilesJsonFormat_ReportsNoFilesMatchedTrue`.
 
 **Ste100Mark_HelpTopics_HelpVerb_ListsTopics**: The `help` command is passed as the
 sole argument; the combined output starts the index with the `Help topics (ste100mark help <topic>):`

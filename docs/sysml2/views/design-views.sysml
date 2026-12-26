@@ -5,13 +5,19 @@
 package Ste100MarkDesignViews {
     private import StandardViewDefinitions::*;
     private import Ste100Mark::*;
+    private import Ste100MarkCore::*;
 
     view SoftwareStructureView : InterconnectionView {
         expose Ste100Mark::Ste100MarkSystem;
+        expose Ste100MarkCore::Ste100MarkCoreSystem;
     }
 
     view Ste100MarkView {
-        expose Ste100MarkSystem;
+        expose Ste100Mark::Ste100MarkSystem;
+    }
+
+    view Ste100MarkCoreView {
+        expose Ste100MarkCore::Ste100MarkCoreSystem;
     }
 
     view CliView {

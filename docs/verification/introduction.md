@@ -1,11 +1,13 @@
 # Introduction
 
 This document provides the verification design for the Ste100Mark, a .NET command-line
-application demonstrating best practices for DEMA Consulting DotNet Tools.
+application demonstrating best practices for DEMA Consulting DotNet Tools, and for the
+Ste100MarkCore library that holds its lint engine.
 
 ## Purpose
 
-The purpose of this document is to describe how each requirement for the Ste100Mark is
+The purpose of this document is to describe how each requirement for the Ste100Mark and the
+Ste100MarkCore library is
 verified. For every software item — system, subsystem, and unit — this document names the
 verification approach, identifies the test scenarios (including boundary conditions and error
 paths), describes what is mocked or stubbed, and maps each requirement to at least one named
@@ -17,18 +19,19 @@ This document covers the verification design for the following software items:
 
 **Local items:**
 
-- **Ste100Mark** — system, subsystem, and unit verification:
+- **Ste100Mark** — system, subsystem, and unit verification of the command-line tool:
   - **Program** — entry point and execution orchestrator
   - **Cli** subsystem
     - **Context** — argument parser and I/O owner
     - **HelpCommand** — built-in help command
-  - **Linting** subsystem
-    - **PartOfSpeechResolver** — PartOfSpeech-based noun, verb, adjective, adverb, and resolver-only determiner
-      resolution
   - **SelfTest** subsystem
     - **Validation** — self-validation test runner
   - **Utilities** subsystem
     - **PathHelpers** — safe path combination utilities
+- **Ste100MarkCore** — system and subsystem verification of the lint engine library:
+  - **Linting** subsystem, with its units verified together in the subsystem verification
+    - **PartOfSpeechResolver** — PartOfSpeech-based noun, verb, adjective, adverb, and resolver-only determiner
+      resolution
 
 **Runtime OTS items:**
 
@@ -71,12 +74,15 @@ The test folder structure mirrors the source subsystem breakdown:
 
 ```text
 test/
-└── DemaConsulting.Ste100Mark.Tests/  — unit and integration tests
+├── DemaConsulting.Ste100Mark.Tests/       — unit and integration tests of the command-line tool
+└── DemaConsulting.Ste100Mark.Core.Tests/  — unit and system tests of the lint engine library
 ```
 
 ## Companion Artifact Structure
 
-In-house items have corresponding artifacts in parallel directory trees:
+In-house items have corresponding artifacts in parallel directory trees. The tool system uses the
+folder name `ste100-mark` (source project `DemaConsulting.Ste100Mark`), and the library system uses
+`ste100-mark-core` (source project `DemaConsulting.Ste100Mark.Core`):
 
 - Requirements: `docs/reqstream/{system-name}/.../{item}.yaml` for system artifacts and deeper
   descendants such as `docs/reqstream/{system-name}/{subsystem-name}.yaml` or

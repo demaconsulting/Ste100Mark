@@ -4,9 +4,10 @@ resource-path:
   - docs/design/generated
   - docs/design/ste100-mark
   - docs/design/ste100-mark/cli
-  - docs/design/ste100-mark/linting
   - docs/design/ste100-mark/self-test
   - docs/design/ste100-mark/utilities
+  - docs/design/ste100-mark-core
+  - docs/design/ste100-mark-core/linting
   - docs/design/ots
   - docs/design/ots/tools
   - docs/images
@@ -21,29 +22,30 @@ input-files:
   - docs/design/ste100-mark/cli.md
   - docs/design/ste100-mark/cli/context.md
   - docs/design/ste100-mark/cli/help-command.md
-  - docs/design/ste100-mark/linting.md
-  - docs/design/ste100-mark/linting/severity.md
-  - docs/design/ste100-mark/linting/diagnostic.md
-  - docs/design/ste100-mark/linting/lint-config.md
-  - docs/design/ste100-mark/linting/lint-dictionary.md
-  - docs/design/ste100-mark/linting/lint-glossary.md
-  - docs/design/ste100-mark/linting/phrase-index.md
-  - docs/design/ste100-mark/linting/word-form-inflector.md
-  - docs/design/ste100-mark/linting/part-of-speech-resolver.md
-  - docs/design/ste100-mark/linting/part-of-speech-guesser.md
-  - docs/design/ste100-mark/linting/markdown-prose-extractor.md
-  - docs/design/ste100-mark/linting/sentence-analyzer.md
-  - docs/design/ste100-mark/linting/structural-rules.md
-  - docs/design/ste100-mark/linting/dictionary-checker.md
-  - docs/design/ste100-mark/linting/finding-detail.md
-  - docs/design/ste100-mark/linting/diagnostic-reporter.md
-  - docs/design/ste100-mark/linting/rule-codes.md
-  - docs/design/ste100-mark/linting/rule-catalog.md
-  - docs/design/ste100-mark/linting/linter.md
   - docs/design/ste100-mark/self-test.md
   - docs/design/ste100-mark/self-test/validation.md
   - docs/design/ste100-mark/utilities.md
   - docs/design/ste100-mark/utilities/path-helpers.md
+  - docs/design/ste100-mark-core.md
+  - docs/design/ste100-mark-core/linting.md
+  - docs/design/ste100-mark-core/linting/severity.md
+  - docs/design/ste100-mark-core/linting/diagnostic.md
+  - docs/design/ste100-mark-core/linting/lint-config.md
+  - docs/design/ste100-mark-core/linting/lint-dictionary.md
+  - docs/design/ste100-mark-core/linting/lint-glossary.md
+  - docs/design/ste100-mark-core/linting/phrase-index.md
+  - docs/design/ste100-mark-core/linting/word-form-inflector.md
+  - docs/design/ste100-mark-core/linting/part-of-speech-resolver.md
+  - docs/design/ste100-mark-core/linting/part-of-speech-guesser.md
+  - docs/design/ste100-mark-core/linting/markdown-prose-extractor.md
+  - docs/design/ste100-mark-core/linting/sentence-analyzer.md
+  - docs/design/ste100-mark-core/linting/structural-rules.md
+  - docs/design/ste100-mark-core/linting/dictionary-checker.md
+  - docs/design/ste100-mark-core/linting/finding-detail.md
+  - docs/design/ste100-mark-core/linting/diagnostic-reporter.md
+  - docs/design/ste100-mark-core/linting/rule-codes.md
+  - docs/design/ste100-mark-core/linting/rule-catalog.md
+  - docs/design/ste100-mark-core/linting/linter.md
   - docs/design/ots.md
   - docs/design/ots/help-cards.md
   - docs/design/ots/file-system-globbing.md

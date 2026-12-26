@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using DemaConsulting.Ste100Mark.Cli;
+using DemaConsulting.Ste100Mark.Core.Linting;
 
 namespace DemaConsulting.Ste100Mark.Tests;
 

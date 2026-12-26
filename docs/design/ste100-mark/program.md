@@ -109,10 +109,12 @@ propagate to `Main`.
   the options are parsed, and `PrintHelp` writes `HelpCommand.Default.Footer`.
 - **Context** — `Program` reads parsed flags from `Context` and calls `Context.WriteLine` and
   `Context.WriteError` for all output.
-- **RuleCatalog** — `Program.Run` calls `RuleCatalog.ToJson()` when `context.ListRules` is set.
+- **RuleCatalog** (Ste100MarkCore) — `Program.Run` calls `RuleCatalog.ToJson()` when `context.ListRules`
+  is set.
 - **Validation** — `Program.Run` calls `Validation.Run(context)` when the `--validate` flag is
   set.
-- **Linter** — `Program.RunToolLogic` calls `Linter.Run(context)` for the main lint execution path.
+- **Linter** (Ste100MarkCore) — `Program.RunToolLogic` calls `Linter.Run(context)` for the main lint
+  execution path; `Context` is passed as the `ILintRunContext` host.
 
 ### Callers
 

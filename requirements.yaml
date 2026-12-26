@@ -22,11 +22,12 @@ includes:
   - docs/reqstream/ste100-mark/self-test/validation.yaml
   - docs/reqstream/ste100-mark/utilities.yaml
   - docs/reqstream/ste100-mark/utilities/path-helpers.yaml
-  - docs/reqstream/ste100-mark/linting.yaml
-  - docs/reqstream/ste100-mark/linting/part-of-speech-resolver.yaml
-  - docs/reqstream/ste100-mark/linting/lint-glossary.yaml
-  - docs/reqstream/ste100-mark/linting/finding-detail.yaml
   - docs/reqstream/ste100-mark/platform-requirements.yaml
+  - docs/reqstream/ste100-mark-core.yaml
+  - docs/reqstream/ste100-mark-core/linting.yaml
+  - docs/reqstream/ste100-mark-core/linting/part-of-speech-resolver.yaml
+  - docs/reqstream/ste100-mark-core/linting/lint-glossary.yaml
+  - docs/reqstream/ste100-mark-core/linting/finding-detail.yaml
   - docs/reqstream/quality.yaml
   - docs/reqstream/ots/help-cards.yaml
   - docs/reqstream/ots/test-results.yaml

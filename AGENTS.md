@@ -6,15 +6,20 @@
 - **description**: A .NET command-line tool that lints Markdown prose against ASD-STE100
   (Issue 9) Simplified Technical English rules, reporting text or JSON diagnostics with rule
   codes and an exit code suitable for CI writing-quality gates, and demonstrating DEMA
-  Consulting practices for self-validation and continuous-compliance documentation.
+  Consulting practices for self-validation and continuous-compliance documentation. The lint
+  engine is the separate `DemaConsulting.Ste100Mark.Core` library, which the tool references.
 - **languages**: C#
 - **technologies**: .NET 10/11, YamlDotNet, DemaConsulting.PartOfSpeech,
   Microsoft.Extensions.FileSystemGlobbing, xUnit, Pandoc, WeasyPrint
-- **packages**: `DemaConsulting.Ste100Mark` → `ste100mark`
+- **packages**: `DemaConsulting.Ste100Mark` → `ste100mark`. The `DemaConsulting.Ste100Mark.Core`
+  library is not published on its own yet: it is an internal part of the tool package, and every
+  type in it is `internal`.
 - **dotnet**: `net10.0;net11.0`, .NET 10 or later (`RollForward` `LatestMajor`)
 - **tests**: `xUnit v3`, `Microsoft.Testing.Platform`, `{Subsystem}/{Unit}Tests.cs`,
-  `{Subsystem}/{Subsystem}SubsystemTests.cs`, `ProgramTests.cs`, `IntegrationTests.cs`
-- **naming**: `Ste100Mark-{Item}-{Feature}`; `{Class}_{Method}_{Scenario}_{Result}`
+  `{Subsystem}/{Subsystem}SubsystemTests.cs`, `ProgramTests.cs`, `IntegrationTests.cs` in the tool
+  tests; `Linting/{Unit}Tests.cs` and `Ste100MarkCoreTests.cs` in the library tests
+- **naming**: `Ste100Mark-{Item}-{Feature}` and `Ste100MarkCore-{Item}-{Feature}`;
+  `{Class}_{Method}_{Scenario}_{Result}`
 
 # Project Structure
 
@@ -35,10 +40,18 @@
 │   ├── user_guide/
 │   └── verification/
 ├── src/
-│   └── DemaConsulting.Ste100Mark/
+│   ├── DemaConsulting.Ste100Mark/        # the command-line tool (system Ste100Mark)
+│   └── DemaConsulting.Ste100Mark.Core/   # the lint engine library (system Ste100MarkCore)
 └── test/
-    └── DemaConsulting.Ste100Mark.Tests/
+    ├── DemaConsulting.Ste100Mark.Tests/       # tests of the tool
+    └── DemaConsulting.Ste100Mark.Core.Tests/  # tests of the library
 ```
+
+There are two software systems. **Ste100Mark** (kebab-case `ste100-mark`) is the tool: `Program`, and
+the `Cli`, `SelfTest`, and `Utilities` subsystems. **Ste100MarkCore** (kebab-case `ste100-mark-core`)
+is the library: the `Linting` subsystem. The tool references the library, and the library has no
+reference to the tool. The artifact folders under `docs/reqstream/`, `docs/design/`,
+`docs/verification/`, and `docs/sysml2/model/` use those two names.
 
 # Language and Spelling (ALL Agents)
 
@@ -167,15 +180,21 @@ Full `build.ps1 -All` and `lint.ps1 -All` runs can take many minutes: run them o
 
 # Scoped Validation (ALL Agents Must Follow)
 
-Ste100Mark has one library and one test project. `build.ps1 -Changed` and `build.ps1 -Project` select the test
-project a change affects through the project reference graph: a change to the library or the tests, or to a file
-linked into one of them as a build input, selects the test project. Pack-only items (`README.md`, `Icon.png`,
-`PACKAGE-LICENSE.md`, and `THIRD-PARTY-NOTICES.md` are `None` items with `Pack="true"` and no output copy) are not
-build inputs, so changing them selects nothing. A build-wide file (solution, project, props/targets, `global.json`,
-`.editorconfig`, `nuget.config`, tool manifest, `build.ps1`, `scripts/ProjectScripts.psm1`) runs the full build and
-tests; documentation-only changes build nothing. The tests read no repository files at run time, so `$RuntimeReads`
-in `build.ps1` is empty; keep it in step if a test starts reading one. Run `pwsh ./fix.ps1 -Changed` and
-`pwsh ./lint.ps1 -Changed` for the changes, then `pwsh ./lint.ps1 -All` before the pull request.
+Ste100Mark has two source projects and two test projects. The tool project `DemaConsulting.Ste100Mark` references the
+library project `DemaConsulting.Ste100Mark.Core`; the test project `DemaConsulting.Ste100Mark.Tests` references the
+tool, and `DemaConsulting.Ste100Mark.Core.Tests` references the library. `build.ps1 -Changed` and `build.ps1 -Project`
+select the test projects a change affects through the project reference graph: a change to the library selects both
+test projects (the tool tests reach it through the tool), a change to the tool or its tests selects the tool tests
+only, and a change to the library tests selects the library tests only. The same rule holds for a file linked into one
+of the projects as a build input. Short project names resolve through the suffix rules: `Core` is the library, `Tests`
+is the tool tests, and `Core.Tests` is the library tests. Pack-only items (`README.md`, `Icon.png`,
+`PACKAGE-LICENSE.md`, and `THIRD-PARTY-NOTICES.md` are `None` items of the tool project with `Pack="true"` and no
+output copy) are not build inputs, so changing them selects nothing. A build-wide file (solution, project,
+props/targets, `global.json`, `.editorconfig`, `nuget.config`, tool manifest, `build.ps1`,
+`scripts/ProjectScripts.psm1`) runs the full build and tests; documentation-only changes build nothing. The tests
+read no repository files at run time, so `$RuntimeReads` in `build.ps1` is empty; keep it in step if a test starts
+reading one. Run `pwsh ./fix.ps1 -Changed` and `pwsh ./lint.ps1 -Changed` for the changes, then
+`pwsh ./lint.ps1 -All` before the pull request.
 
 # Scope Discipline (ALL Agents Must Follow)
 

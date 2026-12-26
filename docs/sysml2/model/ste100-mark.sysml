@@ -1,7 +1,6 @@
 package Ste100Mark {
     public import Ste100Mark_Program::*;
     public import Ste100Mark_CliSubsystem::*;
-    public import Ste100Mark_LintingSubsystem::*;
     public import Ste100Mark_SelfTestSubsystem::*;
     public import Ste100Mark_UtilitiesSubsystem::*;
     private import OtsDependencies::*;
@@ -10,7 +9,8 @@ package Ste100Mark {
     doc
     /*
      * Ste100Mark is a .NET command-line tool that lints Markdown prose against
-     * ASD-STE100-style Simplified Technical English rules.
+     * ASD-STE100-style Simplified Technical English rules. It hosts the Ste100MarkCore
+     * library, which holds the lint engine.
      */
 
     part def Ste100MarkSystem {
@@ -25,13 +25,13 @@ package Ste100Mark {
 
         part program : Program;
         part cli : CliSubsystem;
-        part linting : LintingSubsystem;
         part selfTest : SelfTestSubsystem;
         part utilities : UtilitiesSubsystem;
-        part yamlDotNet : YamlDotNet;
-        part partOfSpeech : PartOfSpeech;
-        part fileSystemGlobbing : FileSystemGlobbing;
         part helpCards : HelpCards;
         part testResults : TestResults;
     }
+
+    // The tool runs the lint engine of the Ste100MarkCore system in process. The facade of that
+    // system is qualified, so this package does not import it.
+    dependency Ste100MarkSystem to Ste100MarkCore::Ste100MarkCoreSystem;
 }

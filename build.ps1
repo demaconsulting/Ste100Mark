@@ -76,8 +76,10 @@ Import-Module (Join-Path $PSScriptRoot 'scripts/ProjectScripts.psm1') -Force
 $RuntimeReads = [ordered]@{}
 
 # [PROJECT-SPECIFIC] Short -Project names that no resolution rule can derive (exact name, unique dot-segment suffix,
-# Core), as data: alias = project name. Ste100Mark needs none: its two project names (DemaConsulting.Ste100Mark,
-# DemaConsulting.Ste100Mark.Tests) already resolve unambiguously through the exact-name and suffix rules.
+# Core), as data: alias = project name. Ste100Mark needs none: its four project names (DemaConsulting.Ste100Mark,
+# DemaConsulting.Ste100Mark.Core, DemaConsulting.Ste100Mark.Tests, DemaConsulting.Ste100Mark.Core.Tests) resolve
+# through the exact-name and suffix rules: 'Core' is the library, 'Core.Tests' its tests, and 'Tests' (also the suffix
+# of 'Core.Tests') resolves to the tool tests because the name relative to the root prefix wins.
 $ProjectAliases = @{}
 
 # [PROJECT-SPECIFIC] Folders scanned for projects. List every root once here when projects live outside src/, test/,

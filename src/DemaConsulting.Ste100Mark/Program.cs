@@ -20,7 +20,7 @@
 
 using System.Reflection;
 using DemaConsulting.Ste100Mark.Cli;
-using DemaConsulting.Ste100Mark.Linting;
+using DemaConsulting.Ste100Mark.Core.Linting;
 using DemaConsulting.Ste100Mark.SelfTest;
 
 namespace DemaConsulting.Ste100Mark;

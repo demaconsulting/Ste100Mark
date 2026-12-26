@@ -69,6 +69,8 @@ reviews:
       - "docs/verification/introduction.md"
       - "docs/verification/ste100-mark.md"
       - "test/**/IntegrationTests.cs"
+      - "test/DemaConsulting.Ste100Mark.Tests/AssemblyInfo.cs"
+      - "test/DemaConsulting.Ste100Mark.Tests/Runner.cs"
 
   - id: Ste100Mark-Design
     title: Review of Ste100Mark architectural and design consistency
@@ -141,6 +143,7 @@ reviews:
       - "src/**/Cli/HelpCommand.cs"
       - "src/**/Help/**"
       - "test/**/Cli/HelpCommandTests.cs"
+      - "test/DemaConsulting.Ste100Mark.Tests/HelpIndexAssert.cs"
 
   # Ste100Mark - SelfTest
   - id: Ste100Mark-SelfTest
@@ -194,20 +197,302 @@ reviews:
       - "src/**/Utilities/PathHelpers.cs"
       - "test/**/Utilities/PathHelpersTests.cs"
 
-  # Ste100Mark - Linting
-  - id: Ste100Mark-Linting
-    title: Review of Ste100Mark Linting subsystem architecture and interfaces
+  # Ste100MarkCore - Specials
+  - id: Ste100MarkCore-Architecture
+    title: Review of Ste100MarkCore system architecture and system tests
     context:
-      - docs/design/ste100-mark.md
-      - docs/reqstream/ste100-mark.yaml
+      - README.md
+      - "docs/user_guide/**/*.md"
     paths:
-      - "docs/reqstream/ste100-mark/linting.yaml"
-      - "docs/reqstream/ste100-mark/linting/**/*.yaml"
-      - "docs/design/ste100-mark/linting.md"
-      - "docs/design/ste100-mark/linting/**/*.md"
-      - "docs/verification/ste100-mark/linting.md"
-      - "src/**/Linting/**/*.cs"
-      - "test/**/Linting/**/*.cs"
+      - "docs/reqstream/ste100-mark-core.yaml"
+      - "docs/design/introduction.md"
+      - "docs/design/ste100-mark-core.md"
+      - "docs/verification/introduction.md"
+      - "docs/verification/ste100-mark-core.md"
+      - "test/**/Ste100MarkCoreTests.cs"
+      - "test/DemaConsulting.Ste100Mark.Core.Tests/AssemblyInfo.cs"
+
+  - id: Ste100MarkCore-Design
+    title: Review of Ste100MarkCore architectural and design consistency
+    context:
+      - docs/reqstream/ste100-mark-core.yaml
+    paths:
+      - "docs/design/introduction.md"
+      - "docs/design/ste100-mark-core.md"
+      - "docs/design/ste100-mark-core/**/*.md"
+      - "docs/design/ots.md"
+
+  - id: Ste100MarkCore-Verification
+    title: Review of Ste100MarkCore verification consistency and completeness
+    context:
+      - docs/reqstream/ste100-mark-core.yaml
+    paths:
+      - "docs/verification/introduction.md"
+      - "docs/verification/ste100-mark-core.md"
+      - "docs/verification/ste100-mark-core/**/*.md"
+      - "docs/verification/ots.md"
+
+  - id: Ste100MarkCore-AllRequirements
+    title: Review of Ste100MarkCore requirements quality and traceability
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+    paths:
+      - "docs/reqstream/ste100-mark-core/**/*.yaml"
+
+  # Ste100MarkCore - Linting
+  - id: Ste100MarkCore-Linting
+    title: Review of Ste100MarkCore Linting subsystem architecture and interfaces
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+    paths:
+      - "docs/reqstream/ste100-mark-core/linting.yaml"
+      - "docs/design/ste100-mark-core/linting.md"
+      - "docs/verification/ste100-mark-core/linting.md"
+      - "test/**/Linting/FixedPartOfSpeechResolver.cs"
+
+  - id: Ste100MarkCore-Linting-Severity
+    title: Review of Ste100MarkCore Severity unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/severity.md"
+      - "src/**/Linting/Severity.cs"
+
+  - id: Ste100MarkCore-Linting-Diagnostic
+    title: Review of Ste100MarkCore Diagnostic unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/diagnostic.md"
+      - "src/**/Linting/Diagnostic.cs"
+
+  - id: Ste100MarkCore-Linting-LintConfig
+    title: Review of Ste100MarkCore LintConfig unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/lint-config.md"
+      - "src/**/Linting/LintConfig.cs"
+      - "test/**/Linting/LintConfigTests.cs"
+
+  - id: Ste100MarkCore-Linting-LintDictionary
+    title: Review of Ste100MarkCore LintDictionary unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/lint-dictionary.md"
+      - "src/**/Linting/LintDictionary.cs"
+      - "src/**/Linting/DefaultDictionary.yaml"
+      - "test/**/Linting/LintDictionaryTests.cs"
+
+  - id: Ste100MarkCore-Linting-LintGlossary
+    title: Review of Ste100MarkCore LintGlossary unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/reqstream/ste100-mark-core/linting/lint-glossary.yaml"
+      - "docs/design/ste100-mark-core/linting/lint-glossary.md"
+      - "src/**/Linting/LintGlossary.cs"
+      - "test/**/Linting/LintGlossaryTests.cs"
+
+  - id: Ste100MarkCore-Linting-PhraseIndex
+    title: Review of Ste100MarkCore PhraseIndex unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/phrase-index.md"
+      - "src/**/Linting/PhraseIndex.cs"
+      - "test/**/Linting/PhraseIndexTests.cs"
+
+  - id: Ste100MarkCore-Linting-WordFormInflector
+    title: Review of Ste100MarkCore WordFormInflector unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/word-form-inflector.md"
+      - "src/**/Linting/WordFormInflector.cs"
+      - "test/**/Linting/WordFormInflectorTests.cs"
+
+  - id: Ste100MarkCore-Linting-PartOfSpeechResolver
+    title: Review of Ste100MarkCore PartOfSpeechResolver unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/reqstream/ste100-mark-core/linting/part-of-speech-resolver.yaml"
+      - "docs/design/ste100-mark-core/linting/part-of-speech-resolver.md"
+      - "src/**/Linting/PartOfSpeechResolver.cs"
+      - "src/**/Linting/IPartOfSpeechResolver.cs"
+      - "test/**/Linting/PartOfSpeechResolverTests.cs"
+      - "test/**/Linting/PartOfSpeechFalsePositiveCorpusTests.cs"
+      - "test/**/Linting/PartOfSpeechHardCasesTests.cs"
+
+  - id: Ste100MarkCore-Linting-PartOfSpeechGuesser
+    title: Review of Ste100MarkCore PartOfSpeechGuesser unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/part-of-speech-guesser.md"
+      - "src/**/Linting/PartOfSpeechGuesser.cs"
+
+  - id: Ste100MarkCore-Linting-MarkdownProseExtractor
+    title: Review of Ste100MarkCore MarkdownProseExtractor unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/markdown-prose-extractor.md"
+      - "src/**/Linting/MarkdownProseExtractor.cs"
+      - "test/**/Linting/MarkdownProseExtractorTests.cs"
+
+  - id: Ste100MarkCore-Linting-SentenceAnalyzer
+    title: Review of Ste100MarkCore SentenceAnalyzer unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/sentence-analyzer.md"
+      - "src/**/Linting/SentenceAnalyzer.cs"
+      - "test/**/Linting/SentenceAnalyzerTests.cs"
+
+  - id: Ste100MarkCore-Linting-StructuralRules
+    title: Review of Ste100MarkCore StructuralRules unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/structural-rules.md"
+      - "src/**/Linting/StructuralRules.cs"
+      - "test/**/Linting/StructuralRulesTests.cs"
+
+  - id: Ste100MarkCore-Linting-DictionaryChecker
+    title: Review of Ste100MarkCore DictionaryChecker unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/dictionary-checker.md"
+      - "src/**/Linting/DictionaryChecker.cs"
+      - "test/**/Linting/DictionaryCheckerTests.cs"
+      - "test/**/Linting/DictionaryCheckerWordFormTests.cs"
+
+  - id: Ste100MarkCore-Linting-FindingDetail
+    title: Review of Ste100MarkCore FindingDetail unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/reqstream/ste100-mark-core/linting/finding-detail.yaml"
+      - "docs/design/ste100-mark-core/linting/finding-detail.md"
+      - "src/**/Linting/FindingDetail.cs"
+      - "test/**/Linting/FindingDetailTests.cs"
+      - "test/**/Linting/DictionaryCheckerDetailTests.cs"
+
+  - id: Ste100MarkCore-Linting-DiagnosticReporter
+    title: Review of Ste100MarkCore DiagnosticReporter unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/diagnostic-reporter.md"
+      - "src/**/Linting/DiagnosticReporter.cs"
+      - "src/**/Linting/OutputFormat.cs"
+      - "test/**/Linting/DiagnosticReporterTests.cs"
+
+  - id: Ste100MarkCore-Linting-RuleCodes
+    title: Review of Ste100MarkCore RuleCodes unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/rule-codes.md"
+      - "src/**/Linting/RuleCodes.cs"
+
+  - id: Ste100MarkCore-Linting-RuleCatalog
+    title: Review of Ste100MarkCore RuleCatalog unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/rule-catalog.md"
+      - "src/**/Linting/RuleCatalog.cs"
+      - "test/**/Linting/RuleCatalogTests.cs"
+
+  - id: Ste100MarkCore-Linting-Linter
+    title: Review of Ste100MarkCore Linter unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/design/ste100-mark-core/linting/linter.md"
+      - "src/**/Linting/Linter.cs"
+      - "src/**/Linting/ILintRunContext.cs"
+      - "test/**/Linting/LinterTests.cs"
+      - "test/**/Linting/FakeLintRunContext.cs"
 
   # OTS Items
   - id: OTS-BuildMark
