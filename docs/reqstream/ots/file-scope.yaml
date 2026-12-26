@@ -2,8 +2,10 @@
 # FileScope OTS Software Requirements
 #
 # Requirements for the DemaConsulting.FileScope library, which the Linting subsystem uses to
-# select files from glob patterns, to match profile globs, and to resolve paths against an
-# explicit base folder.
+# select files from glob patterns, to match profile globs, to resolve paths against an
+# explicit base folder, and to read the files through the scope of the caller. FileScope is
+# also part of the public API of the Ste100MarkCore library through the scope overloads of the
+# file methods, so the package accepts a patch-compatible version range of it.
 
 sections:
   - title: OTS Software Requirements
@@ -108,3 +110,20 @@ sections:
               - windows@Load_UncStylePath_IsResolvedWithoutCombiningWithConfigDirectory
               - Load_ProjectDictionaryFile_MergedOverEmbedded
               - Load_AbsoluteDictionaryFilePath_UsedAsIs
+
+          - id: Ste100Mark-OTS-FileScope-ScopeAccess
+            title: >-
+              FileScope shall give a trusted scope that reads the files below a base folder and a
+              contained scope that refuses every path outside its base folder, and shall read the
+              text of a file through the scope.
+            justification: |
+              DemaConsulting.FileScope (Scope.Trusted, Scope.Contained, and Scope.ReadAllText) is the
+              type that a library caller passes to the file methods of the linter. The default scope is
+              trusted, and a host that must not read outside a folder passes a contained scope. Passing
+              tests confirm that a contained scope lints the files inside its folder and refuses a path
+              outside it, and that a trusted scope reads the same text, including a byte order mark and
+              CRLF line ends, as the default access.
+            tags: [ots]
+            tests:
+              - Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
+              - Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess

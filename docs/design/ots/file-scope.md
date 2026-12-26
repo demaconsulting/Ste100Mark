@@ -18,6 +18,10 @@ configuration file. One library defines the glob syntax for every path setting o
   captured once (the working directory, or the configuration file folder), no roots, and no
   operating-system handles; `Scope.BaseDirectory` and `Scope.Resolve(string)` (lexical path
   resolution that throws `PathException`)
+- `Scope.Contained` and `Scope.ReadAllText(string)` - the scope that a
+  library caller passes to the `Scope` overloads of the file methods; a contained scope refuses
+  every path outside its base folder with a `PathException`, and `ReadAllText` reads the text of
+  a file through the scope
 - `PatternList.Of(IEnumerable<string>)` - an ordered pattern list in which a leading `!` marks an
   exclude, the last matching entry wins, and a path that no include matches is not selected
 - `Scope.Glob(PatternList)` - the files below the base folder that the list selects, as
@@ -41,28 +45,35 @@ not limited.
 ### Integration Pattern
 
 The package is consumed as a NuGet package reference in the Ste100MarkCore library project, and the tool project reaches
-it through its project reference to the library, so it is a runtime dependency of the Ste100Mark tool package. The
-reference is a patch-compatible range (`[0.2.1,0.3.0)`) because the package is before version 1.0 and its API can
-change in a minor release; an exact pin in a library package would force every consumer onto one version. A move to the
+it through its project reference to the library, so it is a runtime dependency of the Ste100Mark tool package. It is
+also a dependency of the library package, because `Scope` is part of the public API of the library: the `Linter` has
+`LintFiles` and `LintConfiguredFiles` overloads that take a `Scope`. The reference is a patch-compatible range
+(`[0.2.1,0.3.0)`) and not an exact pin, because the package is before version 1.0 and its API can change in a minor
+release, and because an exact pin in a library package would force every consumer onto one version. A move to the
 next minor version is a reviewed change that updates this document, the OTS requirements, and the verification
 evidence together; the range means a new minor version arrives only as a reviewed pull request. The
 `FileScopeBannedApis` build option of the package is not enabled, because the library uses `System.IO` widely.
 
-`Linter.Run` creates one `Scope.Trusted()` for the working directory and passes it to every step
-of the run, and creates a second trusted scope for the folder of the configuration file, which it
-passes to `LintGlossary.Load`. The scope is the only place where the working directory is read,
-so a later public entry point can take a scope from its caller without a change to the steps.
+Each file method of the `Linter` that does not take a `Scope` (`LintFiles` and `LintConfiguredFiles` with a base
+directory) creates one `Scope.Trusted` for the base directory (the working directory when the caller gives none),
+passes it to the selection, and disposes it at the end of the call. The files are then read with the file system of
+the platform, so the text is the one that any other reader gets. The overloads that take a `Scope` anchor the
+patterns at `Scope.BaseDirectory`, select the files through that scope, and read them with `Scope.ReadAllText`, so a
+caller can pass a contained scope (`Scope.Contained`) that refuses every path outside its base folder; the library
+reports such a refusal as a `LintConfigurationException`, and it does not dispose the scope of the caller. The
+`Linter` constructor creates a trusted scope for the configuration directory and passes it to `LintGlossary.Load`.
+The scope is the only place where the working directory is read.
 `Linter.ResolvePatterns` is the one place that calls `Scope.Glob`. It builds the `PatternList`,
-maps a `PathException` to an `InvalidOperationException` that the run reports as a configuration
+maps a `PathException` to a `LintConfigurationException` that names the problem as a configuration
 error, and fails the run when a diagnostic has the kind `Unreadable` or `Refused`, so that a run
 never reports success for part of a tree that it could not read. The other diagnostic kinds
 (`NoMatch`, `MissingLiteral`, `LinkNotEntered`, `CycleSkipped`, and `DepthLimited`) are ignored:
-the tool reports an empty selection through its own no-files-matched result.
+the library reports an empty selection through its own no-files-matched result.
 
-`LintConfig.Profile` compiles its glob once with `GlobPattern.Parse`, caches the compiled pattern,
-and calls `IsMatch` with the relative path of each file. `LintConfig.Load` validates every
-profile glob when it loads the file. `LintDictionary` resolves the project dictionary file with
-`FsPath.Resolve`.
+A profile of the lint configuration compiles its glob once with `GlobPattern.Parse`, caches the compiled pattern,
+and calls `IsMatch` with the relative path of each file. The `Linter` constructor compiles every profile
+glob of its private copy of the configuration, so a malformed glob fails at construction and not during a run.
+`LintDictionary` resolves the project dictionary file with `FsPath.Resolve`.
 
 The following decisions are recorded here because they set what the tool accepts:
 

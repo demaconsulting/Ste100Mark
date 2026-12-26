@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Text.Json;
+using DemaConsulting.Ste100Mark.Core.Help;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
 // The system tests drive the library through a test host that behaves like the command-line host.
@@ -479,6 +480,51 @@ public sealed class Ste100MarkCoreTests : IDisposable
         Assert.Throws<LintConfigurationException>(() => Linter.FromConfigFile(Path.Combine(_tempDirectory.FullName, "missing.yaml")));
         Assert.Throws<LintConfigurationException>(() => Linter.FromConfigFile(Path.Combine(_tempDirectory.FullName, "broken.yaml")));
         Assert.Throws<LintConfigurationException>(() => new Linter(invalidEntry));
+    }
+
+    /// <summary>
+    ///     Test that one linter built once can be shared by several threads, and that every thread gets
+    ///     the report of a single-threaded run.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Library_SharedLinter_ConcurrentCallsGiveTheSameReport()
+    {
+        // Arrange: one linter and the report of a sequential run
+        var config = new LintConfig();
+        config.Dictionary.UseEmbedded = false;
+        config.Dictionary.Disallow["perform"] =
+            [new DictionarySense { Pos = PartOfSpeech.Verb, Alternatives = ["carry out"] }];
+        var linter = new Linter(config);
+        const string markdown = "# Title\n\nThe crew will perform the check.\n\nThe crew can't wait; it is late.\n";
+        var expected = DiagnosticReporter.Format(linter.Lint(markdown, "docs/shared.md"));
+
+        // Act: lint the same document from several threads at once
+        var reports = new string[16];
+        Parallel.For(0, reports.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 },
+            i => reports[i] = DiagnosticReporter.Format(linter.Lint(markdown, "docs/shared.md")));
+
+        // Assert: every thread gave the report of the sequential run
+        Assert.All(reports, report => Assert.Equal(expected, report));
+    }
+
+    /// <summary>
+    ///     Test that the library ships its own help catalog for the linting concepts, and that a topic
+    ///     of it renders without the host adding anything.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_Help_LibraryCatalog_ListsTheLibraryTopicsAndRendersALibraryCard()
+    {
+        // Arrange: the catalog that the library ships
+        var catalog = Ste100MarkHelp.Catalog;
+
+        // Act: render the card on library use
+        var card = catalog.Find("library");
+        var text = catalog.Render(card!);
+
+        // Assert: the library topics are the roots, and the library card names the entry point
+        Assert.Equal(Ste100MarkHelp.RootIds, catalog.Roots.Select(c => c.Id));
+        Assert.NotNull(card);
+        Assert.Contains("Linter", text, StringComparison.Ordinal);
     }
 
     /// <summary>

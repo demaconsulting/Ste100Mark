@@ -28,6 +28,10 @@ package Ste100MarkDesignViews {
         expose LintingSubsystem;
     }
 
+    view HelpView {
+        expose HelpSubsystem;
+    }
+
     view SelfTestView {
         expose SelfTestSubsystem;
     }

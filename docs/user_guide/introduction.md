@@ -25,6 +25,7 @@ This user guide covers:
 - The built-in `ste100mark help` command
 - Self-validation usage
 - Command-line options and practical examples
+- Using the linter from your own .NET program as the `DemaConsulting.Ste100Mark.Core` library (the Library chapter)
 
 # Continuous Compliance
 
@@ -48,6 +49,9 @@ Install the tool globally using the .NET CLI:
 ```bash
 dotnet tool install -g DemaConsulting.Ste100Mark
 ```
+
+To call the linter from your own .NET program instead, install the `DemaConsulting.Ste100Mark.Core` library. See the
+*Library* chapter of this guide.
 
 # ASD-STE100 Linting
 

@@ -127,3 +127,16 @@ sections:
               - Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne
               - Program_IsExpectedError_ExpectedFailure_ReturnsTrue
               - Program_IsExpectedError_UnexpectedFailure_ReturnsFalse
+
+          - id: Ste100Mark-Program-LintReportParity
+            title: >-
+              The Program class shall run a lint by creating a linter of the library with the options of
+              the command line, shall write the report that the library formats from the result and no
+              other report text, and shall set the exit code from the outcome of the result.
+            justification: |
+              The tool must give the same report and the same pass or fail decision as every other host of
+              the library. If the Program class formatted the report or decided the exit code itself, the
+              tool and the library could disagree, so it hands both to the library.
+            tests:
+              - Program_Run_ReportFormats_EqualCoreDiagnosticReporterOutput
+              - Program_Run_ExitCode_EqualsLibraryOutcome

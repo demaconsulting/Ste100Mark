@@ -4,12 +4,14 @@
 
 #### Purpose
 
-`LintConfig` and its supporting types model the `.ste100mark.yaml` schema and provide the
-configuration behaviors the subsystem needs at runtime: loading YAML into typed objects and
-resolving the effective `LintMode`, `RulesConfig`, and per-file dictionary allowances for a
-file. Document-type-scoped tuning (for example, a requirements folder that legitimately uses
-"shall") is expressed through `Profiles`, whose deltas are layered over the global `Rules` and
-`Dictionary` settings rather than duplicating the whole configuration file per document type.
+`LintConfig` and its supporting types are the public configuration model of the library. They model
+the `.ste100mark.yaml` schema, so that a host builds the configuration in code or loads it from a YAML
+file or from YAML text with the same result, and they provide the configuration behaviors the
+subsystem needs at runtime: resolving the effective `LintMode`, `RulesConfig`, and per-file dictionary
+allowances for a file. Document-type-scoped tuning (for example, a requirements folder that
+legitimately uses "shall") is expressed through `Profiles`, whose deltas are layered over the global
+`Rules` and `Dictionary` settings rather than duplicating the whole configuration file per document
+type. The model, its section types, and the loaders are part of the public API of the library.
 
 > **Dictionary notice:** The `dictionary.file` setting is how projects provide your
 > organization's licensed ASD-STE100 dictionary when true ASD-STE100 Issue 9 compliance is
@@ -17,6 +19,10 @@ file. Document-type-scoped tuning (for example, a requirements folder that legit
 > treated as the official ASD-STE100 Part 2 Dictionary.
 
 #### Data Model
+
+The section types are public, sealed, mutable classes (plain data), declared in `LintConfigSections.cs`.
+The YAML keys are unchanged, and the default of every property is the default of the YAML file. A
+`null` collection or section that a caller assigns is treated as empty or as the defaults.
 
 **LintMode**: enum - selects the sentence-length profile applied to a file.
 
@@ -35,7 +41,7 @@ file. Document-type-scoped tuning (for example, a requirements folder that legit
 - `ComplexVerb`: `Severity` - advisory complex-verb (perfect/modal-perfect tense) severity;
   default `Warn`.
 - `IngForm`: `Severity` - advisory `-ing` form severity; default `Warn`.
-- `WithOverrides(RulesOverride? overrideValues)`: `RulesConfig` - returns a copy of this
+- `WithOverrides(RulesOverride? overrideValues)`: `RulesConfig` - internal; returns a copy of this
   instance with every non-null field of `overrideValues` applied on top; fields left `null` in
   `overrideValues` keep this instance's value. Used by `LintConfig.ResolveRules` to layer a
   matching profile's rule delta over the global rules.
@@ -54,24 +60,23 @@ section. Unlike the global `DictionaryConfig`, a profile cannot supply its own `
 identical project-wide; a profile can only layer additional allowances on top of it for the
 files it matches.
 
-- `Allow`: `List<string>?` - additional terms allowed for matching files, unioned with the
+- `Allow`: `IList<string>` - additional terms allowed for matching files, unioned with the
   global `DictionaryConfig.Allow`.
-- `Ignore`: `List<string>?` - additional terms ignored for matching files, unioned with the
+- `Ignore`: `IList<string>` - additional terms ignored for matching files, unioned with the
   global `DictionaryConfig.Ignore`. Applied identically to `Allow`.
-- `AllowInPhrase`: `List<string>?` - additional phrase-scoped allowances for matching files,
+- `AllowInPhrase`: `IList<string>` - additional phrase-scoped allowances for matching files,
   unioned with the global `DictionaryConfig.AllowInPhrase`.
 
 **Profile**: glob-scoped mode/rules/dictionary tuning entry (the `profiles:` list item type).
 
-- `Glob`: `string` - one glob pattern relative to the current working directory, written with `/`.
-  It has the glob syntax of FileScope: `*`, `**`, `?`, and `[...]` classes, names compared ignoring
-  case, dot files matched like any other, and no folder shorthand (`docs/**`, not `docs/`). A
-  malformed, empty, rooted (a drive, UNC, or root), or drive-relative glob is invalid. A leading
-  `!` is a literal character here, as before, so such a profile never matches.
-- `Matches(relativeFilePath)`: `bool` - compiles `Glob` once with `GlobPattern.Parse`, caches the
-  compiled pattern together with the glob text it came from, rejects an invalid glob with an
-  `InvalidOperationException`, and tests the path text in memory. It reads no file system. The
-  compile step also runs when a configuration is built in code, without `Load`.
+- `Glob`: `string` - one glob pattern relative to the base directory of the lint run, written with
+  `/`. It has the glob syntax of FileScope: `*`, `**`, `?`, and `[...]` classes, names compared
+  ignoring case, dot files matched like any other, and no folder shorthand (`docs/**`, not `docs/`).
+  A malformed, empty, rooted (a drive, UNC, or root), or drive-relative glob is invalid. A leading
+  `!` is a literal character here, so such a profile never matches.
+- `Matches(relativeFilePath)`: `bool` - internal; compiles `Glob` once with `GlobPattern.Parse`,
+  caches the compiled pattern together with the glob text it came from, rejects an invalid glob with
+  a `LintConfigurationException`, and tests the path text in memory. It reads no file system.
 - `Mode`: `LintMode?` - writing mode to apply when `Glob` matches, or `null` to leave mode
   resolution to `DefaultMode` or another matching profile.
 - `Rules`: `RulesOverride?` - partial rule-tuning delta applied for files matching `Glob`, or
@@ -81,65 +86,107 @@ files it matches.
 
 **DictionaryConfig**: global dictionary merge settings.
 
-- `File`: `string?` - optional project dictionary file path.
-- `Disallow`: `Dictionary<string, List<DictionarySenseYaml>>?` - inline disallowed terms and
-  their POS-tagged sense list(s).
-- `Allow`: `List<string>?` - terms to remove from the effective dictionary, project-wide.
-- `Ignore`: `List<string>?` - terms excluded for documentation clarity but removed the same
+- `File`: `string?` - optional project dictionary file path, relative to the configuration
+  directory or absolute.
+- `Disallow`: `IDictionary<string, List<DictionarySense>>` - inline disallowed terms and their
+  POS-tagged sense list(s). `DictionarySense` is a public record with `Pos` (`PartOfSpeech`),
+  `Alternatives`, and `Note`; the `PartOfSpeech` value `Determiner` is for the resolver only and is
+  rejected in a configuration.
+- `Allow`: `IList<string>` - terms to remove from the effective dictionary, project-wide.
+- `Ignore`: `IList<string>` - terms excluded for documentation clarity but removed the same
   way as `Allow`.
-- `AllowInPhrase`: `List<string>?` - phrases within which a disallowed term match is
+- `AllowInPhrase`: `IList<string>` - phrases within which a disallowed term match is
   suppressed, without suppressing the same term elsewhere in the segment; unlike `Allow`/
   `Ignore`, does not remove the term from the effective dictionary project-wide.
 - `UseEmbedded`: `bool` - default `true`; disables the embedded illustrative baseline when
   `false`.
 - `MatchWordForms`: `bool` - default `true`; when `false`, `DictionaryChecker` matches only the
   exact dictionary spelling and skips generated inflected forms (see `WordFormInflector`).
-- `Enabled`: `bool` - default `true`; when `false`, `Linter.RunCore` skips loading a dictionary
+- `Enabled`: `bool` - default `true`; when `false`, `Linter` skips loading a dictionary
   entirely and does not run `DictionaryChecker`, disabling the `STE100-DICT` check project-wide
   without requiring any dictionary source. Distinct from `UseEmbedded`, which only removes the
   embedded baseline while the check itself still runs against any remaining sources.
-- `GlossaryFile`, `DeprecatedFile`: `object?` - one path or glob, or a list of them (a mapping
-  is an error), read by `LintGlossary`. `DictionaryConfig.NormalizePathList` converts the value to
-  a list of strings.
-- `GlossaryMode`: `GlossaryModeSetting` (`Hard` or `Soft`) - default `Hard`; any other value is an
-  error.
-- `Glossary`: `Dictionary<string, object?>?` - inline approved entries, in the same shape as a
-  glossary file.
+- `GlossaryFiles`, `DeprecatedFiles`: `IList<string>` - paths or globs read by `LintGlossary`. The
+  YAML keys are `glossary-file` and `deprecated-file`, each a single path or a list of paths (a
+  mapping is an error).
+- `GlossaryMode`: `GlossaryModeSetting` (`Hard` or `Soft`) - default `Hard`; any other value in the
+  YAML is an error.
+- `Glossary`: `IDictionary<string, GlossaryEntry>` - inline approved entries keyed by term.
+- `DeferredError`: `LintConfigurationException?` - internal; the first shape error that was found
+  in the glossary keys while the YAML was loaded. The glossary loader raises it only when the
+  dictionary check is enabled, so a configuration that switches the check off never fails because
+  of those keys.
+
+**GlossaryEntry**: public class for one inline approved term.
+
+- `Definition`: `string` - required and not empty; the loader rejects an empty definition.
+- `PartsOfSpeech`: `IList<GlossaryPartOfSpeech>` - default `Noun` when empty; `GlossaryPartOfSpeech`
+  is `Noun`, `Verb`, `Adjective`, `Adverb`, or `ProperNoun`.
+- `Variants`: `IList<string>` - other spellings of the term.
+- `Visible`: `bool` - default `true`.
 
 **LintConfig**: root configuration class.
 
-- `Include`: `List<string>` - default empty; treated by `Linter` as `**/*.md` when empty. An entry
+- `DefaultFileName`: `const string` - `.ste100mark.yaml`, the file name that `Linter.FromDirectory`
+  looks for.
+- `DefaultIncludePattern`: `internal const string` - `**/*.md`, used when `Include` is empty.
+- `Include`: `IList<string>` - default empty; treated by `Linter` as `**/*.md` when empty. An entry
   that starts with `!` is an exclusion in the order of the list.
-- `Exclude`: `List<string>` - exclusion globs. `Linter` appends them after every include, so an
+- `Exclude`: `IList<string>` - exclusion globs. `Linter` appends them after every include, so an
   exclusion always wins. An entry must not start with `!`.
 - `DefaultMode`: `LintMode` - default `Descriptive`.
-- `Profiles`: `List<Profile>` - glob-scoped mode/rules/dictionary tuning, evaluated in
+- `Profiles`: `IList<Profile>` - glob-scoped mode/rules/dictionary tuning, evaluated in
   declaration order (see Key Methods for the distinct first-match-wins vs. layered-merge
   resolution rules).
 - `Rules`: `RulesConfig` - global rule tuning; defaults to a new `RulesConfig` instance.
-- `Dictionary`: `DictionaryConfig?` - optional global dictionary configuration.
+- `Dictionary`: `DictionaryConfig` - global dictionary configuration; defaults to a new instance.
+- `SourcePath`: `string?` - internal; the path or name that the configuration was loaded from, used in
+  messages and to label inline glossary entries; `null` when it was built in code.
+
+**YAML binding shapes**: the internal classes `LintConfigYaml`, `ProfileYaml`,
+`DictionaryOverrideYaml`, `DictionaryConfigYaml`, and `DictionarySenseYaml` in `LintConfigYaml.cs`.
+YamlDotNet fills them by reflection, and `ToModel` and `CopyTo` map them into the public model. They
+are separate from the public model so that the public types have typed members and documented
+defaults, while the YAML keys stay as they were. `DictionarySenseYaml` is also the binding shape of
+the dictionary files that `LintDictionary` reads.
 
 #### Key Methods
 
-**Load**: Parses a YAML configuration file or returns all defaults.
+**FromFile**: Loads a configuration from a YAML file.
 
-- *Parameters*: `string? path` - resolved configuration path, or `null` when no file was
-  found.
-- *Returns*: `LintConfig` - fully populated configuration object.
-- *Preconditions*: None.
-- *Postconditions*: Returns built-in defaults when `path` is `null` or the YAML file is
-  empty/comment only; otherwise returns the deserialized file content merged with type
-  defaults.
+- *Parameters*: `string path` - the file, absolute or relative to the current directory.
+- *Returns*: `LintConfig` - a new, fully populated configuration.
+- *Preconditions*: `path` is not null or empty.
+- *Postconditions*: An empty or comment-only file gives the defaults. Relative paths inside the
+  file are not resolved here; they resolve against `LinterOptions.ConfigDirectory` when a `Linter` is
+  created. Every call returns an independent instance.
 
-Uses YamlDotNet with the hyphenated naming convention and `IgnoreUnmatchedProperties`.
-`Load` treats `null` as "no configuration file resolved" rather than an error. After it
-deserializes the file, `Load` compiles every profile glob, so that a malformed, empty, or rooted
-glob is an `InvalidOperationException` that names the configuration file and the glob, and is not
-a profile that silently never matches.
+**FromYaml**: Loads a configuration from YAML text.
+
+- *Parameters*: `string yaml` - the text; `string? sourceName` - an optional name for messages and
+  for the `FilePath` of a failure.
+- *Returns*: `LintConfig`.
+- *Preconditions*: `yaml` is not null.
+- *Postconditions*: An empty string gives the defaults. No file is read.
+
+`Load` is the internal common path: it treats a `null` path as "no configuration file resolved" and
+returns the defaults, throws when the file does not exist, and otherwise calls the parser. The parser
+uses YamlDotNet with the hyphenated naming convention and `IgnoreUnmatchedProperties`, deserializes into
+`LintConfigYaml`, maps it into the public model with `ToModel`, and then compiles every profile glob, so
+that a malformed, empty, or rooted glob is reported when the configuration is loaded with the source
+named, and is not a profile that silently never matches.
+
+**Snapshot**: Creates a deep, independent copy of the configuration, internal.
+
+- *Returns*: `LintConfig` - a copy with every collection and section copied (a `null` collection or
+  section counts as empty or as the defaults) and every profile glob compiled.
+- *Postconditions*: `Linter` works on the snapshot, so later edits to the object of the caller never
+  change an existing linter, and the compiled globs are never written again, so concurrent readers
+  need no lock.
 
 **ResolveMode**: Resolves the effective mode for one file path.
 
-- *Parameters*: `string relativeFilePath` - file path relative to the current working directory,
+- *Parameters*: `string relativeFilePath` - file path relative to the base directory of the run,
   using forward slashes.
 - *Returns*: `LintMode` - the first matching profile's mode, or `DefaultMode`.
 - *Preconditions*: `relativeFilePath` is not null.
@@ -151,7 +198,7 @@ a profile that silently never matches.
 
 **ResolveRules**: Resolves the effective `RulesConfig` for one file path.
 
-- *Parameters*: `string relativeFilePath` - file path relative to the current working directory.
+- *Parameters*: `string relativeFilePath` - file path relative to the base directory of the run.
 - *Returns*: `RulesConfig` - the global `Rules`, layered with every matching profile's
   `Rules` delta.
 - *Preconditions*: `relativeFilePath` is not null.
@@ -165,7 +212,7 @@ a profile that silently never matches.
 **ResolveAllowedTerms**: Resolves the additional dictionary allow/ignore terms for one file
 path.
 
-- *Parameters*: `string relativeFilePath` - file path relative to the current working directory.
+- *Parameters*: `string relativeFilePath` - file path relative to the base directory of the run.
 - *Returns*: `IReadOnlyCollection<string>` - the global `Dictionary.Allow`/`Dictionary.Ignore`
   terms, unioned with the `Dictionary.Allow`/`Dictionary.Ignore` terms of every matching
   profile, case-insensitively de-duplicated.
@@ -176,7 +223,7 @@ path.
 
 **ResolveAllowedPhrases**: Resolves the phrase-scoped dictionary allowances for one file path.
 
-- *Parameters*: `string relativeFilePath` - file path relative to the current working directory.
+- *Parameters*: `string relativeFilePath` - file path relative to the base directory of the run.
 - *Returns*: `IReadOnlyCollection<string>` - the global `Dictionary.AllowInPhrase` phrases,
   unioned with the `Dictionary.AllowInPhrase` phrases of every matching profile,
   case-insensitively de-duplicated.
@@ -189,7 +236,7 @@ path.
 
 **ResolveAllowedPhraseKey**: Identifies which sources contribute explicit phrases to one file.
 
-- *Parameters*: `string relativeFilePath` - file path relative to the current working directory.
+- *Parameters*: `string relativeFilePath` - file path relative to the base directory of the run.
 - *Returns*: `string` - the comma-separated zero-based indexes of the matching profiles that
   carry `AllowInPhrase` entries (empty when only the global list applies).
 - *Postconditions*: Two files with the same key have the same `ResolveAllowedPhrases` result,
@@ -200,24 +247,33 @@ profile, so each glob is evaluated independently.
 
 #### Error Handling
 
-`Load` throws `InvalidOperationException` when `path` is non-null but the file does not
-exist, when YamlDotNet fails to parse the file, or when a profile glob is invalid. `ResolveMode`,
-`ResolveRules`, `ResolveAllowedTerms`, and `ResolveAllowedPhrases` throw the same
-`InvalidOperationException` for an invalid profile glob when the configuration was built without
-`Load`; `ArgumentNullException` propagates for a null path.
+`FromFile` and `FromYaml` raise `LintConfigurationException` when the file does not exist, cannot be
+read, is not valid YAML, has a value of the wrong type (including a glossary key of the wrong shape
+when the dictionary check is enabled), or has an invalid profile glob. The parser wraps every
+YamlDotNet failure, so a host has one exception type to catch. A YAML parse error carries the path or
+source name, the line, and the column in `FilePath`, `Line`, and `Column`; the message names the file
+or the source. `FromFile` and `FromYaml` reject a null or empty argument with `ArgumentNullException`
+or `ArgumentException`. The `Resolve*` methods and `Matches` raise the same
+`LintConfigurationException` for an invalid profile glob when a configuration was never snapshotted,
+and `ArgumentNullException` propagates for a null path. A `LintConfig` is plain mutable data and is not
+thread-safe while it is edited.
 
 #### Dependencies
 
+- **LintConfigurationException** - the exception type for every configuration problem.
 - **YamlDotNet** - `DeserializerBuilder`, `HyphenatedNamingConvention`, and YAML binding.
 - **FileScope** (OTS) - `GlobPattern` for the profile glob match, and `FsPath.Classify` to refuse a
   rooted glob; see *FileScope*.
+- **LintGlossary** - parses the inline glossary entries of the YAML into the public entry form.
 - **Severity** - advisory severity configuration.
 - **.NET BCL** - file-system access through `File`.
 
 #### Callers
 
-- **Linter** - loads the configuration and resolves each file's lint mode, effective rules,
-  and per-file dictionary allowances.
+- **Linter** - loads the configuration (the factory methods and the constructor), copies it, and
+  resolves each file's lint mode, effective rules, and per-file dictionary allowances.
+- **Library hosts** - build a `LintConfig` in code, or load one with `FromFile` or `FromYaml`.
 - **LintDictionary** - consumes the global `DictionaryConfig` during dictionary merge.
+- **LintGlossary** - consumes the inline glossary entries and the glossary and deprecated-term paths.
 - **DictionaryChecker** - consumes the per-file `ResolveAllowedTerms`/`ResolveAllowedPhrases`
   results as `extraAllowedTerms`/`allowedPhrases`.

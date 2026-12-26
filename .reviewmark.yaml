@@ -14,7 +14,9 @@ needs-review:
   - "docs/verification/**/*.md"   # Verification documentation files
   - "docs/user_guide/**/*.md"     # User guide documentation
   - "docs/sysml2/**/*.sysml"      # SysML2 architecture model
-  - "src/**/Help/**"               # Built-in help cards
+  - "src/**/Help/**"               # Built-in help cards (library and tool)
+  - "src/DemaConsulting.Ste100Mark.Core/README.md"                   # Library package README
+  - "src/DemaConsulting.Ste100Mark.Core/ApiMark/LibraryDescription.md"  # Landing text of the library API reference
   - "!**/obj/**"                  # Exclude build output
   - "!**/bin/**"                  # Exclude build output
   - "!node_modules/**"            # Exclude npm dependencies
@@ -141,7 +143,7 @@ reviews:
       - "docs/design/ste100-mark/cli/help-command.md"
       - "docs/verification/ste100-mark/cli/help-command.md"
       - "src/**/Cli/HelpCommand.cs"
-      - "src/**/Help/**"
+      - "src/DemaConsulting.Ste100Mark/Help/**"
       - "test/**/Cli/HelpCommandTests.cs"
       - "test/DemaConsulting.Ste100Mark.Tests/HelpIndexAssert.cs"
 
@@ -211,6 +213,9 @@ reviews:
       - "docs/verification/ste100-mark-core.md"
       - "test/**/Ste100MarkCoreTests.cs"
       - "test/DemaConsulting.Ste100Mark.Core.Tests/AssemblyInfo.cs"
+      - "test/DemaConsulting.Ste100Mark.Core.Tests/GlobalUsings.cs"
+      - "src/DemaConsulting.Ste100Mark.Core/README.md"
+      - "src/DemaConsulting.Ste100Mark.Core/ApiMark/LibraryDescription.md"
 
   - id: Ste100MarkCore-Design
     title: Review of Ste100MarkCore architectural and design consistency
@@ -250,6 +255,7 @@ reviews:
       - "docs/reqstream/ste100-mark-core/linting.yaml"
       - "docs/design/ste100-mark-core/linting.md"
       - "docs/verification/ste100-mark-core/linting.md"
+      - "src/**/Linting/NamespaceDoc.cs"
       - "test/**/Linting/FixedPartOfSpeechResolver.cs"
 
   - id: Ste100MarkCore-Linting-Severity
@@ -285,9 +291,13 @@ reviews:
       - docs/reqstream/ste100-mark-core/linting.yaml
       - docs/verification/ste100-mark-core/linting.md
     paths:
+      - "docs/reqstream/ste100-mark-core/linting/lint-config.yaml"
       - "docs/design/ste100-mark-core/linting/lint-config.md"
       - "src/**/Linting/LintConfig.cs"
+      - "src/**/Linting/LintConfigSections.cs"
+      - "src/**/Linting/LintConfigYaml.cs"
       - "test/**/Linting/LintConfigTests.cs"
+      - "test/**/Linting/LintConfigApiTests.cs"
 
   - id: Ste100MarkCore-Linting-LintDictionary
     title: Review of Ste100MarkCore LintDictionary unit implementation
@@ -449,9 +459,11 @@ reviews:
       - docs/reqstream/ste100-mark-core/linting.yaml
       - docs/verification/ste100-mark-core/linting.md
     paths:
+      - "docs/reqstream/ste100-mark-core/linting/diagnostic-reporter.yaml"
       - "docs/design/ste100-mark-core/linting/diagnostic-reporter.md"
       - "src/**/Linting/DiagnosticReporter.cs"
       - "src/**/Linting/OutputFormat.cs"
+      - "src/**/Linting/ReportOptions.cs"
       - "test/**/Linting/DiagnosticReporterTests.cs"
 
   - id: Ste100MarkCore-Linting-RuleCodes
@@ -488,13 +500,65 @@ reviews:
       - docs/reqstream/ste100-mark-core/linting.yaml
       - docs/verification/ste100-mark-core/linting.md
     paths:
+      - "docs/reqstream/ste100-mark-core/linting/linter.yaml"
       - "docs/design/ste100-mark-core/linting/linter.md"
       - "src/**/Linting/Linter.cs"
-      - "src/**/Linting/ILintRunContext.cs"
+      - "src/**/Linting/LinterOptions.cs"
+      - "src/**/Linting/LintResult.cs"
       - "test/**/Linting/LinterTests.cs"
-      - "test/**/Linting/FakeLintRunContext.cs"
+      - "test/**/Linting/LinterLibraryTests.cs"
+      - "test/**/Linting/LintResultTests.cs"
+      - "test/**/Linting/LintRunHost.cs"
+
+  - id: Ste100MarkCore-Linting-LintConfigurationException
+    title: Review of Ste100MarkCore LintConfigurationException unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/reqstream/ste100-mark-core/linting/lint-configuration-exception.yaml"
+      - "docs/design/ste100-mark-core/linting/lint-configuration-exception.md"
+      - "src/**/Linting/LintConfigurationException.cs"
+
+  # Ste100MarkCore - Help
+  - id: Ste100MarkCore-Help
+    title: Review of Ste100MarkCore Help subsystem architecture and interfaces
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+    paths:
+      - "docs/reqstream/ste100-mark-core/help.yaml"
+      - "docs/design/ste100-mark-core/help.md"
+      - "docs/verification/ste100-mark-core/help.md"
+      - "src/**/Help/NamespaceDoc.cs"
+
+  - id: Ste100MarkCore-Help-Ste100MarkHelp
+    title: Review of Ste100MarkCore Ste100MarkHelp unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/help.md
+      - docs/reqstream/ste100-mark-core/help.yaml
+      - docs/verification/ste100-mark-core/help.md
+    paths:
+      - "docs/reqstream/ste100-mark-core/help/ste100-mark-help.yaml"
+      - "docs/design/ste100-mark-core/help/ste100-mark-help.md"
+      - "src/DemaConsulting.Ste100Mark.Core/Help/Ste100MarkHelp.cs"
+      - "src/DemaConsulting.Ste100Mark.Core/Help/HelpTags.cs"
+      - "src/DemaConsulting.Ste100Mark.Core/Help/Cards/**"
+      - "test/**/Help/Ste100MarkHelpTests.cs"
 
   # OTS Items
+  - id: OTS-ApiMark
+    title: Review of ApiMark OTS verification evidence
+    paths:
+      - "docs/reqstream/ots/tools/apimark.yaml"
+      - "docs/design/ots/tools/apimark.md"
+      - "docs/verification/ots/tools/apimark.md"
+
   - id: OTS-BuildMark
     title: Review of BuildMark OTS verification evidence
     paths:

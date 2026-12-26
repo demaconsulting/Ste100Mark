@@ -7,7 +7,7 @@ used by the Ste100Mark.
 
 Each OTS item is verified according to its category:
 
-- **Runtime OTS items** ship with the tool and are verified by its tests, which use the real
+- **Runtime OTS items** ship with the tool and the library and are verified by their tests, which use the real
   packages (none of them has a self-validation suite of its own)
 - **OTS tools** never ship and are verified by the evidence they produce in CI: their own
   self-validation results (where the tool supports `--validate`), FileAssert assertions on the
@@ -18,7 +18,7 @@ Internal OTS design is out of scope; only integration and usage evidence is docu
 ## Runtime OTS Items
 
 - FileScope (*file-scope.md*) — file selection and path resolution library
-- HelpCards (*help-cards.md*) — built-in help library
+- HelpCards (*help-cards.md*) — help library for the tool and the library
 - PartOfSpeech (*part-of-speech.md*) — part-of-speech tagging library
 - TestResults (*test-results.md*) — test results library
 - YamlDotNet (*yamldotnet.md*) — YAML parsing library
@@ -27,6 +27,7 @@ Internal OTS design is out of scope; only integration and usage evidence is docu
 
 The verification evidence of the OTS tools is in `ots/tools/`:
 
+- ApiMark (*apimark.md*) — API reference generation and documentation enforcement tool
 - BuildMark (*buildmark.md*) — build-notes documentation tool
 - CanvasNet (*canvasnet.md*) — diagram rendering Pandoc filter and image tool
 - FileAssert (*fileassert.md*) — document assertion tool

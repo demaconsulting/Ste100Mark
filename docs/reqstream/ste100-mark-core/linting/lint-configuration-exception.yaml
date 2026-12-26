@@ -1,0 +1,46 @@
+---
+# Software Unit Requirements for the LintConfigurationException Class
+#
+# The LintConfigurationException unit is the one exception type that the library raises for a problem
+# that the caller or the user can correct in a configuration, a dictionary, a glossary, or a file
+# pattern. Argument errors and cancellation use the standard exception types and are not part of it.
+
+sections:
+  - title: Ste100MarkCore Requirements
+    sections:
+      - title: Linting Subsystem Requirements
+        sections:
+          - title: LintConfigurationException Unit Requirements
+            requirements:
+              - id: Ste100MarkCore-LintConfigurationException-Contract
+                title: >-
+                  The LintConfigurationException class shall be the exception that the library raises for
+                  a missing or malformed configuration file, an invalid profile glob, a dictionary or
+                  glossary file problem, a glossary conflict, and a malformed file pattern, with a message
+                  that describes the problem.
+                justification: |
+                  A host that loads user-written files catches one type for every fault that the user can
+                  fix, and shows the message. Other exception types then mean a defect or a bad call.
+                tests:
+                  - Linter_Creation_ConfigurationProblems_ThrowLintConfigurationException
+                  - Linter_Constructor_InvalidProfileGlobBuiltInCode_ThrowsAtCreation
+                  - Linter_LintFiles_MalformedPattern_ThrowsLintConfigurationException
+                  - Linter_LintConfiguredFiles_ExcludeStartingWithBang_ThrowsLintConfigurationException
+                  - Load_NonExistentPath_ThrowsLintConfigurationException
+                  - Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile
+                  - Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException
+                  - Load_GlossaryModeInvalid_ThrowsLintConfigurationException
+
+              - id: Ste100MarkCore-LintConfigurationException-Location
+                title: >-
+                  The LintConfigurationException class shall carry the path of the file, the line, and the
+                  column of the problem where the library knows them, and shall leave them empty where it
+                  does not.
+                justification: |
+                  A host that shows the fault to a user points to the file and the line instead of only
+                  quoting the message, and it must be able to tell that a location is not known.
+                tests:
+                  - LintConfig_FromYaml_MalformedText_ThrowsWithSourceNameAndPosition
+                  - Load_NonExistentPath_ThrowsLintConfigurationException
+                  - Load_MalformedYaml_ThrowsLintConfigurationException
+                  - Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException

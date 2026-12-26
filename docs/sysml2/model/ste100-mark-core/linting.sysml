@@ -16,11 +16,12 @@ package Ste100MarkCore_LintingSubsystem {
     public import Ste100MarkCore_DiagnosticReporter::*;
     public import Ste100MarkCore_RuleCodes::*;
     public import Ste100MarkCore_RuleCatalog::*;
+    public import Ste100MarkCore_LintConfigurationException::*;
     public import Ste100MarkCore_Linter::*;
     private import SoftwareItemMetadata::*;
 
     part def LintingSubsystem {
-        doc /* Markdown linting, configuration, dictionary merge, and diagnostic reporting. */
+        doc /* Markdown linting through the public Linter API: configuration in code or from YAML, dictionary merge, results with an outcome, and diagnostic reporting. */
 
         metadata info : SoftwareInfo {
             designFiles = ("docs/design/ste100-mark-core/linting.md");
@@ -45,6 +46,7 @@ package Ste100MarkCore_LintingSubsystem {
         part diagnosticReporter : DiagnosticReporter;
         part ruleCodes : RuleCodes;
         part ruleCatalog : RuleCatalog;
+        part lintConfigurationException : LintConfigurationException;
         part linter : Linter;
     }
 }

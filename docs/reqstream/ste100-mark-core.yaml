@@ -3,11 +3,14 @@
 #
 # PURPOSE:
 # - Define system-level requirements for the Ste100MarkCore library: the lint engine that the
-#   Ste100Mark command-line tool hosts
+#   Ste100Mark command-line tool uses, published as the NuGet package DemaConsulting.Ste100Mark.Core
+#   so that any .NET application can lint Markdown in process
 # - Derive them from the lint requirements of the Ste100Mark system, which needs this behavior
-#   from the library and links to these requirements as children
-# - Validate them through system tests that lint real Markdown files through the library entry
-#   point (see Ste100MarkCoreTests.cs), with a test host in place of the command line
+#   from the library and links to these requirements as children, and from the need of a .NET
+#   developer to call the linter without running a subprocess (the library requirements)
+# - Validate them through system tests that lint Markdown strings and real Markdown files through
+#   the public API of the library (see Ste100MarkCoreTests.cs), with a test host in place of the
+#   command line where the command-line behavior is the subject
 
 sections:
   - title: Ste100MarkCore Requirements
@@ -189,3 +192,152 @@ sections:
           - Ste100MarkCore-Linting-RuleCatalog
         tests:
           - Ste100MarkCore_RuleCatalog_ToJson_ListsRuleCodesAsJsonArray
+
+      - id: Ste100MarkCore-System-LibraryConfiguration
+        title: >-
+          The library shall let a .NET application build the lint configuration in code or load it
+          from a YAML file or from YAML text, with the same results either way.
+        justification: |
+          A developer who calls the linter from an application needs to choose where the settings
+          come from. A program that owns its own settings builds them in code, and a project that
+          already has a `.ste100mark.yaml` file loads it. If the two routes gave different results,
+          the same project would pass in one host and fail in another, so every setting of the file
+          must also exist in code.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-CodeConfiguration
+          - Ste100MarkCore-Linting-YamlConfiguration
+        tests:
+          - Ste100MarkCore_Library_StringLintedWithCodeConfiguration_ReportsFindingsAndOutcome
+          - Ste100MarkCore_Library_FilesLintedWithYamlConfiguration_ReportsSelectedFilesAsJson
+
+      - id: Ste100MarkCore-System-LintStrings
+        title: >-
+          The library shall lint Markdown text that is held in memory, with an optional display
+          path that names the text in the findings, and return the findings to the caller.
+        justification: |
+          An editor, a web service, or a build step often holds the text that it checks in memory
+          and has no file to give the linter. The caller also needs findings that name the text,
+          so that it can show each finding next to the right document.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-LintStrings
+        tests:
+          - Ste100MarkCore_Library_StringLintedWithCodeConfiguration_ReportsFindingsAndOutcome
+
+      - id: Ste100MarkCore-System-LintFiles
+        title: >-
+          The library shall lint explicit file paths and the file selection of the configuration,
+          relative to a base directory chosen by the caller, shall stop when the caller cancels the
+          run, and shall let the caller supply the scope that reads the files.
+        justification: |
+          A host that lints a project needs the same file selection as the command-line tool, but
+          from any folder and not only from the current directory of the process. A long run in a
+          server or an editor must stop when the user cancels it, and a host that must not read
+          outside a folder needs to give the linter a scope that enforces the limit.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-LintFiles
+        tests:
+          - Ste100MarkCore_Library_FilesLintedWithYamlConfiguration_ReportsSelectedFilesAsJson
+          - Ste100MarkCore_FileSelection_PositionalGlob_ChecksMatchingFilesOnly
+
+      - id: Ste100MarkCore-System-ReportParity
+        title: >-
+          The library shall write the text report and the JSON reports of a lint run from one code
+          path, so that a library caller gets exactly the report that the command-line tool writes.
+        justification: |
+          A host that shows or stores the report must be able to rely on the same text and the same
+          JSON schema that the tool gives to CI systems. If the tool and the library formatted the
+          report separately, the two outputs could drift apart, and a consumer of one would break
+          on the other. One code path for both makes that impossible.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-ReportParity
+        tests:
+          - Ste100MarkCore_Reporting_TextFormat_WritesFindingLinesAndSummary
+          - Ste100MarkCore_Reporting_JsonFormat_WritesSingleDocumentListingCheckedFiles
+          - Ste100MarkCore_Library_FilesLintedWithYamlConfiguration_ReportsSelectedFilesAsJson
+
+      - id: Ste100MarkCore-System-Outcome
+        title: >-
+          The library shall give the host the pass or fail decision of a lint run, with the counts
+          of errors and warnings, so that the host can reproduce the exit status of the
+          command-line tool for error findings, strict mode, and an empty file selection.
+        justification: |
+          A host that gates a build or a commit on the result must not repeat the rules for strict
+          mode and for an empty selection. The library already decides them for the tool, so it
+          gives the same decision to every host, and the decision cannot differ between the tool
+          and an application that calls the library.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-Outcome
+        tests:
+          - Ste100MarkCore_ExitStatus_ErrorFinding_ReturnsFailure
+          - Ste100MarkCore_ExitStatus_WarnFindingWithoutStrict_Succeeds
+          - Ste100MarkCore_ExitStatus_WarnFindingWithStrict_ReturnsFailure
+          - Ste100MarkCore_FileSelection_NoMatchingFiles_ReturnsNoFilesMatchedExitCode
+
+      - id: Ste100MarkCore-System-ConfigurationErrors
+        title: >-
+          The library shall report a problem in the configuration, the dictionary, the glossary, or
+          a file pattern as one documented exception type that carries the file, the line, and the
+          column where they are known.
+        justification: |
+          A host that loads user-written files must be able to catch the failures that the user
+          can correct with one handler, and show the user where the fault is. A mix of exception
+          types forces the host to guess which failures are the fault of the input and which are
+          defects, and a bare message hides the location of the fault.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-ConfigurationErrors
+        tests:
+          - Ste100MarkCore_Library_InvalidConfiguration_ThrowsLintConfigurationException
+
+      - id: Ste100MarkCore-System-ThreadSafeReuse
+        title: >-
+          The library shall let one constructed linter be shared and reused by several threads at
+          the same time, with every call giving the result of a single-threaded run.
+        justification: |
+          Building a linter loads the dictionary and the glossary, and the first dictionary check
+          loads the part-of-speech data. A server or an editor that lints many documents must build
+          the linter once and share it, which it can do only if the linter does not change after
+          it is built and parallel calls do not disturb each other.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-ThreadSafeReuse
+        tests:
+          - Ste100MarkCore_Library_SharedLinter_ConcurrentCallsGiveTheSameReport
+
+      - id: Ste100MarkCore-System-Help
+        title: >-
+          The library shall ship help cards for the linting concepts (rules, configuration,
+          dictionaries, suppressions, report output, and use of the library) as a help source that
+          a host can add to its own help, with the host cards layered on top.
+        justification: |
+          The explanation of the rules and the configuration belongs to the engine and must stay
+          true wherever the engine runs. A host that shows help to its users, such as the
+          command-line tool, then needs no copy of that text. The host adds its own cards and its
+          own examples on top, and a defective card fails the build of the library.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Help-LibraryTopics
+          - Ste100MarkCore-Help-Composition
+        tests:
+          - Ste100MarkCore_Help_LibraryCatalog_ListsTheLibraryTopicsAndRendersALibraryCard
+
+      - id: Ste100MarkCore-System-ApiReference
+        title: >-
+          The library package shall contain API reference documentation for every public item of the
+          library, and the build shall fail when a public item has no documentation.
+        justification: |
+          A developer, or an AI agent that writes code for a developer, must be able to use the
+          library correctly from the package alone. Reference documentation that ships in the
+          package matches the version in use, and a build that fails on an undocumented public
+          item keeps the documentation complete as the public API grows. A test of the exported
+          types keeps the public API a deliberate, small set.
+        tags: [system]
+        tests:
+          - Ste100MarkCore_Library_PublicSurface_ExportsExactlyTheDocumentedTypes
+          - ApiMark_NuGetPackageContainsDocs
+          - Ste100MarkCore_PackageContents

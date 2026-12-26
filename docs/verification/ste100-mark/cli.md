@@ -3,16 +3,20 @@
 ### Verification Approach
 
 The `Cli` subsystem is verified by integration tests defined in `CliSubsystemTests.cs`, plus
-selected lint-flow unit tests in `LinterTests.cs` (in the Ste100MarkCore test project, run against
-a test host that mirrors `Context`) for behaviors whose externally visible effect is
-produced only when the parsed CLI state reaches the lint orchestrator. Each integration test
+selected lint-flow unit tests in `LinterTests.cs` (in the Ste100MarkCore test project, run through a
+test host, `LintRunHost`, that parses the same options as `Context` and runs the lint over the public
+API of the library the way `Program.RunToolLogic` does) for behaviors whose externally visible effect is
+produced only when the parsed CLI state reaches the lint orchestration. The test host is test code and
+not a member of the library; that the real tool agrees with the library is verified by the parity
+scenarios in the `Program` and Ste100Mark system verification. Each integration test
 exercises `Context.Create` and `Program.Run` together, treating the pair as the observable
 subsystem interface. Tests pass controlled argument arrays and assert on captured console output,
 file-system side-effects, parsed context state, and exit codes. `Validation` (part of the
 `SelfTest` subsystem) executes its real logic in scenarios that exercise the `--validate` path; no
 mocking is applied at any level.
 
-The help command is verified through `HelpCommand.Create`, which writes to in-memory writers.
+The help command is verified through `HelpCommand.Create`, which writes to in-memory writers, with
+the real catalog that the tool ships: the library cards, the tool cards, and the overlays composed.
 
 ### Test Environment
 
@@ -26,7 +30,7 @@ N/A - standard test environment.
   active.
 - Exit codes are 0 for successful flows and non-zero for rejected arguments, reported errors, and
   strict-mode lint failures.
-- The `help` command prints a requested topic from the built-in help cards.
+- The `help` command prints a requested topic from the composed help cards of the library and the tool.
 
 ### Test Scenarios
 
@@ -118,24 +122,25 @@ arguments and `WriteError` is called with a known message; standard error receiv
 contains an error message including the unknown flag. This scenario verifies
 `Ste100Mark-Cli-ErrorOutput`, `Ste100Mark-Cli-InvalidArgs`, and `Ste100Mark-Cli-ExitCode`.
 
-**Run_MissingExplicitConfigFile_ReportsErrorWithoutThrowing**: `Linter.Run` is invoked with a
-`Context` created from `[`"`--config`"`,`"`missing.yaml`"`,`"`--silent`"`]`; the call does not
-throw, and `ExitCode` becomes 1 for the missing explicit configuration file. This scenario
+**Run_MissingExplicitConfigFile_ReportsErrorWithoutThrowing**: The lint is run through the test host with a
+context created from `[`"`--config`"`,`"`missing.yaml`"`,`"`--silent`"`]`; the call does not
+throw, and `ExitCode` becomes 1 for the missing explicit configuration file, which the library reports
+as a `LintConfigurationException` and the host writes as an error. This scenario
 verifies `Ste100Mark-Cli-Config`.
 
-**Run_WarnOnlyFinding_WithoutStrict_ProducesSuccessExitCode**: `Linter.Run` is invoked with a
+**Run_WarnOnlyFinding_WithoutStrict_ProducesSuccessExitCode**: The lint is run through the test host with a
 warn-only Markdown file and no `--strict` flag; exit code remains 0. This scenario verifies
 `Ste100Mark-Cli-Strict`.
 
-**Run_WarnOnlyFinding_WithStrict_ProducesFailureExitCode**: `Linter.Run` is invoked with the same
+**Run_WarnOnlyFinding_WithStrict_ProducesFailureExitCode**: The lint is run through the test host with the same
 warn-only Markdown file and `--strict`; exit code becomes 1 without requiring an error-severity
 finding. This scenario verifies `Ste100Mark-Cli-Strict` and `Ste100Mark-Cli-ExitCode`.
 
-**Run_NoFilesMatchViaGlobs_ProducesNoFilesMatchedExitCode**: `Linter.Run` is invoked with a
+**Run_NoFilesMatchViaGlobs_ProducesNoFilesMatchedExitCode**: The lint is run through the test host with a
 positional glob matching zero files and no `--allow-empty` flag; `ExitCode` becomes
 `Context.NoFilesMatchedExitCode` (2). This scenario verifies `Ste100Mark-Cli-ExitCode`.
 
-**Run_NoFilesMatchWithAllowEmpty_ProducesSuccessExitCode**: `Linter.Run` is invoked with the same
+**Run_NoFilesMatchWithAllowEmpty_ProducesSuccessExitCode**: The lint is run through the test host with the same
 zero-match glob plus `--allow-empty`; `ExitCode` becomes 0. This scenario verifies
 `Ste100Mark-Cli-AllowEmpty` and `Ste100Mark-Cli-ExitCode`.
 

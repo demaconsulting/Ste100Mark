@@ -7,13 +7,16 @@
   (Issue 9) Simplified Technical English rules, reporting text or JSON diagnostics with rule
   codes and an exit code suitable for CI writing-quality gates, and demonstrating DEMA
   Consulting practices for self-validation and continuous-compliance documentation. The lint
-  engine is the separate `DemaConsulting.Ste100Mark.Core` library, which the tool references.
+  engine is the separate `DemaConsulting.Ste100Mark.Core` library, which the tool references and which is also a
+  public, documented NuGet package for callers that lint Markdown in process.
 - **languages**: C#
 - **technologies**: .NET 10/11, YamlDotNet, DemaConsulting.PartOfSpeech,
   DemaConsulting.FileScope, xUnit, Pandoc, WeasyPrint
-- **packages**: `DemaConsulting.Ste100Mark` → `ste100mark`. The `DemaConsulting.Ste100Mark.Core`
-  library is not published on its own yet: it is an internal part of the tool package, and every
-  type in it is `internal`.
+- **packages**: `DemaConsulting.Ste100Mark` → `ste100mark` (the tool) and `DemaConsulting.Ste100Mark.Core` (the lint
+  engine as a public library, with the API reference that ApiMark generates packed under `api/`). Both packages are
+  published at the same version. The public API of the library is the small, documented set of types of its `Linting`
+  and `Help` namespaces; every other type is `internal`, and `InternalsVisibleTo` gives access to the library tests
+  only. The tool uses the public API.
 - **dotnet**: `net10.0;net11.0`, .NET 10 or later (`RollForward` `LatestMajor`)
 - **tests**: `xUnit v3`, `Microsoft.Testing.Platform`, `{Subsystem}/{Unit}Tests.cs`,
   `{Subsystem}/{Subsystem}SubsystemTests.cs`, `ProgramTests.cs`, `IntegrationTests.cs` in the tool
@@ -187,9 +190,12 @@ select the test projects a change affects through the project reference graph: a
 test projects (the tool tests reach it through the tool), a change to the tool or its tests selects the tool tests
 only, and a change to the library tests selects the library tests only. The same rule holds for a file linked into one
 of the projects as a build input. Short project names resolve through the suffix rules: `Core` is the library, `Tests`
-is the tool tests, and `Core.Tests` is the library tests. Pack-only items (`README.md`, `Icon.png`,
-`PACKAGE-LICENSE.md`, and `THIRD-PARTY-NOTICES.md` are `None` items of the tool project with `Pack="true"` and no
-output copy) are not build inputs, so changing them selects nothing. A build-wide file (solution, project,
+is the tool tests, and `Core.Tests` is the library tests. Pack-only items (the repository `README.md`, the package
+`README.md` of the library, `Icon.png`, `PACKAGE-LICENSE.md`, and `THIRD-PARTY-NOTICES.md` are `None` items with
+`Pack="true"` and no output copy) are not build inputs, so changing them selects nothing. The `ApiMark` folder of the
+library holds the library description that ApiMark reads for the packed API reference, and the XML documentation of the
+public API is part of the library source: the library build fails for a public item without a documentation comment, so
+a change to the library is not finished until `build.ps1` passes for it. A build-wide file (solution, project,
 props/targets, `global.json`, `.editorconfig`, `nuget.config`, tool manifest, `build.ps1`,
 `scripts/ProjectScripts.psm1`) runs the full build and tests; documentation-only changes build nothing. The tests
 read no repository files at run time, so `$RuntimeReads` in `build.ps1` is empty; keep it in step if a test starts

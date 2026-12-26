@@ -14,13 +14,18 @@ against the combined output.
 
 The lint engine is the Ste100MarkCore system. The lint scenarios below prove that the tool
 passes the command line to the library and returns its results through the real process; the
-detailed lint behavior is verified in the Ste100MarkCore verification design.
+detailed lint behavior is verified in the Ste100MarkCore verification design. The report parity
+scenario proves that the real process writes the report that the public API of the library
+formats for the same run, which is the guarantee that a library consumer gets the report and the
+pass or fail decision of the tool.
 
 The help examples are verified with the example runner of HelpCards. It saves the source
-examples of each help card to a fresh scratch folder and calls a delegate for each command
-example; the delegate copies the Markdown files of `TestData/HelpExamples` into that folder, runs
+examples of each help card, of the library and of the tool, to a fresh scratch folder and calls a delegate for each
+command example; the delegate copies the Markdown files of `TestData/HelpExamples` into that folder, runs
 the built tool there with `Runner.RunInDirectory`, and the runner compares the exit code and the
-output with the `exit` and `expect` values of the example.
+output with the `exit` and `expect` values of the example. The runner sees the source examples that
+the library cards write from the command examples of the tool overlays, because HelpCards merges an overlay
+into the library card that it extends.
 
 ## Test Environment
 
@@ -53,9 +58,11 @@ combinations. Temporary files and directories are created and cleaned up within 
   `Ste100Mark_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero`.
 - Missing folders of `--log` and `--results` files are created.
 - Silent mode (`--silent`) produces empty combined output.
-- The `help` command lists the topics with exit code 0, and exits with code 2 for an unknown
-  topic.
+- The `help` command lists every topic of the library and of the tool with exit code 0, and exits
+  with code 2 for an unknown topic.
 - Every command example in the help cards gives the exit code and output that its card states.
+- The text, JSON, and detailed JSON reports of the tool equal the reports that the library formats for the same
+  run, and the exit code equals the numeric value of the library outcome.
 - Dictionary-term lint results depend on resolved part of speech: a legal noun usage of a
   verb-only term is not reported, a disallowed usage is reported with its alternative, and an
   unresolvable usage is reported as ambiguous, as asserted by
@@ -193,10 +200,22 @@ JSON format runs against a file selection that matches no file; the JSON documen
 from `filesChecked: 0` of a clean run. This scenario is tested by
 `Ste100Mark_LintWithNoMatchingFilesJsonFormat_ReportsNoFilesMatchedTrue`.
 
+**Ste100Mark_LintReports_EqualTheLibraryReports**: A working folder holds a Markdown file with a
+finding. The test creates a `Linter` of the library for the folder, lints the file, and formats the
+result with `DiagnosticReporter.Format` in the JSON and detailed JSON formats, and in text. It then
+runs the published tool as a process on the same file in each format. The JSON and detailed JSON
+output of the tool equals the library report exactly (after the trailing newline is trimmed); the
+text output contains the summary line of the library report, which is compared instead of the whole
+text because the console encoding of the child process may change the dash of the finding lines.
+In every format the exit code of the process equals the numeric value of `LintResult.Outcome`.
+This scenario is tested by `Ste100Mark_LintReports_EqualTheLibraryReports`.
+
 **Ste100Mark_HelpTopics_HelpVerb_ListsTopics**: The `help` command is passed as the
 sole argument; the combined output starts the index with the `Help topics (ste100mark help <topic>):`
-header, lists every root topic as an id followed by its description, contains no banner, and
-the tool exits with code 0. This scenario is tested by
+header, lists every root topic of the library and of the tool, including `library`, as an id followed by its
+description, contains no banner, and
+the tool exits with code 0. The order of the topics (the library roots and then the tool roots) and the
+text of the composed topics are verified in the `HelpCommand` unit verification. This scenario is tested by
 `Ste100Mark_HelpTopics_HelpVerb_ListsTopics`.
 
 **Ste100Mark_HelpTopics_FileNamedHelp_CheckedAsDotSlashHelp**: A working folder holds a file
@@ -211,7 +230,8 @@ combined output names the topic. This scenario is tested by
 `Ste100Mark_HelpTopics_UnknownTopic_ReturnsUsageError`.
 
 **Ste100Mark_HelpExamples_AllCommandExamples_GiveStatedResults**: The catalog that the
-tool ships is built, and every command example of every card is run against the built tool in a
+tool ships, with the library cards, the tool cards, and the overlays composed, is built, and every command example of
+every card is run against the built tool in a
 scratch folder that holds the example Markdown files; each run gives the exit code and output
 fragment that its card states, and at least one command example exists. This scenario is tested by
 `Ste100Mark_HelpExamples_AllCommandExamples_GiveStatedResults`.

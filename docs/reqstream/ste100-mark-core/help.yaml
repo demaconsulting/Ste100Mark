@@ -1,0 +1,50 @@
+---
+# Software Subsystem Requirements for the Ste100MarkCore Help Subsystem
+#
+# The Help subsystem is the help source of the library. It carries the help cards for the linting concepts
+# (rules, configuration, dictionaries, suppressions, report output, and use of the library) in the library
+# assembly, and gives a host a catalog of them, or a source that the host adds to its own catalog. The
+# command-line tool adds this source to its own help and layers its option and example text on top.
+
+sections:
+  - title: Ste100MarkCore Requirements
+    sections:
+      - title: Help Subsystem Requirements
+        requirements:
+          - id: Ste100MarkCore-Help-LibraryTopics
+            title: >-
+              The Help subsystem shall provide, embedded in the library assembly, a help card for each
+              linting topic (rules and their four groups, configuration, dictionaries, suppressions, report
+              output, and use of the library), free of command-line text, that pass the strict card
+              validation and render as text and as JSON.
+            justification: |
+              The explanation of the rules and the configuration belongs to the engine, and must be true for
+              every host. A card that mentioned a command-line option would be wrong in a host that has none,
+              and a defective card must fail the build of the library and not reach a user.
+            children:
+              - Ste100MarkCore-Ste100MarkHelp-Catalog
+              - Ste100MarkCore-Ste100MarkHelp-CardQuality
+              - Ste100MarkCore-Ste100MarkHelp-Tokens
+            tests:
+              - Ste100MarkHelp_Source_LoadsTheEmbeddedCardsAndExamples
+              - Ste100MarkHelp_Catalog_HasTheLibraryRootsTagsAndNoCommandLineText
+              - Ste100MarkHelp_LibraryCards_PassTheStrictValidation
+              - Ste100MarkHelp_Catalog_EveryCardRendersAsTextAndJson
+              - Ste100MarkHelp_Tokens_AreTheCodeDefaults
+
+          - id: Ste100MarkCore-Help-Composition
+            title: >-
+              The Help subsystem shall let a host add the library cards to its own help catalog, together
+              with the purpose tag vocabulary, and let the host layer its own cards and overlays on them,
+              and shall report a card of the host that links to a missing card as an error.
+            justification: |
+              A host such as the command-line tool shows the library topics next to its own, and adds its
+              flags and examples to a library card. A host card that links to nothing would be a dead link
+              for the reader, so it must fail when the catalog is built.
+            children:
+              - Ste100MarkCore-Ste100MarkHelp-Composition
+              - Ste100Mark-OTS-HelpCards-Composition
+            tests:
+              - Ste100MarkHelp_Configure_AppliesTheTagVocabulary
+              - Ste100MarkHelp_HostSource_IsLayeredOnTheLibraryCards
+              - Ste100MarkHelp_HostSource_BrokenLink_FailsWithTheFile

@@ -37,17 +37,23 @@ sections:
           - Ste100Mark_HelpFlag_Provided_OutputsUsageInformation
 
       - id: Ste100Mark-System-HelpTopics
-        title: The tool shall list its help topics when run with the `help` command.
+        title: >-
+          The tool shall list its help topics, the library topics and the tool topics together, when run
+          with the `help` command.
         tags: [system]
         justification: |
           Users and AI agents that have only the installed tool must be able to learn how to
           use it from the tool itself: how to fix each flagged rule, how to configure the
           checker, and how to run it in CI. The short `--help` usage text points to the topic
-          list, and each topic explains a task with worked examples.
+          list, and each topic explains a task with worked examples. The rules and the
+          configuration are explained by the library, and the tool adds its options and examples to
+          those topics, so one list serves the reader.
         children:
           - Ste100Mark-Program-HelpCommand
           - Ste100Mark-Program-HelpFooter
           - Ste100Mark-Cli-HelpTopics
+          - Ste100Mark-HelpCommand-Composition
+          - Ste100MarkCore-System-Help
         tests:
           - Ste100Mark_HelpTopics_HelpVerb_ListsTopics
           - Ste100Mark_HelpTopics_FileNamedHelp_CheckedAsDotSlashHelp
@@ -314,6 +320,23 @@ sections:
           - Ste100MarkCore-System-Reporting
         tests:
           - Ste100Mark_LintWithJsonFormat_ProducesSingleValidJsonDocument
+
+      - id: Ste100Mark-System-LintReportParity
+        title: >-
+          The tool shall write the text report and the JSON reports of a lint run exactly as the
+          library writes them, and shall exit with the code that equals the outcome of the run.
+        justification: |
+          The tool and an application that calls the library are two hosts of the same engine. A user
+          who moves a check from a command line to code, or the reverse, must see the same report and
+          the same pass or fail decision, or the two would disagree about the same documents. The tool
+          formats the result with the library and does not format it itself, so the outputs cannot drift.
+        tags: [system]
+        children:
+          - Ste100Mark-Program-LintReportParity
+          - Ste100MarkCore-System-ReportParity
+          - Ste100MarkCore-System-Outcome
+        tests:
+          - Ste100Mark_LintReports_EqualTheLibraryReports
 
       - id: Ste100Mark-System-LintDetailedOutput
         title: >-

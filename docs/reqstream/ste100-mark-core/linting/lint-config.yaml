@@ -1,0 +1,69 @@
+---
+# Software Unit Requirements for the LintConfig Class
+#
+# The LintConfig unit is the configuration model of the library. A caller builds it in code, or loads
+# it from a `.ste100mark.yaml` file or from YAML text. The model, its sections, and the loaders are
+# documented with this unit. The YAML schema itself is described by the Linting subsystem requirements
+# for configuration and profiles.
+
+sections:
+  - title: Ste100MarkCore Requirements
+    sections:
+      - title: Linting Subsystem Requirements
+        sections:
+          - title: LintConfig Unit Requirements
+            requirements:
+              - id: Ste100MarkCore-LintConfig-CodeModel
+                title: >-
+                  The LintConfig class shall let a caller set the file scope, the default mode, the rule
+                  tuning, the profiles, and the dictionary, glossary, and deprecated-term settings in code,
+                  with the defaults of the YAML file for every setting that the caller leaves out.
+                justification: |
+                  A host that builds its settings in code needs every setting of the file, and needs a
+                  configuration that it has not touched to behave as the default configuration does.
+                tests:
+                  - LintConfig_FullConfiguration_AppliesGlossaryDeprecatedProfileAndPhraseSettings
+                  - Linter_Constructor_CodeBuiltGlossary_ApprovesTermAndValidatesDefinition
+                  - Linter_Constructor_NullCollectionsAndSections_AreTreatedAsDefaults
+                  - LintConfig_FromYaml_EmptyText_GivesDefaults
+
+              - id: Ste100MarkCore-LintConfig-Equivalence
+                title: >-
+                  The LintConfig class shall give the same lint results for a configuration built in code
+                  and for the YAML text of the same settings.
+                justification: |
+                  A project that moves its settings between a file and code must not see its findings
+                  change. The two routes share the same meaning for every setting.
+                tests:
+                  - LintConfig_CodeAndYaml_EquivalentConfigurations_GiveIdenticalReports
+
+              - id: Ste100MarkCore-LintConfig-YamlFile
+                title: >-
+                  The LintConfig class shall load the configuration from a YAML file path, and from the
+                  default file name in a folder, binding every section of the file, and shall use the
+                  defaults when the folder has no configuration file.
+                justification: |
+                  A project that already has a `.ste100mark.yaml` file uses it in a host application
+                  without change, and a folder without the file means the default settings, as for the
+                  command-line tool.
+                tests:
+                  - LintConfig_FromFile_SameTextAsFromYaml_BindsTheSameValues
+                  - LintConfig_FromYaml_FullConfiguration_BindsEverySection
+                  - Linter_FromConfigFile_RelativeDictionaryPath_ResolvesAgainstFileFolder
+                  - Linter_FromDirectory_WithAndWithoutConfigurationFile_UsesFileOrDefaults
+
+              - id: Ste100MarkCore-LintConfig-YamlText
+                title: >-
+                  The LintConfig class shall load the configuration from YAML text with a source name for
+                  the messages, shall resolve the relative paths in the text against a base directory that
+                  the caller gives, shall treat empty text as the default configuration, and shall reject
+                  a missing argument.
+                justification: |
+                  A host that keeps its settings in a database, a resource, or a request has no file, but
+                  it still needs the paths in the text to mean something and the messages to name where
+                  the text came from.
+                tests:
+                  - LintConfig_FromYaml_FullConfiguration_BindsEverySection
+                  - LintConfig_FromYaml_EmptyText_GivesDefaults
+                  - LintConfig_FromFileAndFromYaml_InvalidArguments_ThrowArgumentExceptions
+                  - Linter_FromYaml_RelativeGlossaryPath_ResolvesAgainstBaseDirectory

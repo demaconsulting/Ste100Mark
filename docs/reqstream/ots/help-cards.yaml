@@ -1,8 +1,9 @@
 ---
 # HelpCards OTS Software Requirements
 #
-# Requirements for the DemaConsulting.HelpCards library, which serves the built-in help
-# of the tool from Markdown help cards embedded in the tool assembly.
+# Requirements for the DemaConsulting.HelpCards library, which serves the built-in help of the
+# tool from Markdown help cards, embeds the help cards of the Ste100MarkCore library in its
+# assembly, and composes the cards of the library with those of the tool.
 
 sections:
   - title: OTS Software Requirements
@@ -25,12 +26,33 @@ sections:
           - id: Ste100Mark-OTS-HelpCards-Testing
             title: >-
               HelpCards shall report defects in help cards, and differences between the stated and the
-              actual results of their command examples, to the tests of a tool.
+              actual results of their command examples, to the tests of a tool or a library.
             justification: |
               Help that disagrees with the tool is worse than no help. The validator and the example
               runner of the package let the test suite fail on a defective card or an example that
-              no longer gives the result its card states.
+              no longer gives the result its card states. The tests of the library validate the library
+              cards alone, and the tests of the tool validate the composed catalog.
             tags: [ots]
             tests:
               - HelpCommand_CreateOptions_ShippedCatalog_PassesValidation
               - Ste100Mark_HelpExamples_AllCommandExamples_GiveStatedResults
+              - Ste100MarkHelp_LibraryCards_PassTheStrictValidation
+
+          - id: Ste100Mark-OTS-HelpCards-Composition
+            title: >-
+              HelpCards shall embed the help cards of a library in its assembly, shall let a tool import
+              the help source of that library, and shall layer the overlay cards of the tool on the cards
+              of the library, with the sources in the order they are added.
+            justification: |
+              The Ste100MarkCore library ships its own help cards through the build targets of
+              DemaConsulting.HelpCards, and the Ste100Mark tool imports that source, adds its own cards,
+              and overlays its option text and command examples on the library cards. Passing tests
+              confirm that a host source is layered on the library cards, that a broken link of the
+              host fails the catalog, and that the composed catalog lists the library topics and then the
+              tool topics with the overlay text and examples merged into the library cards.
+            tags: [ots]
+            tests:
+              - Ste100MarkHelp_HostSource_IsLayeredOnTheLibraryCards
+              - Ste100MarkHelp_HostSource_BrokenLink_FailsWithTheFile
+              - HelpCommand_RootCardIds_AreTheLibraryRootsThenTheToolRoots
+              - HelpCommand_TryRun_MovedTopic_HasLibraryTextToolTextAndCommandExample

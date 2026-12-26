@@ -8,32 +8,46 @@ The `Linting` subsystem performs the Markdown prose analysis for ASD-STE100-styl
 writing. It loads the effective lint configuration and dictionary, selects the Markdown
 files in scope, extracts prose from each file, evaluates structural and vocabulary rules,
 and reports the aggregated diagnostics in text or JSON format. Its role in Ste100MarkCore is to
-provide the lint workflow that the command-line tool runs through `Linter.Run`.
+provide the lint workflow that every host runs through the public API: the `ste100mark` tool and any
+.NET application that uses the library package.
 
 ### Overview
 
 The subsystem contains one orchestration unit (`Linter`), one reporting unit
-(`DiagnosticReporter`), four analysis units (`MarkdownProseExtractor`, `SentenceAnalyzer`,
-`StructuralRules`, and `DictionaryChecker`), two configuration/data units (`LintConfig` and
-`LintDictionary`), two part-of-speech units (`PartOfSpeechResolver` and `PartOfSpeechGuesser`), two rule metadata units
-(`RuleCodes` and `RuleCatalog`), and two supporting value
-types (`Diagnostic` and `Severity`). Together they convert raw Markdown input into
-deterministic lint findings aligned with the tool's official STE100 rule checks and
-advisory heuristics.
+(`DiagnosticReporter`), one error unit (`LintConfigurationException`), four analysis units
+(`MarkdownProseExtractor`, `SentenceAnalyzer`, `StructuralRules`, and `DictionaryChecker`), three
+configuration/data units (`LintConfig`, `LintDictionary`, and `LintGlossary`), two part-of-speech units
+(`PartOfSpeechResolver` and `PartOfSpeechGuesser`), two rule metadata units (`RuleCodes` and
+`RuleCatalog`), and supporting value types (`Diagnostic`, `FindingDetail`, and `Severity`). Together
+they convert raw Markdown input into deterministic lint findings aligned with the tool's official
+STE100 rule checks and advisory heuristics.
 
-The source folder contains thirteen primary behavioral units plus two supporting value types:
+The public API of the subsystem is the part of these units that a host uses: `Linter` with
+`LinterOptions`, `LintResult`, and `LintOutcome`; `LintConfig` with its section types;
+`DiagnosticReporter` with `ReportOptions` and `OutputFormat`; `LintConfigurationException`;
+`RuleCatalog` and `RuleCodes`; and the value types `Diagnostic`, `Severity`, and the `FindingDetail`
+family of records. The option, result, and section types have no unit of their own and are documented
+with the unit that owns them. The analysis, dictionary, glossary, and part-of-speech units, the YAML
+binding shapes, and the evidence records are `internal`. The source folder contains these units:
 
-- `Severity` - closed severity set (`Off`, `Warn`, `Error`) shared by configuration and
+- `Severity` - public closed severity set (`Off`, `Warn`, `Error`) shared by configuration and
   diagnostics.
-- `Diagnostic` - immutable finding record carrying file, location, rule code, severity,
-  message, and optional suggestion.
-- `LintConfig` - YAML-backed configuration model for file selection, mode overrides, rule
-  tuning, and dictionary settings.
+- `Diagnostic` - public immutable finding record carrying file, location, rule code, severity,
+  message, optional suggestion and citations, and the optional detail of the detailed report.
+- `LintConfigurationException` - the one public exception type for a configuration, dictionary,
+  glossary, deprecated-term, profile-glob, or file-pattern problem that the user can correct. It
+  carries the file and, for a YAML parse error, the line and column.
+- `LintConfig` - public configuration model for file selection, mode overrides, rule tuning, and
+  dictionary settings. A host builds it in code or loads it from a `.ste100mark.yaml` file or from
+  YAML text; the YAML binding shapes that sit behind the loaders are internal.
 - `LintDictionary` - merged effective dictionary built from the embedded baseline,
   project-supplied dictionary file, and inline allow/disallow/ignore lists, with each term
-  carrying one or more part-of-speech-tagged senses.
+  carrying one or more part-of-speech-tagged senses. The unit is internal; the `PartOfSpeech` enum
+  and the `DictionarySense` record that the configuration model uses are public.
 - `LintGlossary` - loader and validator of the project glossary (approved terms with a part of
-  speech) and deprecated terms, which builds the tagger glossary and the allowed-term set.
+  speech) and deprecated terms, which builds the tagger glossary and the allowed-term set. The unit
+  is internal; the `GlossaryEntry` type that holds an inline entry is part of the configuration
+  model.
 - `PhraseIndex` - token index over approved phrases (glossary and `allow-in-phrase`) that tells
     `DictionaryChecker`
   whether a dictionary hit lies inside an approved phrase, without a regex per phrase.
@@ -90,29 +104,34 @@ The source folder contains thirteen primary behavioral units plus two supporting
   inline-code-span and allowed-phrase exclusions. The flagged word's own text is always filtered
   (case-insensitively) out of its reported suggestion/citations, so a diagnostic never
   recommends the exact word it just flagged as one of its own alternatives.
-- `DiagnosticReporter` - formatter for text, JSON and detailed JSON diagnostic output. The
-  `OutputFormat` enum (`Text`, `Json`, `JsonDetailed`) and its `IsJson` helper are declared
-  with it; the host selects the format through `ILintRunContext.Format`.
+- `DiagnosticReporter` - public static formatter that turns a `LintResult` into text, JSON, or
+  detailed JSON output, as a string or on a writer of the host. The `OutputFormat` enum (`Text`,
+  `Json`, `JsonDetailed`), its `IsJson` helper, and the `ReportOptions` class are declared with it;
+  the host selects the format through `ReportOptions.Format`. The tool and every library host use
+  this one code path.
 - `FindingDetail` - builds the detail object of a dictionary finding (location, sentence,
   context lines, match and tagger evidence, confidence class, suppression hints) for the
-  `json-detailed` format from the evidence `DictionaryChecker` collected.
-- `Linter` - orchestration entry point that ties the subsystem together and drives the exit
-  code. It reads the run inputs and writes the output through the internal `ILintRunContext`
-  interface, which the host implements (the command-line tool implements it in its `Context`
-  class); the interface is declared with `Linter` and is not a public API.
+  `json-detailed` format from the evidence `DictionaryChecker` collected. The detail records are
+  public data; the builder is internal.
+- `Linter` - public, sealed, immutable orchestration class that ties the subsystem together. A host
+  creates it once from a `LintConfig` and `LinterOptions` (or through one of the factory methods that
+  load a configuration), then calls `Lint` for a string, or `LintFiles` or `LintConfiguredFiles` for
+  files. Each call returns a `LintResult` with the diagnostics, the counts, and the `LintOutcome`
+  that a host maps to its exit status. The linter reads no command line and writes no output.
 - `RuleCodes` - single shared registry of rule-code string constants, referenced by
   `StructuralRules`, `DictionaryChecker`, and `RuleCatalog` so every emitted code has exactly
-  one authoritative spelling.
-- `RuleCatalog` - static, hand-authored catalog of every rule code the subsystem can emit,
+  one authoritative spelling. The constants are public so that a host can compare a finding with a
+  code.
+- `RuleCatalog` - public static, hand-authored catalog of every rule code the subsystem can emit,
   with title, classification (official/mechanical/advisory), suggestion kind, and applicable
-  mode(s), serializable as JSON for the tool's `--list-rules` dispatch path.
+  mode(s), serializable as JSON for the tool's `--list-rules` dispatch path and for library hosts.
 
 The unit design details for the subsystem are documented in the companion unit files in
 this folder: *Diagnostic Design*, *DiagnosticReporter Design*, *DictionaryChecker Design*, *FindingDetail Design*,
-*LintConfig Design*, *LintDictionary Design*, *LintGlossary Design*, *Linter Design*, *MarkdownProseExtractor
-Design*, *PartOfSpeechGuesser Design*, *PartOfSpeechResolver Design*, *PhraseIndex Design*, *RuleCatalog Design*,
-*RuleCodes Design*, *SentenceAnalyzer Design*, *Severity Design*, *StructuralRules Design*, and
-*WordFormInflector Design*.
+*LintConfig Design*, *LintConfigurationException Design*, *LintDictionary Design*, *LintGlossary Design*,
+*Linter Design*, *MarkdownProseExtractor Design*, *PartOfSpeechGuesser Design*, *PartOfSpeechResolver Design*,
+*PhraseIndex Design*, *RuleCatalog Design*, *RuleCodes Design*, *SentenceAnalyzer Design*, *Severity Design*,
+*StructuralRules Design*, and *WordFormInflector Design*.
 
 > **Dictionary notice:** The embedded default dictionary in
 > `src/DemaConsulting.Ste100Mark.Core/Linting/DefaultDictionary.yaml` is a small,
@@ -131,6 +150,10 @@ flowchart TD
     Linter --> LintConfig
     Linter --> LintDictionary
     Linter --> LintGlossary
+    Linter --> LintConfigurationException
+    LintConfig --> LintConfigurationException
+    LintDictionary --> LintConfigurationException
+    LintGlossary --> LintConfigurationException
     LintGlossary --> LintDictionary
     LintGlossary --> PartOfSpeechResolver
     Linter --> MarkdownProseExtractor
@@ -157,52 +180,142 @@ flowchart TD
 
 ### Interfaces
 
-**Linter.Run**: Executes one complete lint pass.
+**Linter creation**: Builds an immutable linter for one configuration.
+
+- *Type*: In-process .NET constructor and static factory methods (`Linter(LintConfig, LinterOptions?)`,
+  `Linter()`, `Linter.FromConfigFile`, `Linter.FromDirectory`, and `Linter.FromYaml`).
+- *Role*: Provider.
+- *Contract*: Copies the configuration and the options, loads the project glossary and the effective
+  dictionary that the configuration names, and validates them. The factory methods first load the
+  configuration from a file path, from the `.ste100mark.yaml` of one folder (the defaults when the
+  folder has none), or from YAML text with a base directory, and they set the configuration
+  directory of the options so that relative dictionary and glossary paths resolve against it.
+- *Constraints*: A null configuration is rejected with `ArgumentNullException`, and an empty path,
+  folder, or base directory with `ArgumentException`. Every problem in the configuration, the
+  dictionary, the glossary, the deprecated terms, or a profile glob raises
+  `LintConfigurationException` here and never later during a lint call.
+
+**Linter.Lint**: Lints one Markdown string held in memory.
+
+- *Type*: In-process .NET instance method.
+- *Role*: Provider.
+- *Contract*: Accepts the Markdown text and an optional display path that names the document in the
+  findings and decides which profiles apply (`document.md` when none is given). Returns a
+  `LintResult` whose `Files` list holds the display path.
+- *Constraints*: A null string is rejected with `ArgumentNullException` and an empty display path with
+  `ArgumentException`. The call reads no file and changes no state.
+
+**Linter.LintFiles and Linter.LintConfiguredFiles**: Lint the files that a selection names.
+
+- *Type*: In-process .NET instance methods, each with an overload that takes a FileScope `Scope`.
+- *Role*: Provider.
+- *Contract*: `LintFiles` applies the glob patterns of the caller, and `LintConfiguredFiles` applies
+  the `include` and `exclude` patterns of the configuration. Relative patterns are anchored at the
+  base directory (the current directory when it is omitted, or `Scope.BaseDirectory` for the scope
+  overloads), and the display paths and the profile globs are written relative to it. The call checks
+  the cancellation token before the selection and between files. The result lists the checked files
+  in a deterministic order and reports an empty selection through `LintResult.NoFilesMatched` unless
+  the options accept it.
+- *Constraints*: A malformed pattern, a path that a contained scope refuses, a part of the tree that
+  cannot be read, and an `exclude` entry that starts with `!` raise `LintConfigurationException`. An
+  unreadable linted file raises `IOException` or `UnauthorizedAccessException`, and a canceled run
+  raises `OperationCanceledException`.
+
+**LintResult**: Carries the findings and the pass or fail decision of one call.
+
+- *Type*: Read-only .NET class, created only by `Linter`.
+- *Role*: Provider.
+- *Contract*: Holds the diagnostics, the display paths of the checked files, the error and warning
+  counts, whether the selection was empty, and the `LintOutcome`. `Outcome` is `NoFilesMatched` when
+  nothing was checked and an empty selection is not accepted, otherwise `Failed` when there is an
+  error finding or, in strict mode, a warn finding, otherwise `Success`. The numeric values equal the
+  exit codes 0, 1, and 2 of the tool.
+- *Constraints*: The result and its lists are read-only and can be shared across threads.
+
+**LintConfig.FromFile and LintConfig.FromYaml**: Load the configuration model.
+
+- *Type*: In-process .NET static methods.
+- *Role*: Provider.
+- *Contract*: Read a `.ste100mark.yaml` file or YAML text into a `LintConfig`. An empty or
+  comment-only document gives the defaults. They read the YAML only; the files that the
+  configuration names are read when a `Linter` is created.
+- *Constraints*: A missing file, a YAML parse error, a value of the wrong type, and an invalid profile
+  glob raise `LintConfigurationException`; a parse error carries the file, the line, and the column.
+
+**DiagnosticReporter.Format and DiagnosticReporter.Write**: Format a result as a report.
+
+- *Type*: In-process .NET static methods.
+- *Role*: Provider.
+- *Contract*: `Format` returns the text, JSON, or detailed JSON report of a `LintResult` as one
+  string, selected by `ReportOptions.Format`, and `Write` writes it with one line break to a
+  `TextWriter` of the host. The tool and every library host get the same output from the same code.
+- *Constraints*: A null result or writer is rejected with `ArgumentNullException`. The methods keep
+  no state and perform no I/O other than the write to the writer.
+
+**RuleCatalog.ToJson**: Returns the rule catalog as one JSON array.
 
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
-- *Contract*: Accepts an `ILintRunContext` host; the command-line tool passes its parsed
-  `Context`. Resolves the configuration path, loads
-  `LintConfig`, loads the effective `LintDictionary`, resolves the Markdown file set,
-  extracts prose segments, evaluates structural and dictionary rules, reports the
-  aggregated `Diagnostic` list through `DiagnosticReporter`, and sets the exit code of the host through
-  `ILintRunContext.WriteError` or `ILintRunContext.MarkFailure` when a failure condition is present.
-- *Constraints*: Throws `ArgumentNullException` for a null context. Configuration and
-  dictionary load failures are caught within `Linter.Run` and converted into reported
-  errors instead of propagating to the host's top-level exception handling.
+- *Contract*: The array has one entry for each rule code with its title, classification, suggestion
+  kind, and modes. `RuleCatalog.Entries` gives the same data as objects.
+- *Constraints*: None.
 
 ### Design
 
-`Linter.Run` is the subsystem's only entry point. Its collaboration sequence is:
+The subsystem has one entry point class, `Linter`, and its work has two phases. The collaboration
+sequence of the construction phase, which runs once for each linter, is:
 
-1. `LintConfig.Load` resolves the effective YAML configuration, including include/exclude
-   globs, default writing mode, override globs, rule tuning, and dictionary options.
-   `LintGlossary.Load` then reads the project glossary and deprecated terms.
-2. `LintDictionary.Load` merges the embedded illustrative dictionary (unless disabled),
-   the optional project dictionary file, inline `disallow` entries, and the
-   `allow`/`ignore` removal lists.
-3. `Linter.ResolveFiles` computes the Markdown file set from one ordered pattern list with the
-   glob syntax of FileScope. Positional globs from the command line replace configured
-   include/exclude patterns; otherwise the configuration controls the scope. A pattern that
-   starts with `!` excludes, and a malformed pattern is reported as an error. Immediately
-   afterward, `Linter` determines whether the resolved set is empty
-   and `--allow-empty` was not specified; if so, it reports the zero-files-matched failure
-   (exit code 2, `noFilesMatched: true`) and returns without evaluating rules, since there is
-   nothing to lint.
-4. For each file, `MarkdownProseExtractor.Extract` emits prose segments in document order.
-   `SentenceAnalyzer.Split` then interprets those segments for Rule 4.1 word-limit and
-   advisory paragraph/passive checks. `DictionaryChecker.Evaluate` inspects the same
-   segment text against the merged dictionary.
-5. `StructuralRules.Evaluate` and `DictionaryChecker.Evaluate` each return immutable
-   `Diagnostic` values. `DiagnosticReporter.Report` formats the aggregated list either as
-   line-oriented text or as one JSON document, threading through the zero-files-matched
-   indicator computed in step 3. In the `json-detailed` format, `Linter` also asks
-   `DictionaryChecker` to collect evidence and builds one `FindingDetail` per dictionary
-   finding from the file's source lines and `--context-lines`; the other formats never do.
-6. `Linter` applies exit-code semantics: error-severity diagnostics always fail the run;
-   warn-severity diagnostics also fail when `--strict` is active; a zero-matched file
-   selection fails the run with the distinct `NoFilesMatchedExitCode` (2) unless
-   `--allow-empty` was specified.
+1. `LintConfig.Snapshot` makes a deep copy of the configuration and compiles every profile glob, so
+   an invalid glob is reported when the linter is created. The caller keeps no way to change the copy.
+   `LintConfig.FromFile` and `LintConfig.FromYaml` have already deserialized the YAML into the
+   internal YAML binding shapes and mapped them to the public model, so that the YAML and the code
+   routes meet in one model.
+2. When `dictionary.enabled` is not `false`, `LintGlossary.Load` reads the project glossary and the
+   deprecated terms (the inline entries and the files, with a FileScope scope at the configuration
+   directory), then `LintDictionary.Load` merges the embedded illustrative dictionary (unless
+   disabled), the optional project dictionary file, inline `disallow` entries, the deprecated terms,
+   and the `allow`/`ignore` removal lists. `LintGlossary.ValidateAgainst` rejects an approved term
+   that is also a dictionary entry. When the glossary has tagging entries, the linter creates its
+   own `PartOfSpeechResolver`; otherwise it uses the shared one. The multi-word glossary terms are
+   indexed once in a `PhraseIndex`. When the dictionary check is disabled, none of this is loaded.
+
+The collaboration sequence of a lint call, which can run many times and on several threads, is:
+
+3. For `LintFiles` and `LintConfiguredFiles`, `Linter` builds one ordered pattern list and resolves
+   it with `Scope.Glob` of FileScope. The patterns of the caller are used exactly as written; with
+   `LintConfiguredFiles` the list is the configured `include` patterns in order (`**/*.md` when there
+   are none), followed by each configured `exclude` pattern written as `!` plus the pattern, so an
+   exclusion always wins. A pattern that starts with `!` excludes, and the last matching pattern wins.
+   A malformed pattern, an unreadable location, or a refused path raises `LintConfigurationException`.
+   Immediately afterward the result knows whether the selection is empty: with no file checked and
+   `AllowEmptySelection` not set, the `LintResult` reports `NoFilesMatched`, no rule is evaluated, and
+   the outcome is `NoFilesMatched`. The files are read as UTF-8 text, directly for the default access
+   and through the scope for a scope that the caller supplied.
+4. For each document, `Linter` resolves the mode, rules, allowed terms, and allowed phrases through
+   `LintConfig.ResolveMode`, `ResolveRules`, `ResolveAllowedTerms`, and `ResolveAllowedPhrases`,
+   applying the profiles that match the display path. The display path is relative to the base
+   directory of the call and uses `/`; for a string it is the display path that the caller gave.
+   `MarkdownProseExtractor.Extract` emits the prose segments in document order, and
+   `SentenceAnalyzer.Split` interprets them for the Rule 4.1 word-limit and the advisory
+   paragraph and passive checks. `StructuralRules.Evaluate` and `DictionaryChecker.Evaluate` each
+   return immutable `Diagnostic` values. The explicit allowed-phrase sets are indexed once for each
+   distinct set of contributing profiles and kept in a bounded, concurrent cache of at most 64 sets.
+5. When `DetailedFindings` is set, `DictionaryChecker` collects evidence and `Linter` builds one
+   `FindingDetail` for each dictionary finding from the source lines and the context-line count of
+   the options, attaches it to the `Diagnostic`, and drops the evidence so that the result does not
+   keep the prose segments alive. Without that option, no evidence is collected.
+6. `Linter` returns a `LintResult`. The result derives the error and warning counts and the outcome
+   from the diagnostics and the options: error-severity diagnostics always fail the run; warn-severity
+   diagnostics also fail it in strict mode; an empty selection that the options do not accept has the
+   distinct outcome `NoFilesMatched`. The linter itself sets no exit status and writes no output.
+7. The host passes the result to `DiagnosticReporter.Format` or `DiagnosticReporter.Write`, which
+   writes the text, JSON, or detailed JSON report from the result and `ReportOptions` alone.
+
+All per-call state is local to the call, and all instance state is read-only after construction
+except the bounded phrase-index cache, which is a concurrent dictionary. This is why one `Linter` can
+serve several threads, and why creating one linter and reusing it avoids the cost of loading the
+dictionary and glossary again. The first dictionary check in the process also loads the
+part-of-speech data, which later checks of any linter reuse.
 
 The subsystem reports the following rule codes:
 
@@ -232,9 +345,9 @@ project provides its own licensed dictionary file, that file becomes the authori
 vocabulary source for the subsystem.
 
 `RuleCatalog` is now the single source of truth for the rule-code metadata above (title,
-classification, suggestion kind, and applicable modes), consumed by
-the tool's `--list-rules` dispatch. `RuleCodes` is the single source of truth for the code
-strings themselves: `RuleCatalog`, `StructuralRules`, and `DictionaryChecker` all reference
+classification, suggestion kind, and applicable modes), consumed by the tool's `--list-rules`
+dispatch and by library hosts through the public API. `RuleCodes` is the single source of truth for
+the code strings themselves: `RuleCatalog`, `StructuralRules`, and `DictionaryChecker` all reference
 the same `RuleCodes` constants rather than duplicating rule-code literals, so a code cannot
 be added to an emitter without a compile-time-visible corresponding constant. Every rule code
 emitted by `StructuralRules` or `DictionaryChecker` has a corresponding `RuleCatalog.Entries`

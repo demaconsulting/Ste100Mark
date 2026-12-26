@@ -7,6 +7,7 @@ resource-path:
   - docs/design/ste100-mark/self-test
   - docs/design/ste100-mark/utilities
   - docs/design/ste100-mark-core
+  - docs/design/ste100-mark-core/help
   - docs/design/ste100-mark-core/linting
   - docs/design/ots
   - docs/design/ots/tools
@@ -30,6 +31,7 @@ input-files:
   - docs/design/ste100-mark-core/linting.md
   - docs/design/ste100-mark-core/linting/severity.md
   - docs/design/ste100-mark-core/linting/diagnostic.md
+  - docs/design/ste100-mark-core/linting/lint-configuration-exception.md
   - docs/design/ste100-mark-core/linting/lint-config.md
   - docs/design/ste100-mark-core/linting/lint-dictionary.md
   - docs/design/ste100-mark-core/linting/lint-glossary.md
@@ -46,12 +48,15 @@ input-files:
   - docs/design/ste100-mark-core/linting/rule-codes.md
   - docs/design/ste100-mark-core/linting/rule-catalog.md
   - docs/design/ste100-mark-core/linting/linter.md
+  - docs/design/ste100-mark-core/help.md
+  - docs/design/ste100-mark-core/help/ste100-mark-help.md
   - docs/design/ots.md
   - docs/design/ots/help-cards.md
   - docs/design/ots/file-scope.md
   - docs/design/ots/part-of-speech.md
   - docs/design/ots/test-results.md
   - docs/design/ots/yamldotnet.md
+  - docs/design/ots/tools/apimark.md
   - docs/design/ots/tools/buildmark.md
   - docs/design/ots/tools/canvasnet.md
   - docs/design/ots/tools/fileassert.md

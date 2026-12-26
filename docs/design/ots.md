@@ -11,14 +11,15 @@ scope; only how this project integrates and uses each item is documented.
 
 ## Runtime OTS Items
 
-Runtime OTS items are linked into the tool and ship with it. They are parts of the system that
+Runtime OTS items are linked into the tool and the library and ship with them. They are parts of the system that
 uses them in `docs/sysml2/model/ots.sysml`, and each unit that uses one declares a dependency on
-it. HelpCards and TestResults belong to the Ste100Mark system; FileScope, PartOfSpeech, and YamlDotNet belong to
+it. HelpCards and TestResults belong to the Ste100Mark system, and HelpCards also belongs to the Ste100MarkCore
+system, because the library embeds its own help cards; FileScope, PartOfSpeech, and YamlDotNet belong to
 the Ste100MarkCore system, and reach the tool through the Ste100MarkCore assembly:
 
 - FileScope (*file-scope.md*) — file selection and path resolution library, used by `Linter`, `LintConfig`,
-  `LintGlossary`, and `LintDictionary`
-- HelpCards (*help-cards.md*) — built-in help library, used by `HelpCommand`
+  `LintGlossary`, and `LintDictionary`, and part of the public API of the library through the `Scope` overloads
+- HelpCards (*help-cards.md*) — help library, used by `Ste100MarkHelp` and `HelpCommand`
 - PartOfSpeech (*part-of-speech.md*) — part-of-speech tagging library, used by `LintGlossary`, `PartOfSpeechResolver`,
   and `WordFormInflector`
 - TestResults (*test-results.md*) — test results library, used by `Validation`
@@ -31,6 +32,7 @@ OTS tools build, test, and document the tool but never ship. They are parts of t
 
 ![OTS Tools](ToolchainView.svg)
 
+- ApiMark (*apimark.md*) — API reference generation and documentation enforcement tool
 - BuildMark (*buildmark.md*) — build-notes documentation tool
 - CanvasNet (*canvasnet.md*) — diagram rendering Pandoc filter and image tool
 - FileAssert (*fileassert.md*) — document assertion tool

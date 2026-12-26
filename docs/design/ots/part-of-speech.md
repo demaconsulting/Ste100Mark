@@ -26,8 +26,10 @@ library and, before that, a regex-based heuristic.
 
 The package is consumed as a NuGet package reference in the Ste100MarkCore library project, and the tool
 project reaches it through its project reference to the library, so it is a runtime dependency of the
-Ste100Mark tool package. Because the package is a .NET tool, the dependency assembly is bundled with the tool under
-`tools/<tfm>/any/` in the NuGet package. The `DemaConsulting.PartOfSpeech` assembly embeds its model: the lexicon and
+Ste100Mark tool package and of the library package. In the tool package, which is a .NET tool, the dependency
+assembly is bundled with the tool under `tools/<tfm>/any/` in the NuGet package; the library package declares it as a
+package dependency instead, and the package then carries the data and its notices to the consumer. The
+`DemaConsulting.PartOfSpeech` assembly embeds its model: the lexicon and
 tagger weights. `PartOfSpeechResolver` splits the prose segment into sentences with the repository's own sentence rule,
 then calls `Tagger.Default.Tag` once for the sentence that contains the match. The token offsets index the string that
 was passed in, so they are relative to the sentence text; the resolver flattens the tokens of every returned sentence.
@@ -51,6 +53,7 @@ dedicated to the public domain by its author), and weights trained in
 part on the Manually Annotated Sub-Corpus (CC BY 3.0 US) and on public-domain and CC0 corpora.
 Moby and the other public-domain sources need no attribution; their provenance is recorded in the
 courtesy notices of the package's `THIRD-PARTY-NOTICES.md`, which the repository's
-`THIRD-PARTY-NOTICES.md` reproduces in condensed form. The Ste100Mark tool package therefore
-states `MIT AND CC-BY-4.0 AND CC-BY-3.0-US` in `PACKAGE-LICENSE.md` and ships that file and
+`THIRD-PARTY-NOTICES.md` reproduces in condensed form. The Ste100Mark tool package and the Ste100MarkCore library
+package
+therefore both state `MIT AND CC-BY-4.0 AND CC-BY-3.0-US` in `PACKAGE-LICENSE.md` and ship that file and
 `THIRD-PARTY-NOTICES.md` at the package root so the attribution travels with every copy.

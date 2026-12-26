@@ -17,16 +17,22 @@ run.
 
 #### Data Model
 
-**PartOfSpeech**: enum of grammatical roles a sense applies to - `Any`, `Noun`, `Verb`,
-`Adjective`, `Adverb`.
+**PartOfSpeech**: public enum of grammatical roles a sense applies to - `Any`, `Noun`, `Verb`,
+`Adjective`, `Adverb`, and `Determiner`. `Determiner` is a result of the resolver only; a dictionary or
+configuration sense that uses it is rejected. The enum has the same name as the `DemaConsulting.PartOfSpeech`
+namespace of the OTS package, which the public namespace documentation notes.
 
-**DictionarySense**: immutable record describing one grammatical sense of a term.
+**DictionarySense**: public immutable record describing one grammatical sense of a term. It is the
+element type of `DictionaryConfig.Disallow`.
 
 - `Pos`: `PartOfSpeech` - grammatical role this sense applies to.
 - `Alternatives`: `IReadOnlyList<string>` - suggested replacements for this sense.
 - `Note`: `string?` - optional rationale.
 
-**DictionaryEntry**: immutable record describing one disallowed term.
+`LintDictionary` and `DictionaryEntry` are internal; only the two types above are part of the public
+API of the library.
+
+**DictionaryEntry**: internal immutable record describing one disallowed term.
 
 - `Term`: `string` - disallowed word or phrase.
 - `Senses`: `IReadOnlyList<DictionarySense>` - one or more POS-tagged senses, in declaration
@@ -46,9 +52,10 @@ case-insensitively by term.
 
 **Entries**: `IReadOnlyCollection<DictionaryEntry>` - exposes the merged entry values.
 
-**DictionarySenseYaml**: internal YAML binding class used both while parsing dictionary files
-(embedded and project) and by `LintConfig.DictionaryConfig.Disallow` for inline entries - a
-single shared binding type for the per-term sense-list schema.
+**DictionarySenseYaml**: internal YAML binding class, declared in `LintConfigYaml.cs`, used while
+parsing dictionary files (embedded and project). `ParseDictionaryYaml` maps it to `DictionarySense`
+values. Inline `dictionary.disallow` entries of a configuration are bound by the configuration
+loader straight into `DictionarySense` values, and `ConvertSenses` validates both.
 
 #### Key Methods
 
@@ -101,25 +108,30 @@ path). `LintGlossary.ValidateAgainst` uses it to name the conflicting source.
   error reporting.
 - *Returns*: `List<DictionaryEntry>` - parsed entries in source declaration order.
 
-**ConvertSenses**: Converts raw YAML-bound senses into immutable `DictionarySense` records.
+**ConvertSenses**: Validates senses and converts them into independent `DictionarySense` records.
 
-- *Parameters*: `List<DictionarySenseYaml>? raw` - bound YAML sense list.
-- *Returns*: `IReadOnlyList<DictionarySense>` - immutable converted senses, or an empty list
+- *Parameters*: `IList<DictionarySense>? raw` - the senses of a dictionary source or of the
+  configuration.
+- *Returns*: `IReadOnlyList<DictionarySense>` - independent converted senses, or an empty list
   when no senses were supplied.
+- *Postconditions*: A sense that uses `PartOfSpeech.Determiner` raises a
+  `LintConfigurationException`.
 
 #### Error Handling
 
-`Load` throws `InvalidOperationException` when the embedded manifest resource is missing,
+`Load` throws `LintConfigurationException` when the embedded manifest resource is missing,
 when a configured project dictionary file does not exist, when the dictionary file path is not
-valid (FileScope throws a `PathException`, which `Load` reports as an `InvalidOperationException`
-that names the path), or when YamlDotNet cannot parse a
-dictionary source. `TryGetEntry` delegates to the underlying dictionary and propagates
-`ArgumentNullException` for a null key. The class performs file and resource I/O only during
-loading; once constructed, lookups are in-memory only.
+valid (FileScope throws a `PathException`, which `Load` reports as a `LintConfigurationException`
+that names the path), when a sense uses the resolver-only part of speech `Determiner`, or when
+YamlDotNet cannot parse a dictionary source. `TryGetEntry` delegates to the underlying dictionary and
+propagates `ArgumentNullException` for a null key. The class performs file and resource I/O only during
+loading; once constructed, lookups are in-memory only and the dictionary is immutable, so one instance
+can serve several threads.
 
 #### Dependencies
 
 - **LintConfig** - supplies `DictionaryConfig` settings.
+- **LintConfigurationException** - the exception type for every load problem.
 - **YamlDotNet** - deserializes the dictionary YAML schema.
 - **FileScope** (OTS) - `FsPath.Resolve` resolves the project dictionary file path; see *FileScope*.
 - **.NET BCL** - uses `File`, `Path`, `StreamReader`, and assembly manifest-resource APIs.
@@ -127,6 +139,7 @@ loading; once constructed, lookups are in-memory only.
 
 #### Callers
 
-- **Linter** - loads the effective dictionary once per lint run.
+- **Linter** - loads the effective dictionary once, when a linter is created, and shares it between
+  all lint calls.
 - **DictionaryChecker** - consumes `Entries` and `TryGetEntry` semantics while matching
   disallowed terms.

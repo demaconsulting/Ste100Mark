@@ -2,7 +2,8 @@
 # Software Unit Requirements for the HelpCommand Class
 #
 # The HelpCommand class answers the `ste100mark help` command from the help cards that are
-# embedded in the tool assembly. It is the only unit that uses the HelpCards library.
+# embedded in the tool assembly and from the help source of the library, which it adds to its own
+# cards and overlays. It is the only unit of the tool that uses the HelpCards library.
 
 sections:
   - title: Ste100Mark Requirements
@@ -23,6 +24,24 @@ sections:
                   - Ste100Mark-OTS-HelpCards-Cli
                 tests:
                   - HelpCommand_TryRun_HelpVerb_PrintsTopicIndexAndReturnsZero
+
+              - id: Ste100Mark-HelpCommand-Composition
+                title: >-
+                  The HelpCommand class shall serve the help cards of the library together with the cards of
+                  the tool as one catalog, with the library topics first and then the tool topics, with every
+                  topic id that the tool had before the library cards, and with the options and the
+                  command examples of the tool added to the library cards that they belong to.
+                justification: |
+                  The rules, the configuration, and the report topics are explained by the library, which
+                  the tool uses, but a user of the tool still looks for them with `ste100mark help` and
+                  expects the command-line options and the worked examples there. Keeping every topic id
+                  means that existing links and scripts keep working.
+                children:
+                  - Ste100Mark-OTS-HelpCards-Composition
+                tests:
+                  - HelpCommand_RootCardIds_AreTheLibraryRootsThenTheToolRoots
+                  - HelpCommand_TryRun_MovedTopic_HasLibraryTextToolTextAndCommandExample
+                  - HelpCommand_TryRun_LibraryTopic_PrintsTheLibraryCard
 
               - id: Ste100Mark-HelpCommand-ValidCards
                 title: >-

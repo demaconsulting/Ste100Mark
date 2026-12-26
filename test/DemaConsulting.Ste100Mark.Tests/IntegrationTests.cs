@@ -21,6 +21,7 @@
 using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Testing;
 using DemaConsulting.Ste100Mark.Cli;
+using DemaConsulting.Ste100Mark.Core.Linting;
 using DemaConsulting.Ste100Mark.Utilities;
 
 namespace DemaConsulting.Ste100Mark.Tests;
@@ -621,6 +622,50 @@ public class IntegrationTests
             var paths = files.Select(f => f.GetProperty("path").GetString()).ToList();
             Assert.Contains("clean.md", paths);
             Assert.Contains("other.md", paths);
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the published CLI writes exactly the reports that the library writes for the same
+    ///     run, in the text, JSON, and detailed JSON formats, so a library caller gets the report of the tool.
+    /// </summary>
+    [Fact]
+    public void Ste100Mark_LintReports_EqualTheLibraryReports()
+    {
+        // Arrange: an isolated working directory containing a non-compliant Markdown file
+        var workingDirectory = Directory.CreateTempSubdirectory("ste100mark-integration-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(workingDirectory, "doc.md"), "# Title\n\nOpen the panel; then close it.\n");
+            var linter = Linter.FromDirectory(workingDirectory, new LinterOptions { DetailedFindings = true });
+            var result = linter.LintFiles(["doc.md"], workingDirectory, TestContext.Current.CancellationToken);
+            var advice = "Use --allow-empty to accept an intentionally empty file selection.";
+
+            // Act: run the tool in each report format, and format the library result in the same format
+            var textExit = Runner.RunInDirectory(out var textOutput, workingDirectory, "dotnet", _dllPath, "doc.md");
+            var jsonExit = Runner.RunInDirectory(out var jsonOutput, workingDirectory, "dotnet", _dllPath, "doc.md", "--format", "json");
+            var detailedExit = Runner.RunInDirectory(
+                out var detailedOutput, workingDirectory, "dotnet", _dllPath, "doc.md", "--format", "json-detailed");
+
+            // Assert: the tool output holds the library report, and the exit codes equal the library outcome. The
+            // text report is compared by its summary line, because the console encoding of the child process
+            // may change the dash of the finding lines.
+            var textLines = DiagnosticReporter.Format(result, new ReportOptions { EmptySelectionAdvice = advice })
+                .TrimEnd().Split('\n');
+            Assert.Contains(textLines[^1].Trim(), textOutput);
+            Assert.Equal(
+                DiagnosticReporter.Format(result, new ReportOptions { Format = OutputFormat.Json, EmptySelectionAdvice = advice }),
+                jsonOutput.TrimEnd().ReplaceLineEndings());
+            Assert.Equal(
+                DiagnosticReporter.Format(result, new ReportOptions { Format = OutputFormat.JsonDetailed, EmptySelectionAdvice = advice }),
+                detailedOutput.TrimEnd().ReplaceLineEndings());
+            Assert.Equal((int)result.Outcome, textExit);
+            Assert.Equal((int)result.Outcome, jsonExit);
+            Assert.Equal((int)result.Outcome, detailedExit);
         }
         finally
         {

@@ -17,9 +17,12 @@ local models used by the `Linting` subsystem.
 
 ### Integration Pattern
 
-YamlDotNet is consumed as a NuGet package reference in the Ste100MarkCore library project.
-`LintConfig.Load` creates a deserializer for the root `.ste100mark.yaml` schema, and
-`LintDictionary.ParseDictionaryYaml` creates a deserializer for the term-to-entry dictionary
+YamlDotNet is consumed as a NuGet package reference in the Ste100MarkCore library project, so it is also a
+dependency of the library package, although no YamlDotNet type is part of the public API of the library.
+`LintConfig.FromFile`, `LintConfig.FromYaml`, and the loader they share create a deserializer for the root
+`.ste100mark.yaml` schema, which binds into the internal YAML model that `LintConfig` then maps to its public
+members, and `LintDictionary.ParseDictionaryYaml` creates a deserializer for the term-to-entry dictionary
 schema. The library is used only for one-shot file parsing; no global initialization, shared
 serializer cache, or explicit disposal is required. Parse failures are caught locally and
-wrapped in `InvalidOperationException` so the tool reports a consistent expected-error shape.
+wrapped in `LintConfigurationException`, with the file and the line and column of the YAML error when
+they are known, so a host sees one documented exception type for configuration problems.

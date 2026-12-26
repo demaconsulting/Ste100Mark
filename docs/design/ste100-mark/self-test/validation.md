@@ -81,7 +81,7 @@ Creates a `TemporaryDirectory`, writes a short compliant Markdown file, temporar
 the current directory to the temp directory (so the linter's glob resolution finds the file by
 its relative name), invokes `Program.Run` with
 `[relativeFile, "--silent", "--log", logFile]` (no `--validate`, so the run reaches
-`Linter.Run` instead of `Validation.Run`), and asserts `Context.ExitCode` is `0`. Records pass
+`RunToolLogic` instead of `Validation.Run`), and asserts `Context.ExitCode` is `0`. Records pass
 or fail. Any exception is caught by a broad `catch (Exception)` and recorded via
 `HandleTestException`.
 

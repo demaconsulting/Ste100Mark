@@ -1,0 +1,30 @@
+---
+# ApiMark OTS Software Requirements
+#
+# Requirements for the DemaConsulting.ApiMark.MSBuild package, which generates the API reference
+# of the Ste100MarkCore library from its assembly and its XML documentation, fails the build when a
+# public item has no documentation, and places the reference in the library package.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: ApiMark Requirements
+        requirements:
+          - id: Ste100Mark-OTS-ApiMark
+            title: >-
+              ApiMark shall generate the API reference of a library as Markdown pages during the build,
+              shall fail the build when a public item has no documentation, and shall place the pages
+              in the NuGet package of the library.
+            justification: |
+              DemaConsulting.ApiMark.MSBuild generates one Markdown page for each namespace, type, and
+              member of the public API of the Ste100MarkCore library, with the landing text and the
+              namespace text that the library supplies, and its `ApiMarkPackDocs` property places the
+              pages under `api/` in the package. Its enforcement setting makes the build fail when a
+              public item has no documentation. FileAssert opens the packed library package and asserts
+              that the landing page, the namespace pages, the page of the main type, and a minimum
+              number of pages are present, which proves that the package build ran ApiMark and packed its
+              output. The failing build for an undocumented item was shown by removing one summary, and
+              the compiler warning for a missing summary already fails the build.
+            tags: [ots]
+            tests:
+              - ApiMark_NuGetPackageContainsDocs

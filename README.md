@@ -11,7 +11,9 @@
 
 Ste100Mark is a .NET CLI tool for linting Markdown prose against ASD-STE100-style rules,
 while also demonstrating DEMA Consulting practices for command-line tooling,
-self-validation, and continuous-compliance documentation.
+self-validation, and continuous-compliance documentation. The lint engine is also a public
+.NET library, [DemaConsulting.Ste100Mark.Core][link-nuget-core], that you can call from your own
+program without a subprocess.
 
 The workflow below shows how to use it: prepare your Markdown files and an optional `.ste100mark.yaml`, run
 `ste100mark` from the command line or a CI pipeline, and use the reported findings and exit code as a writing-quality
@@ -28,6 +30,8 @@ Ste100Mark provides:
 
 - 🔎 **ASD-STE100 Linting**: Checks Markdown sentences against configurable STE100 style rules
 - 🗂️ **Configurable File Scope**: Selects files with globs (`*`, `**`, `?`, `[...]`, `!`), includes, and overrides
+- 📦 **Reusable Library**: Lints Markdown in process from your own .NET program with the same findings and
+  reports as the tool ([DemaConsulting.Ste100Mark.Core][link-nuget-core])
 - 🧾 **Text and JSON Output**: Produces readable diagnostics or structured CI-friendly output
 - 🔬 **Detailed JSON Output**: Adds evidence and fix hints to dictionary findings
 - 🚦 **Strict Mode**: Promotes warnings to build-breaking failures on demand
@@ -45,10 +49,16 @@ Ste100Mark provides:
 
 ## Installation
 
-Install the tool globally using the .NET CLI:
+Ste100Mark ships as two NuGet packages. Install the command-line tool globally using the .NET CLI:
 
 ```bash
 dotnet tool install -g DemaConsulting.Ste100Mark
+```
+
+To call the linter from your own .NET program, add the library to your project instead (see *Using the Library* below):
+
+```bash
+dotnet add package DemaConsulting.Ste100Mark.Core
 ```
 
 ## Quick Start
@@ -129,9 +139,43 @@ Acme Hub:
 A missing or empty definition is an error. The [User Guide][link-guide-glossary] explains path rules
 (relative, absolute, UNC, and `${VAR}`), conflict rules, and risks.
 
+## Using the Library
+
+The [DemaConsulting.Ste100Mark.Core][link-nuget-core] package is the lint engine of the tool. It targets `net10.0`
+and `net11.0`, and it gives the same findings, the same JSON report, and the same pass or fail decision as the
+`ste100mark` command. Build the configuration in code or load a `.ste100mark.yaml`, create one `Linter`, lint a
+Markdown string or files, and write the report:
+
+```csharp
+using DemaConsulting.Ste100Mark.Core.Linting;
+
+// Create one linter, from the .ste100mark.yaml of a folder (the defaults when it has none), and reuse it.
+var linter = Linter.FromDirectory("C:/work/project", new LinterOptions { Strict = true });
+
+// Lint one Markdown string with a display name, or the files that the configuration selects.
+LintResult one = linter.Lint("Utilize the tool before you start.", "docs/guide.md");
+LintResult all = linter.LintConfiguredFiles("C:/work/project");
+
+foreach (Diagnostic finding in one.Diagnostics)
+{
+    Console.WriteLine($"{finding.File}:{finding.Line} {finding.RuleCode} {finding.Message}");
+}
+
+// Write the text report of the tool, and use the outcome as the exit code: 0, 1, or 2.
+Console.WriteLine(DiagnosticReporter.Format(all));
+return (int)all.Outcome;
+```
+
+A problem in a configuration, dictionary, or glossary raises a `LintConfigurationException`. The package ships its API
+reference, with examples for every public item, in `api/api.md`. The [Library chapter][link-guide-library] of the
+User Guide explains the configuration, file selection, cancellation, reports, help topics, exceptions, and thread
+safety.
+
 ## Learn More
 
 The [User Guide][link-guide] covers everything else:
+
+- [Library][link-guide-library]: use the linter from your own .NET program
 
 - [Configuration File][link-guide-config] and [Profiles][link-guide-profiles]
 - [Project Dictionary Files][link-guide-dictionary] and [Word-Form Matching][link-guide-word-forms]
@@ -190,9 +234,11 @@ By contributing to this project, you agree that your contributions will be licen
 [link-quality]: https://sonarcloud.io/dashboard?id=demaconsulting_Ste100Mark
 [link-security]: https://sonarcloud.io/dashboard?id=demaconsulting_Ste100Mark
 [link-nuget]: https://www.nuget.org/packages/DemaConsulting.Ste100Mark
+[link-nuget-core]: https://www.nuget.org/packages/DemaConsulting.Ste100Mark.Core
 [link-continuous-compliance]: https://github.com/demaconsulting/ContinuousCompliance
 [link-helpcards]: https://www.nuget.org/packages/DemaConsulting.HelpCards
 [link-guide]: https://github.com/demaconsulting/Ste100Mark/blob/main/docs/user_guide/introduction.md
+[link-guide-library]: https://github.com/demaconsulting/Ste100Mark/blob/main/docs/user_guide/library.md
 [link-guide-config]: https://github.com/demaconsulting/Ste100Mark/blob/main/docs/user_guide/introduction.md#configuration-file
 [link-guide-profiles]: https://github.com/demaconsulting/Ste100Mark/blob/main/docs/user_guide/introduction.md#profiles
 [link-guide-dictionary]: https://github.com/demaconsulting/Ste100Mark/blob/main/docs/user_guide/introduction.md#project-dictionary-files

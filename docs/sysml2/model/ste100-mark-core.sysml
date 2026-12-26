@@ -1,5 +1,6 @@
 package Ste100MarkCore {
     public import Ste100MarkCore_LintingSubsystem::*;
+    public import Ste100MarkCore_HelpSubsystem::*;
     private import OtsDependencies::*;
     private import SoftwareItemMetadata::*;
 
@@ -7,7 +8,7 @@ package Ste100MarkCore {
     /*
      * Ste100MarkCore is the .NET library assembly that holds the Ste100Mark lint engine: it
      * lints Markdown prose against ASD-STE100-style Simplified Technical English rules and
-     * builds the lint report. The Ste100Mark command-line tool hosts it.
+     * builds the lint report. It is published as its own NuGet package with a public API, and the Ste100Mark command-line tool uses it.
      */
 
     part def Ste100MarkCoreSystem {
@@ -21,8 +22,10 @@ package Ste100MarkCore {
         }
 
         part linting : LintingSubsystem;
+        part help : HelpSubsystem;
         part yamlDotNet : YamlDotNet;
         part partOfSpeech : PartOfSpeech;
         part fileScope : FileScope;
+        part helpCards : HelpCards;
     }
 }

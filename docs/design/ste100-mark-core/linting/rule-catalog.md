@@ -8,12 +8,13 @@
 subsystem can emit. Its single responsibility is to expose static, machine-readable metadata
 (title, classification, suggestion kind, and applicable mode(s)) for each
 rule code and serialize that metadata as JSON. It performs no rule evaluation itself and has no
-dependency on `ILintRunContext`, `StructuralRules`, or `DictionaryChecker`; it is pure, callable static
-data consumed externally by the tool's `--list-rules` dispatch path.
+dependency on `StructuralRules` or `DictionaryChecker`; it is pure, callable static
+data consumed by the tool's `--list-rules` dispatch path and by library hosts. `RuleCatalog` and
+`RuleCatalogEntry` are part of the public API of the library.
 
 #### Data Model
 
-**RuleCatalogEntry**: `internal sealed record` representing one catalog entry.
+**RuleCatalogEntry**: `public sealed record` representing one catalog entry.
 
 - `Code`: `string` - the stable rule identifier, for example `STE100-4.1`.
 - `Title`: `string` - short human-readable description of what the rule checks.
@@ -85,3 +86,4 @@ for this fixed, hand-authored payload of plain strings, booleans, and string lis
 
 - **Program** (Ste100Mark) - calls `RuleCatalog.ToJson()` when `Context.ListRules` is set, before the main
   lint path and before the banner is printed.
+- **Library hosts** - read `Entries` or call `ToJson` to list the rule codes.

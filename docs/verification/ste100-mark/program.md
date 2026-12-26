@@ -18,13 +18,16 @@ N/A - standard test environment.
 - Exit code 1 is returned when invalid arguments are supplied to `Program.Main`.
 - Exit code 1 and one `Error:` line on stderr are returned by `Program.Main` for an invalid
   argument and for a log file that cannot be opened.
-- Argument, operation, file-system, bad-data, and YAML parse exceptions are classed as expected
+- Argument, operation, lint configuration, file-system, bad-data, and YAML parse exceptions are classed as expected
   errors; other exceptions are not.
 - `Program.Version` returns a non-empty, non-null string.
 - `--list-rules` displays the rule catalog as a single parseable JSON document with no banner
   text, and exits with code 0.
 - `Program.Main` answers the `help` command before the options are parsed, and the usage
   information ends with the pointer to the help command.
+- The report that the tool writes for a lint run equals the string that `DiagnosticReporter.Format` of the library
+  returns for the same run, in the text, JSON, and detailed JSON formats, and the exit code equals the numeric value
+  of `LintResult.Outcome` for a passing run, a failing run, and an empty file selection.
 
 ### Test Scenarios
 
@@ -76,7 +79,8 @@ handled without re-throwing. This scenario is tested by
 `Program_Main_WithInvalidArgs_ReturnsNonZeroExitCode`.
 
 **Program_IsExpectedError_ExpectedFailure_ReturnsTrue**: `Program.IsExpectedError` is called
-with an `ArgumentException`, `InvalidOperationException`, `IOException`,
+with an `ArgumentException`, `InvalidOperationException`, the `LintConfigurationException` of the
+library, `IOException`,
 `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`,
 `FormatException`, `InvalidDataException`, and YamlDotNet's `YamlException`; it returns true for
 each. This verifies only the classification: these types take the expected-error catch of
@@ -112,10 +116,28 @@ tested by `Program_Run_WithShortHelpFlag_DisplaysUsage`.
 `["-?"]`; the output contains "Usage:" and "Options:" and exit code is 0. This scenario is
 tested by `Program_Run_WithQuestionMarkFlag_DisplaysUsage`.
 
+**Program_Run_ReportFormats_EqualCoreDiagnosticReporterOutput**: A project folder holds a Markdown
+file with findings. The test creates a `Linter` of the library for the folder, lints the file, and
+formats the result with `DiagnosticReporter.Format` in the text, JSON, and detailed JSON formats, with
+the same `--allow-empty` advice as the tool. It then calls `Program.Run` with the same file and the
+matching `--format` value, and captures the standard output. In every format the tool output
+contains the library report exactly; in the two JSON formats the tool output is the library report
+and nothing else, because the banner is suppressed. This scenario, one case for each format, is
+tested by `Program_Run_ReportFormats_EqualCoreDiagnosticReporterOutput`.
+
+**Program_Run_ExitCode_EqualsLibraryOutcome**: A project folder holds a clean file and a failing
+file. For a glob that selects the clean file, a glob that selects the failing file, and a glob
+that selects no file, the test reads `LintResult.Outcome` of the library and then runs
+`Program.Run` with the same glob. The outcomes are `Success`, `Failed`, and `NoFilesMatched`, and in each
+case `Context.ExitCode` equals the numeric value of the outcome (0, 1, and 2). This scenario, one
+case for each outcome, is tested by `Program_Run_ExitCode_EqualsLibraryOutcome`.
+
 **Banner Suppression in JSON Lint Mode**: `Program.Run` suppresses the banner only when the main
-lint path runs with `context.Format == OutputFormat.Json` and neither help nor validation is
-selected, so stdout stays a single parseable JSON document. No existing `ProgramTests.cs` test
-currently covers this precedence rule directly.
+lint path runs with a JSON format (`context.Format.IsJson()`, which is true for `json` and
+`json-detailed`) and neither help nor validation is
+selected, so stdout stays a single parseable JSON document. The JSON cases of
+`Program_Run_ReportFormats_EqualCoreDiagnosticReporterOutput` cover the lint path directly; no test
+covers the precedence rule with help or validation.
 
 **Dispatch Precedence Between Version, ListRules, Help, Validate, and Lint**: `Program.Run`
 evaluates version

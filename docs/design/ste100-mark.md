@@ -8,8 +8,9 @@ The Ste100Mark is a command-line application built on .NET. It is structured as 
 system containing one top-level unit (`Program`) and three subsystems (`Cli`, `SelfTest`,
 and `Utilities`). The lint engine is not part of this system: it is the `Linting` subsystem of
 the separate Ste100MarkCore system (see *Ste100MarkCore*), which the tool references as a project
-reference and calls in process. The tool package carries the Ste100MarkCore assembly and its
-dependencies, so installing the tool installs the lint engine.
+reference and calls in process through the public API of the library, the same API that a library
+consumer uses. The tool package carries the Ste100MarkCore assembly and its dependencies, so
+installing the tool installs the lint engine. The library is also published as its own package.
 
 ```mermaid
 flowchart TD
@@ -31,38 +32,46 @@ flowchart TD
             OutputFormat
             RuleCatalog
         end
+        subgraph Help
+            Ste100MarkHelp
+        end
     end
     Program --> HelpCommand
     Program --> Context
     Program --> Linter
+    Program --> DiagnosticReporter
     Program --> Validation
     Program --> RuleCatalog
     Validation --> Program
     Validation --> PathHelpers
     Context --> PathHelpers
-    Context -.-> Linter
     Context -.-> OutputFormat
+    HelpCommand --> Ste100MarkHelp
 ```
 
-The diagram shows the principal units and their main relationships; the *Ste100MarkCore* and
-*Linting* design lists every unit of the lint engine. The dotted edges are the host contract:
-`Context` implements the internal `ILintRunContext` interface that `Linter` and
-`DiagnosticReporter` use to read the run inputs and to write the output, and it uses the
-`OutputFormat` enum of the library for the `--format` option.
+The diagram shows the principal units and their main relationships; the *Ste100MarkCore*,
+*Linting*, and *Help* designs list every unit of the library. `Context` has no contract with the
+library other than the dotted edge: it uses the `OutputFormat` enum of the public API for the
+`--format` option. `Program` uses the public `Linter` and `DiagnosticReporter` units as any
+library consumer does, and `HelpCommand` composes the help source of the library, `Ste100MarkHelp`,
+with the cards of the tool.
 
 `Program` is the entry point. It first offers the arguments to `HelpCommand`, which answers the
-`help` command from the built-in help cards; otherwise it creates a `Context` from the `Cli`
-subsystem, dispatches to `RuleCatalog.ToJson` when `--list-rules` is passed, dispatches to
-`Validation.Run` when `--validate` is passed, dispatches to `Linter.Run`
-otherwise, and returns the exit code from `Context`. `Validation` is therefore a distinct
+`help` command from the library help cards and the built-in help cards of the tool; otherwise it
+creates a `Context` from the `Cli` subsystem, dispatches to `RuleCatalog.ToJson` when
+`--list-rules` is passed, dispatches to `Validation.Run` when `--validate` is passed, runs the lint
+orchestration (`RunToolLogic`: the options of `Context` into a `Linter`, the report from
+`DiagnosticReporter`, and the outcome of the `LintResult` into the exit code) otherwise, and
+returns the exit code from `Context`. `Validation` is therefore a distinct
 Program dispatch mode, not a recursive call path back into `Program`; within its own workflow
 it may create additional `Context` instances and invoke `Program.Run` to exercise specific
 behaviors during self-testing. `Validation` also uses `PathHelpers` to construct safe
 temporary file paths, and `Context` and `Validation` both use `PathHelpers` to create the folder of
 an output file before writing it. Output ownership is shared through the supplied `Context`: `Program`
 writes banner, help, and version text through `context.WriteLine`; `Validation` writes
-validation progress, summaries, and failures through the same context; and `Linter` writes
-diagnostics and summaries through `DiagnosticReporter` into that context's output channels.
+validation progress, summaries, and failures through the same context; and `Program` writes the
+report that `DiagnosticReporter` formats, as the only report text, through the same context. The
+library itself never writes to the console or to the log file.
 
 ## External Interfaces
 
@@ -91,13 +100,15 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
   records it, and the exit code is 1 either way. An expected failure that escapes to
   `Program.Main` is printed to stderr like an argument error.
 
-**Help Command**: Built-in help, answered from help cards embedded in the tool assembly.
+**Help Command**: Built-in help, answered from the help cards of the library and the help cards
+embedded in the tool assembly.
 
 - *Type*: CLI.
 - *Role*: Provider.
 - *Contract*: `ste100mark help` prints the topic index (a `Help topics (ste100mark help <topic>):`
-  header, then an id and description row for each topic) and `ste100mark help <topic>` prints a
-  topic card with its examples; HelpCards adds `--example`, `--search`, and `--json`. Returns exit
+  header, then an id and description row for each topic: first the topics of the library, then the
+  topics of the tool) and `ste100mark help <topic>` prints a topic card with its examples; HelpCards
+  adds `--example`, `--search`, and `--json`. Returns exit
   code 0 for success, 2 for a wrong help argument or an unknown topic, and 70 for a defective card
   catalog. Exit code 2 therefore has two meanings: in a lint run it means that the file selection
   matched zero files. The two cannot occur in the same invocation.
@@ -136,6 +147,17 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
   folder is created when it does not exist.
 - *Constraints*: The path must be writable; failure to create the folder or open the file raises
   an `InvalidOperationException` and causes exit code 1.
+
+**Library Report**: The text and JSON reports are produced by the library and are not formatted by
+the tool.
+
+- *Type*: Data.
+- *Role*: Consumer.
+- *Contract*: The tool writes the string that `DiagnosticReporter.Format` returns for the
+  `LintResult` of the run, with the `OutputFormat` of `--format`, as the only report text. A
+  library consumer that formats the same result with the same options gets the same text.
+- *Constraints*: The tool adds only the banner, which it suppresses for the JSON formats, and the
+  closing error line of a failed text-mode run; it does not change the report.
 
 **Results File**: Optional self-validation results file.
 
@@ -177,17 +199,18 @@ diagnostics and summaries through `DiagnosticReporter` into that context's outpu
 
 ## Dependencies
 
-- **Ste100MarkCore** (system): the lint engine library. `Program` calls its `Linter` and
-  `RuleCatalog` units, and `Context` implements the host interface of `Linter` and
-  `DiagnosticReporter`. The library brings the runtime OTS items YamlDotNet, PartOfSpeech, and
-  FileScope; the tool references only the `YamlException` type of
+- **Ste100MarkCore** (system): the lint engine library. `Program` calls its `Linter`,
+  `DiagnosticReporter`, and `RuleCatalog` units, `Context` uses its `OutputFormat` enum, and
+  `HelpCommand` composes its `Ste100MarkHelp` help source. The tool uses only the public API of the
+  library. The library brings the runtime OTS items YamlDotNet, PartOfSpeech, FileScope, and
+  HelpCards; the tool references only the `YamlException` type of
   YamlDotNet, in `Program.IsExpectedError`, through the package reference that the library
   provides. See *Ste100MarkCore*.
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
   accumulating self-validation results, and `TrxSerializer` and `JUnitSerializer`
   (`DemaConsulting.TestResults.IO`) for writing results files. See *TestResults*.
-- **DemaConsulting.HelpCards**: loads, validates, and serves the built-in help cards for the
-  `help` command. See *HelpCards*.
+- **DemaConsulting.HelpCards**: loads, validates, composes, and serves the help cards of the
+  tool and of the library for the `help` command. See *HelpCards*.
 
 ## Risk Control Measures
 
@@ -198,7 +221,8 @@ N/A - not a safety-classified software item.
 1. The host environment starts the tool process and passes command-line arguments to
    `Program.Main`.
 2. `Program.Main` offers the arguments to `HelpCommand.TryRun`. When the first argument is
-   `help`, the help command builds the card catalog, writes its answer to the console, and
+   `help`, the help command builds the card catalog (the library cards, the tool cards, and the
+   tool overlays), writes its answer to the console, and
    `Program.Main` returns its exit code. Any other first argument returns at once without
    building the catalog.
 3. `Program.Main` calls `Context.Create(args)`, which parses the arguments and opens the log
@@ -212,16 +236,23 @@ N/A - not a safety-classified software item.
      - `--help` flag → `PrintHelp(context)`, which ends with the pointer to the help command,
        then return.
      - `--validate` flag → `Validation.Run(context)`.
-     - No action flag → `Linter.Run(context)`.
-5. `Linter.Run` (in Ste100MarkCore) resolves the effective configuration path, loads `LintConfig`,
-   loads the merged `LintDictionary`, resolves the Markdown file set, extracts prose segments,
-   evaluates structural and dictionary rules, and reports diagnostics through
-   `DiagnosticReporter`.
-6. `Validation.Run` or `Linter.Run` drives `Context.ExitCode` by calling `WriteError` or
-   `MarkFailure` when a failure condition is detected.
-7. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise). An
+     - No action flag → `RunToolLogic(context)`.
+5. `RunToolLogic` creates a `LinterOptions` from the options of the `Context`, then a `Linter` with
+   `Linter.FromConfigFile` for `--config` or `Linter.FromDirectory` for the current folder. The
+   `Linter` (in Ste100MarkCore) loads `LintConfig`, loads the merged dictionary, resolves the
+   Markdown file set, extracts prose segments, and evaluates structural and dictionary rules.
+   `RunToolLogic` calls `LintFiles` when globs were given and `LintConfiguredFiles` otherwise,
+   writes `DiagnosticReporter.Format` of the `LintResult` as the only report text, and maps
+   `LintResult.Outcome` to the exit code and, in text mode, to the closing error line. A
+   `LintConfigurationException` is an expected error: it is written through `Context.WriteError`
+   and causes exit code 1.
+6. `Validation.Run` or `RunToolLogic` drives `Context.ExitCode` by calling `WriteError`,
+   `WriteNoFilesMatchedError`, `MarkFailure`, or `MarkNoFilesMatched` when a failure condition is
+   detected.
+7. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 for a failure, 2 for an
+   empty file selection). An
    expected failure that escapes to `Program.Main` (an argument, operation, file-system,
-   bad-data, or YAML parse exception; see `Program.IsExpectedError`) is written to stderr as
+   bad-data, lint configuration, or YAML parse exception; see `Program.IsExpectedError`) is written to stderr as
    `Error: {message}` and causes exit code 1; any other exception is written as
    `Unexpected error: {message}` and re-thrown.
 

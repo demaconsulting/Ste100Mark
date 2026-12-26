@@ -1,0 +1,71 @@
+---
+# Software Unit Requirements for the DiagnosticReporter Class
+#
+# The DiagnosticReporter unit formats a lint result as the text report or as one of the JSON reports.
+# It is the only place that writes the reports, for the command-line tool and for every library host.
+# The output format and report option types are documented with this unit.
+
+sections:
+  - title: Ste100MarkCore Requirements
+    sections:
+      - title: Linting Subsystem Requirements
+        sections:
+          - title: DiagnosticReporter Unit Requirements
+            requirements:
+              - id: Ste100MarkCore-DiagnosticReporter-Text
+                title: >-
+                  The DiagnosticReporter class shall format a lint result as the text report, with one line
+                  per finding that names the file, the line, the column when it is known, the severity, the
+                  rule code, and the message, and a summary line, and shall write it to a text writer or
+                  return it as a string, rejecting a missing argument.
+                justification: |
+                  People read the text report in a console or a log, and a host that shows it must be able
+                  to get it as a string or write it to its own writer.
+                tests:
+                  - Report_TextFormat_WritesDiagnosticLinesAndSummary
+                  - DiagnosticReporter_Format_DiagnosticWithColumn_WritesLineAndColumn
+                  - Report_NoDiagnostics_WritesZeroCountSummary
+                  - DiagnosticReporter_Write_WritesFormattedReportAndOneLineBreak
+                  - DiagnosticReporter_FormatAndWrite_NullArguments_ThrowArgumentNullException
+
+              - id: Ste100MarkCore-DiagnosticReporter-Json
+                title: >-
+                  The DiagnosticReporter class shall format a lint result as one JSON document with the
+                  counts, the checked files, and the findings with their citations, in a schema that does
+                  not change between releases.
+                justification: |
+                  CI systems and tools parse the JSON report, so its schema is an interface. A golden
+                  comparison keeps the bytes of the default report unchanged.
+                tests:
+                  - Report_JsonFormat_WritesSingleJsonDocumentWithExpectedSchema
+                  - Report_JsonFormat_WritesCitationsForDictionaryDiagnostic
+                  - Report_JsonDefault_ByteIdenticalToGolden
+
+              - id: Ste100MarkCore-DiagnosticReporter-JsonDetailed
+                title: >-
+                  The DiagnosticReporter class shall add the detail of each dictionary finding to the JSON
+                  report only in the detailed format, shall name the detailed schema, and shall leave the
+                  default JSON report without detail even when the findings carry it.
+                justification: |
+                  Existing pipelines depend on the default report staying as it is, while a reviewer needs
+                  the evidence behind a finding.
+                tests:
+                  - Report_JsonDetailed_KeepsDefaultFieldsAndAddsDetail
+                  - Report_JsonDefaultWithDetails_IgnoresDetail
+
+              - id: Ste100MarkCore-DiagnosticReporter-EmptySelection
+                title: >-
+                  The DiagnosticReporter class shall report a selection that matched no file as a failure
+                  in the text summary and in the JSON field `noFilesMatched`, and shall end the text with
+                  the advice that the caller gives, or with the default advice, or with none when the
+                  caller gives empty advice.
+                justification: |
+                  A zero-file run must not look like a clean pass in either report. The advice names the
+                  setting that accepts an empty selection, which is a flag for the tool and an option for a
+                  library caller, so the caller chooses the wording.
+                tests:
+                  - Report_NoFilesMatchedTrue_WritesFailureSummaryLine
+                  - Report_NoFilesMatchedFalseWithZeroFilesChecked_WritesZeroCountSummary
+                  - Report_JsonFormat_NoFilesMatchedTrue_IncludesNoFilesMatchedField
+                  - DiagnosticReporter_Format_NoFilesMatchedWithCustomAdvice_UsesTheAdvice
+                  - DiagnosticReporter_Format_NoFilesMatchedWithEmptyAdvice_OmitsTheAdvice

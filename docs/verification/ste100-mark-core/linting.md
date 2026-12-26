@@ -5,13 +5,27 @@
 The `Linting` subsystem is verified by a combination of unit tests and system-level tests of the
 library. The unit tests exercise `MarkdownProseExtractor`, `SentenceAnalyzer`, `StructuralRules`,
 `LintConfig`, `LintDictionary`, `LintGlossary`, `WordFormInflector`, `PartOfSpeechResolver`,
-`PartOfSpeechGuesser`, `PhraseIndex`, `DictionaryChecker`, `DiagnosticReporter`, and `Linter`
-directly with controlled inputs. `Linter.Run` and `DiagnosticReporter.Report` run against
-`FakeLintRunContext`, a test host that stands in for the command-line `Context`: it parses the
-same options, writes to the console, and tracks the exit code the way the real host does, so the
-file selection, reporting, and exit-code behavior are verified without the command-line tool.
-The command-line behavior of the tool, including the real `Context`, is verified in the
-Ste100Mark system verification.
+`PartOfSpeechGuesser`, `PhraseIndex`, `DictionaryChecker`, `DiagnosticReporter`, `LintResult`, and
+`Linter` directly with controlled inputs. The engine units are `internal`, and the test assembly
+reaches them through `InternalsVisibleTo`; the public classes are tested through their public members.
+
+The tests of the public API call `Linter`, `LintConfig`, `LintResult`, and `DiagnosticReporter` the
+way a host application does. `LinterLibraryTests.cs` covers the lint methods, `LintConfigApiTests.cs`
+covers the configuration model and its loaders, `LintResultTests.cs` covers the counts and the outcome,
+and `DiagnosticReporterTests.cs` formats synthetic results and compares the text and JSON reports.
+
+The older tests of the file selection, the reporting, and the exit status run the whole lint pass
+through `LintRunHost`, a test host in `LintRunHost.cs`. The library has no command line, so the host
+emulates the command-line loop of the tool over the public API only: it reads the same options as the tool
+(globs, `--config`, `--format`, `--context-lines`, `--strict`, and `--allow-empty`), creates a `Linter` with
+`Linter.FromConfigFile` or `Linter.FromDirectory`, calls `LintFiles` or `LintConfiguredFiles`, writes
+`DiagnosticReporter.Format` to the console, and records an exit code of 0, 1, or 2 from
+`LintResult.Outcome`. The test class `LinterTests` reaches it through using aliases of `LintRunHost` and its
+helper `LintRunner`, so its calls still read `Linter.Run(context)`; that name is test code and not a member
+of the library. The file selection,
+reporting, and exit-code behavior are verified without the command-line tool. The command-line behavior of
+the tool, including the real `Context`, which uses the same public API, is verified in the Ste100Mark
+system verification.
 
 ### Test Environment
 
@@ -22,31 +36,39 @@ N/A - standard test environment.
 - All unit tests pass with zero failures.
 - Official lint rules emit error-severity diagnostics when enabled.
 - Advisory heuristics emit the configured advisory severity and only fail the run under
-  `--strict` or explicit error configuration.
-- Configuration and dictionary files are parsed correctly and produce clear errors when invalid.
-- Text and JSON output formats remain stable and machine-consumable.
+  strict mode or explicit error configuration.
+- Configuration and dictionary files are parsed correctly, and each problem in them raises
+  `LintConfigurationException` with a clear message.
+- A configuration built in code and the YAML text of the same settings give identical reports.
+- A string and a file with the same text give the same findings, and the display path decides the profile.
+- Text and JSON output formats remain stable and machine-consumable, and the library gives the report
+  of the tool.
+- The outcome of a result follows the documented precedence: no files matched, failed, success.
+- One linter gives the same results to concurrent callers as to a sequential run, and does not change
+  when the caller edits its configuration object.
 - The rule catalog contains every emitted rule code with correct official/mechanical/advisory
   and suggestion-kind classification.
 
 ### Test Scenarios
 
-**Ste100MarkCore-Linting-PartOfSpeechSupportedRoles**: Twelve real-tagger sentence scenarios verify
+**Ste100MarkCore-PartOfSpeechResolver-NounVerbResolution** and
+**Ste100MarkCore-PartOfSpeechResolver-OtherPartOfSpeech**: Twelve real-tagger sentence scenarios verify
 confident adjective and adverb resolution at the 0.90 boundary, while the observed determiner
 tag for `Any` is preserved as the distinct `Determiner` resolver role.
 `Resolve_AdjectiveOrAdverbUsage_ReturnsMatchingRole`,
 `Tagger_Default_ConfidenceSeparatesResolvedFromInconclusiveScenarios`, and
 `Resolve_DeterminerUsage_ReturnsDeterminerRole` provide the evidence.
 
-**Ste100MarkCore-Linting-DictionaryRoleSelection**: An adjective use of `last` selects only the
-adjective replacement. The real tagger also suppresses the approved adjective `open` and adverb
+**Ste100MarkCore-Linting-DictionaryPos** and **Ste100MarkCore-Linting-DictionaryPos-Suppression**: An adjective use of
+`last` selects only the adjective replacement. The real tagger also suppresses the approved adjective `open` and adverb
 `slowly` entries when their only alternatives are the approved spellings.
 `Evaluate_AdjectiveResolution_Last_ReportsAdjectiveReplacementOnly` and
-`Evaluate_ApprovedAdjectiveNoReplacement_IsNotFlagged` omit an injected resolver and therefore
-exercise `Tagger.Default` through `DictionaryChecker`; the corresponding adverb suppression is
-covered by `Evaluate_ApprovedAdverbNoReplacement_IsNotFlagged`. The complete twelve-sentence
-production before/after record is preserved in the production adjective/adverb evidence report.
+`Evaluate_ApprovedAdjectiveNoReplacement_IsNotFlagged` omit an injected resolver and therefore exercise `Tagger.Default`
+through `DictionaryChecker`; the corresponding adverb suppression is covered by
+`Evaluate_ApprovedAdverbNoReplacement_IsNotFlagged`. The complete twelve-sentence production before/after record is
+preserved in the production adjective/adverb evidence report.
 
-**Ste100MarkCore-Linting-DictionaryRoleFindings**: The real tagger produces one
+**Ste100MarkCore-Linting-DictionaryPos**: The real tagger produces one
 `STE100-DICT` finding with only the matching role and replacement for unapproved adjective uses
 of `intermediate`, `complete`, and `next`, an adverb use of `later`, and the role-independent
 determiner use of `both`. `Evaluate_DefaultResolver_UnapprovedAdjectiveOrAdverb_ReportsMatchingSense`,
@@ -160,7 +182,7 @@ lookup, whole-term matching, and suggestions. This scenario is tested by
 `Load_IgnoreListedTerm_RemovedFromMergedDictionary`,
 `Load_ProjectDictionaryFile_MergedOverEmbedded` (a relative file path resolves against the
 configuration directory), `Load_AbsoluteDictionaryFilePath_UsedAsIs`,
-`Load_MissingProjectDictionaryFile_ThrowsInvalidOperationException`,
+`Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException`,
 `TryGetEntry_DifferentCasing_MatchesEntry`,
 `Evaluate_DisallowedEmbeddedTerm_FlagsDiagnosticWithSuggestion`,
 `Evaluate_MultiWordPhrase_FlagsDiagnostic`, `Evaluate_DifferentCasing_StillFlagsDiagnostic`,
@@ -396,7 +418,7 @@ constructor's null check) are not linked to a requirement.
 assembly for the part-of-speech resolution of dictionary terms is part of the Ste100Mark system
 verification.
 
-**Ste100MarkCore-Linting-DictionaryPosVerblessSegment**: End-to-end behavior through
+**Ste100MarkCore-Linting-DictionaryPos-Suppression**: End-to-end behavior through
 `DictionaryChecker`, using a fixture dictionary matching the reported ASD-STE100 corpus shape
 (verb-only entries for "wash"/"pump"/"probe"/"function", and noun-sense entries for
 "arrangement"/"state"), is verified for verbless table cells, table header cells, list items,
@@ -497,8 +519,8 @@ profile globs (case, character classes, and the rejection of a malformed, empty,
 when the file loads),
 and layered rules/dictionary profile deltas. This scenario is tested by
 `Load_NullPath_ReturnsDefaultConfiguration`,
-`Load_NonExistentPath_ThrowsInvalidOperationException`,
-`Load_FullConfigurationFile_ParsesAllSections`, `Load_MalformedYaml_ThrowsInvalidOperationException`,
+`Load_NonExistentPath_ThrowsLintConfigurationException`,
+`Load_FullConfigurationFile_ParsesAllSections`, `Load_MalformedYaml_ThrowsLintConfigurationException`,
 `ResolveMode_NoMatchingProfile_ReturnsDefaultMode`,
 `ResolveMode_MatchingProfileGlob_ReturnsOverriddenMode`,
 `ResolveMode_MultipleProfiles_UsesFirstMatch`,
@@ -506,10 +528,10 @@ and layered rules/dictionary profile deltas. This scenario is tested by
 `ResolveMode_ProfileGlobDifferentCase_MatchesCaseInsensitively`,
 `ResolveMode_ProfileGlobWithCharacterClass_MatchesFile`,
 `ResolveMode_ProfileGlobWithParentSegment_MatchesFileOutsideBase`,
-`Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile`,
-`Load_ProfileGlobRooted_ThrowsInvalidOperationException`,
-`Load_ProfileGlobMissing_ThrowsInvalidOperationException`,
-`ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException`,
+`Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile`,
+`Load_ProfileGlobRooted_ThrowsLintConfigurationException`,
+`Load_ProfileGlobMissing_ThrowsLintConfigurationException`,
+`ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException`,
 `ResolveRules_NoMatchingProfile_ReturnsGlobalRules`,
 `ResolveRules_MatchingProfile_LayersDeltaOverGlobalRules`,
 `ResolveRules_MultipleMatchingProfiles_LayersAllDeltasInOrder`,
@@ -520,7 +542,7 @@ and layered rules/dictionary profile deltas. This scenario is tested by
 `Run_ProcedureModeOverride_AppliesStricterWordLimit`, and
 `Run_ProfileDictionaryAllowList_PermitsTermOnlyWithinProfileGlob`.
 
-**Ste100MarkCore-Linting-DictionaryPhraseScopedAllowance**: The `dictionary.allow-in-phrase`
+**Ste100MarkCore-Linting-ExplicitPhraseAllowance**: The `dictionary.allow-in-phrase`
 phrase-scoped allowance is verified for suppressing a disallowed term only when the match falls
 entirely inside a configured phrase while the same term elsewhere in the same segment is still
 flagged, case-insensitive matching, matching across whitespace variation consistent with a
@@ -665,10 +687,10 @@ exception), a root-relative glob on Windows (`Run_RootRelativeGlob_ReportsConfig
 a UNC glob whose host cannot be reached on Windows (`Run_UncGlobUnreachableHost_ReportsError`),
 which both use the `windows@` source filter. The exclude entry that starts with `!` is verified by
 `Run_ConfigExcludeStartingWithBang_ReportsConfigurationError`. Invalid profile globs are verified
-by `Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile`,
-`Load_ProfileGlobRooted_ThrowsInvalidOperationException`,
-`Load_ProfileGlobMissing_ThrowsInvalidOperationException`, and
-`ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException`.
+by `Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile`,
+`Load_ProfileGlobRooted_ThrowsLintConfigurationException`,
+`Load_ProfileGlobMissing_ThrowsLintConfigurationException`, and
+`ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException`.
 
 **Ste100MarkCore-Linting-OutputFormats**: Text and JSON reporting are verified at the formatter
 level. This scenario is tested by
@@ -758,7 +780,7 @@ environment-variable expansion, unreachable sources, merge and conflict rules (i
 file order), deprecated terms, and tagger-glossary mode. The
 resolver is verified with the real tagger: a glossary changes the sense decision and makes an
 unknown word resolve as a noun in hard and soft mode, and two glossaries never share cached
-results. `Linter.Run` scenarios confirm that an approved term is not
+results. `Linter` scenarios through the test host confirm that an approved term is not
 reported, that a deprecated term reports its replacement, and that a missing file or a conflict
 fails the run. This scenario is tested by the tests listed for the `LintGlossary` unit
 (`Load_*`, `ValidateAgainst_*`), `Resolve_GlossaryUnknownWordNoun_ResolvesNounInHardMode`,
@@ -777,3 +799,127 @@ JSON array. This scenario is tested by `RuleCatalog_Entries_ContainsEveryEmitted
 `RuleCatalog_Entries_ClassifiesSuggestionKindCorrectly`,
 `RuleCatalog_Entries_ModesIncludeBothWritingModes`, and
 `RuleCatalog_ToJson_ProducesValidCamelCaseJsonArray`.
+
+**Ste100MarkCore-Linting-CodeConfiguration**: A configuration that is built in code can express the
+settings of the YAML file. A linter that is created from YAML text and one that is created from the equivalent
+`LintConfig` give identical JSON reports for the same files, and the reports are not empty. The equivalent
+configuration covers the include and exclude lists, the default mode, the rules, a profile with a mode, rules,
+and dictionary deltas, inline `disallow` entries, `allow`, `allow-in-phrase`, an inline glossary, a glossary
+file, a deprecated-terms file, and the glossary mode. A second test shows that each of these settings has
+its documented effect, so the comparison covers real behavior. A third test binds every YAML key of the
+file format into its counterpart in the code model. A glossary entry that is built in code approves its
+term, and an entry without a definition is rejected, and a null collection or section is treated as empty or
+as the defaults. This scenario is tested by
+`LintConfig_CodeAndYaml_EquivalentConfigurations_GiveIdenticalReports`,
+`LintConfig_FullConfiguration_AppliesGlossaryDeprecatedProfileAndPhraseSettings`,
+`LintConfig_FromYaml_FullConfiguration_BindsEverySection`,
+`Linter_Constructor_CodeBuiltGlossary_ApprovesTermAndValidatesDefinition`, and
+`Linter_Constructor_NullCollectionsAndSections_AreTreatedAsDefaults`.
+
+**Ste100MarkCore-Linting-YamlConfiguration**: The configuration loaders are verified for a file, for text, and
+for the default file of a folder. A configuration that is loaded with `LintConfig.FromFile` has the same
+values as the same text that is loaded with `LintConfig.FromYaml`, and empty text gives the defaults. A null
+argument is rejected, and an empty path is rejected for `FromFile`. `Linter.FromDirectory` uses the
+`.ste100mark.yaml` of a folder, and the defaults for a folder without one. A relative dictionary path
+resolves against the folder of the configuration file for `Linter.FromConfigFile`, and a relative glossary
+path resolves against the base directory for `Linter.FromYaml`. This scenario is tested by
+`LintConfig_FromFile_SameTextAsFromYaml_BindsTheSameValues`,
+`LintConfig_FromYaml_FullConfiguration_BindsEverySection`, `LintConfig_FromYaml_EmptyText_GivesDefaults`,
+`LintConfig_FromFileAndFromYaml_InvalidArguments_ThrowArgumentExceptions`,
+`Linter_FromDirectory_WithAndWithoutConfigurationFile_UsesFileOrDefaults`,
+`Linter_FromConfigFile_RelativeDictionaryPath_ResolvesAgainstFileFolder`, and
+`Linter_FromYaml_RelativeGlossaryPath_ResolvesAgainstBaseDirectory`.
+
+**Ste100MarkCore-Linting-LintStrings**: A clean string passes with the default display path `document.md`
+and no findings. A string with violations gives findings that carry the rule code, the severity, the line,
+and the display path that the caller gave. The display path is matched against the profile globs, so a path
+inside the glob of a procedure-mode profile gets the stricter word limit. A null string and an empty display
+path are rejected with the argument exceptions. A file with the same content as a string gives the same
+report as the string. This scenario is tested by
+`Linter_Lint_CleanString_ReturnsSuccessWithoutDiagnostics`,
+`Linter_Lint_StringWithViolations_ReportsRuleCodeSeverityLineAndDisplayPath`,
+`Linter_Lint_DisplayPathMatchingProfileGlob_AppliesProfileMode`,
+`Linter_Lint_InvalidArguments_ThrowArgumentExceptions`, and
+`Linter_LintFiles_FileWithSameContentAsString_GivesSameReportAsLint`. The detailed findings option fills the
+detail of dictionary findings only, and the context-line count is validated, as shown by
+`Linter_Lint_DetailedFindings_FillsDetailForDictionaryFindingsOnly`,
+`LinterOptions_ContextLines_OutOfRange_ThrowsArgumentOutOfRangeException`,
+`LinterOptions_Defaults_MatchDocumentedValues`, and
+`Linter_Options_ReflectsEffectiveOptionsAndIsNotTheCallersInstance`.
+
+**Ste100MarkCore-Linting-LintFiles**: The file methods are verified in a temporary folder. A glob is anchored
+at the base directory that the caller gives, and the display paths are relative to it. Explicit paths, `!`
+patterns, and absolute paths select files. The configured include and exclude lists select files relative to
+the base directory, an empty include list means every Markdown file below it, and an `exclude` pattern that
+starts with `!` is rejected with `LintConfigurationException`. A malformed pattern raises the same exception.
+A token that was canceled before the call stops the run with `OperationCanceledException`, and the argument
+contracts of the file methods are enforced. A caller-supplied contained scope lints the files inside it and
+refuses a pattern outside it, and a trusted scope gives the same result as the default access. This scenario
+is tested by `Linter_LintFiles_GlobWithBaseDirectory_ChecksMatchingFilesWithRelativeDisplayPaths`,
+`Linter_LintFiles_ExplicitPathsAndNegation_SelectFiles`,
+`Linter_LintConfiguredFiles_IncludeAndExclude_SelectFilesRelativeToBaseDirectory`,
+`Linter_LintConfiguredFiles_EmptyIncludeList_ChecksAllMarkdownFiles`,
+`Linter_LintConfiguredFiles_ExcludeStartingWithBang_ThrowsLintConfigurationException`,
+`Linter_LintFiles_MalformedPattern_ThrowsLintConfigurationException`,
+`Linter_LintFiles_CanceledToken_ThrowsOperationCanceledException`,
+`Linter_LintFiles_InvalidArguments_ThrowArgumentExceptions`,
+`Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside`, and
+`Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess`.
+
+**Ste100MarkCore-Linting-ReportParity**: The reports are formed by `DiagnosticReporter` alone, from a
+`LintResult` and `ReportOptions`. The tests use synthetic results and compare the text and the JSON with
+exact expectations: the finding lines and the summary line, the line and column of a finding that has a
+column, the citations of a dictionary finding, the zero-count summary, and the distinct line for an empty
+selection with the default advice, with a custom advice, and with an empty advice. The default JSON report of
+a fixed result equals a stored reference document byte for byte. The detailed report keeps every default
+field and adds the schema, the context lines, and the detail, and the default report ignores a detail that is
+present. `Write` writes the string of `Format` with one line break, and a null argument is rejected. The
+JSON document carries `noFilesMatched`. This scenario is tested by
+`Report_TextFormat_WritesDiagnosticLinesAndSummary`,
+`DiagnosticReporter_Format_DiagnosticWithColumn_WritesLineAndColumn`,
+`Report_JsonFormat_WritesSingleJsonDocumentWithExpectedSchema`,
+`Report_JsonFormat_WritesCitationsForDictionaryDiagnostic`,
+`Report_NoDiagnostics_WritesZeroCountSummary`,
+`Report_NoFilesMatchedTrue_WritesFailureSummaryLine`,
+`DiagnosticReporter_Format_NoFilesMatchedWithCustomAdvice_UsesTheAdvice`,
+`DiagnosticReporter_Format_NoFilesMatchedWithEmptyAdvice_OmitsTheAdvice`,
+`Report_JsonFormat_NoFilesMatchedTrue_IncludesNoFilesMatchedField`,
+`Report_JsonDetailed_KeepsDefaultFieldsAndAddsDetail`, `Report_JsonDefaultWithDetails_IgnoresDetail`,
+`Report_JsonDefault_ByteIdenticalToGolden`,
+`DiagnosticReporter_Write_WritesFormattedReportAndOneLineBreak`, and
+`DiagnosticReporter_FormatAndWrite_NullArguments_ThrowArgumentNullException`.
+
+**Ste100MarkCore-Linting-Outcome**: The counts of a result are derived from the severities of its
+diagnostics. The outcome follows the precedence: no files matched when nothing was checked and an empty
+selection is not accepted, then failed for an error finding or, in strict mode, a warn finding, then success.
+The three values of `LintOutcome` equal the exit codes 0, 1, and 2 of the tool. A linter that lints strings
+and files gives the documented outcome for each combination of severity and strict mode, and a selection that
+matches no file gives the no-files outcome unless the options allow it. This scenario is tested by
+`LintResult_Counts_AreDerivedFromSeverities`, `LintResult_Outcome_FollowsThePrecedenceRules`,
+`LintOutcome_Values_EqualCommandLineExitCodes`, `Linter_Lint_StrictAndSeverity_GiveTheDocumentedOutcome`, and
+`Linter_LintFiles_NoMatchingFiles_ReportsNoFilesMatchedUnlessAllowed`.
+
+**Ste100MarkCore-Linting-ConfigurationErrors**: A missing configuration file, malformed YAML, a missing
+dictionary file, a glossary conflict, an invalid profile glob, and an undefined environment variable in a
+glossary path each raise `LintConfigurationException` when the linter is created, with the file where it is
+known, which is the file that is missing or the file with the position of a YAML parse error. An invalid
+profile glob in a configuration that is built in code is reported at creation, and not on the first use. A
+YAML text that is malformed names its source and carries the line and the column. The unit tests of the
+loaders check the same type for each problem of a configuration, a dictionary, and a glossary. This scenario
+is tested by `Linter_Creation_ConfigurationProblems_ThrowLintConfigurationException`,
+`Linter_Constructor_InvalidProfileGlobBuiltInCode_ThrowsAtCreation`,
+`LintConfig_FromYaml_MalformedText_ThrowsWithSourceNameAndPosition`,
+`Load_NonExistentPath_ThrowsLintConfigurationException`, `Load_MalformedYaml_ThrowsLintConfigurationException`,
+`Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException`,
+`Load_GlossaryModeInvalid_ThrowsLintConfigurationException`, and
+`Load_MalformedGlob_ThrowsLintConfigurationException`.
+
+**Ste100MarkCore-Linting-ThreadSafeReuse**: A linter does not change after it is created. Editing the
+configuration object after the linter was created does not change the findings of the linter, and the
+options of a linter are its own copy. One linter that is shared by many threads gives, for the same
+documents, exactly the results of a sequential run, for strings and for files. The tests check behavior
+only and do not time the calls. This scenario is tested by
+`Linter_Constructor_ConfigurationEditedAfterwards_DoesNotAffectLinter`,
+`Linter_Options_ReflectsEffectiveOptionsAndIsNotTheCallersInstance`,
+`Linter_Lint_SharedAcrossThreads_GivesSameResultsAsSequentialRun`, and
+`Linter_LintFiles_SharedAcrossThreads_GivesSameResultsAsSequentialRun`.
