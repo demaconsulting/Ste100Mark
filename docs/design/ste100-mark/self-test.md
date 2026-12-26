@@ -18,9 +18,11 @@ results file.
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
 - *Contract*: Accepts a `Context` argument. Prints a Markdown-formatted heading (depth
-  controlled by `context.HeadingDepth`) and a table of environment metadata, executes each test
-  runner (`RunVersionTest`, `RunHelpTest`), prints aggregate totals (`Total Tests:`, `Passed:`,
-  `Failed:`), and writes a results file if `context.ResultsFile` is set. Calls
+  controlled by `context.HeadingDepth`) and a table of environment metadata, executes the five
+  test runners in this order (`RunVersionTest`, `RunHelpTest`, `RunLintCleanFileTest`,
+  `RunLintViolationFileTest`, and `RunLintJsonOutputTest`), prints aggregate totals
+  (`Total Tests:`, `Passed:`, `Failed:`), and writes a results file if `context.ResultsFile` is
+  set. Calls
   `context.WriteError` for each failed test and for unsupported results file extensions,
   causing `context.ExitCode` to return 1.
 - *Constraints*: Throws `ArgumentNullException` if `context` is null. Each test runner wraps
@@ -35,11 +37,28 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
 1. `PrintValidationHeader` writes a Markdown heading and a table containing tool version,
    machine name, OS description, .NET runtime description, and timestamp.
 2. A `DemaConsulting.TestResults.TestResults` object is constructed to accumulate results.
-3. Each test runner (`RunVersionTest`, `RunHelpTest`) creates a `TemporaryDirectory`, constructs
-   a log file path via `PathHelpers.SafePathCombine`, invokes `Program.Run` with controlled
-   arguments (capturing output to the log file via `--log`), reads the log, and asserts the
-   expected content is present. Pass or fail is recorded; any exception is caught and recorded
-   via `HandleTestException` so execution continues with the next test.
+3. Each test runner runs in the order below, creates a `TemporaryDirectory`, and constructs
+   a log file path via `PathHelpers.SafePathCombine`. It creates its own `Context` from
+   controlled arguments (always `--silent` and `--log`, so the output goes to the log file),
+   passes that context to `Program.Run`, reads `Context.ExitCode` where the scenario needs it,
+   reads the log, and asserts the expected content is present. `Program.Run` takes a `Context` and
+   returns `void`; the runners never call `Program.Main`. Pass or fail is recorded; any
+   exception is caught and recorded via `HandleTestException` so execution continues with the
+   next test. The runners are:
+   1. `RunVersionTest` (`Ste100Mark_VersionDisplay`): `--version`; the exit code is 0 and the
+      log holds a version string.
+   2. `RunHelpTest` (`Ste100Mark_HelpDisplay`): `--help`; the exit code is 0 and the log holds
+      `Usage:` and `Options:`.
+   3. `RunLintCleanFileTest` (`Ste100Mark_LintCleanFileNoDiagnostics`): lints a short compliant
+      Markdown file; the exit code is 0.
+   4. `RunLintViolationFileTest` (`Ste100Mark_LintViolationFileDetectsIssues`): lints a file
+      with a long sentence, a semicolon, a contraction, and a disallowed word; the exit code is
+      not 0 and the log holds `STE100-4.1`, `STE100-8.1`, `STE100-4.2`, and `STE100-DICT`.
+   5. `RunLintJsonOutputTest` (`Ste100Mark_LintJsonOutputIsValidJson`): lints a file with
+      `--format json`; the log parses as one JSON document.
+
+   The three lint runners switch the current directory to the temporary directory and restore it
+   afterward, so the glob is a relative file name.
 4. Totals are printed; `WriteError` is used for the failed count if any tests failed.
 5. If `context.ResultsFile` is set, `WriteResultsFile` serializes the results. An unsupported
    file extension causes `WriteError` to be called and no file is written.

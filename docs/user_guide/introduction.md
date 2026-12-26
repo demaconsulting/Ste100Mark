@@ -25,6 +25,7 @@ This user guide covers:
 - The built-in `ste100mark help` command
 - Self-validation usage
 - Command-line options and practical examples
+- Using the linter from your own .NET program as the `DemaConsulting.Ste100Mark.Core` library (the Library chapter)
 
 # Continuous Compliance
 
@@ -48,6 +49,9 @@ Install the tool globally using the .NET CLI:
 ```bash
 dotnet tool install -g DemaConsulting.Ste100Mark
 ```
+
+To call the linter from your own .NET program instead, install the `DemaConsulting.Ste100Mark.Core` library. See the
+*Library* chapter of this guide.
 
 # ASD-STE100 Linting
 
@@ -250,8 +254,9 @@ Each entry has the shape:
 ```
 
 `classification` is one of `"official"` (an actual ASD-STE100 numbered rule), `"mechanical"`
-(a tool-defined, deterministic check that is not itself a numbered rule, for example
-`STE100-DICT`), or `"advisory"` (a heuristic that may under- or over-detect and is not itself
+(a tool-defined, dictionary-driven check that is not itself a numbered rule, for example
+`STE100-DICT`; it is predictable but can miss or over-report a word where the part of speech
+decides the result), or `"advisory"` (a heuristic that may under- or over-detect and is not itself
 a numbered rule).
 
 ## Strict Mode

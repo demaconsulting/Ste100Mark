@@ -2,6 +2,7 @@ package Ste100MarkCore_LintGlossary {
     private import SoftwareItemMetadata::*;
     private import OtsDependencies::*;
     private import Ste100MarkCore_LintConfig::*;
+    private import Ste100MarkCore_LintConfigurationException::*;
     private import Ste100MarkCore_LintDictionary::*;
 
     part def LintGlossary {
@@ -23,6 +24,7 @@ package Ste100MarkCore_LintGlossary {
     // LintGlossary, so Linter is qualified.
     dependency LintGlossary to LintConfig;
     dependency LintGlossary to LintDictionary;
+    dependency LintGlossary to LintConfigurationException;
     dependency LintGlossary to OtsDependencies::YamlDotNet;
     dependency LintGlossary to OtsDependencies::PartOfSpeech;
     dependency LintGlossary to OtsDependencies::FileScope;

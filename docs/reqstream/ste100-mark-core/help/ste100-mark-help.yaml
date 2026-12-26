@@ -1,0 +1,71 @@
+---
+# Software Unit Requirements for the Ste100MarkHelp Class
+#
+# The Ste100MarkHelp unit is the public entry point of the help source of the library: the source and
+# the catalog of the embedded cards, the tokens that fill the cards with the values of the code, and the
+# configuration method that a host calls to add the source to its own catalog. The HelpTags class is
+# documented with this unit.
+
+sections:
+  - title: Ste100MarkCore Requirements
+    sections:
+      - title: Help Subsystem Requirements
+        sections:
+          - title: Ste100MarkHelp Unit Requirements
+            requirements:
+              - id: Ste100MarkCore-Ste100MarkHelp-Catalog
+                title: >-
+                  The Ste100MarkHelp class shall give the library help source with the name of the library,
+                  and a catalog of its cards that has the documented root topics in order, that gives every
+                  card a purpose tag from a closed vocabulary, and that is built once and is safe to read
+                  from several threads.
+                justification: |
+                  A host composes the source into its catalog and a library user reads the catalog directly.
+                  Both need the same topics in a stable order, and a shared catalog must not be built twice
+                  or corrupted by two readers.
+                tests:
+                  - Ste100MarkHelp_Source_LoadsTheEmbeddedCardsAndExamples
+                  - Ste100MarkHelp_Catalog_IsThreadSafe_AndReturnsTheSameInstance
+                  - Ste100MarkHelp_Catalog_HasTheLibraryRootsTagsAndNoCommandLineText
+                  - HelpTags_All_IsThePurposeTagsInOrder
+
+              - id: Ste100MarkCore-Ste100MarkHelp-CardQuality
+                title: >-
+                  The Ste100MarkHelp class shall serve only cards that have a title, a summary, and a body,
+                  that pass the strict card validation, that render as text and as JSON with every link and
+                  token resolved, and whose library card names only types that the library exports.
+                justification: |
+                  A card that disagrees with the code misleads the reader. The checks make a defective card
+                  fail the tests of the library, and the check of the exported types keeps the card that
+                  teaches the use of the library in step with the public API.
+                tests:
+                  - Ste100MarkHelp_Catalog_EveryCardHasTitleSummaryAndBody
+                  - Ste100MarkHelp_LibraryCards_PassTheStrictValidation
+                  - Ste100MarkHelp_Catalog_EveryCardRendersAsTextAndJson
+                  - Ste100MarkHelp_LibraryCard_NamesOnlyExportedTypes
+
+              - id: Ste100MarkCore-Ste100MarkHelp-Tokens
+                title: >-
+                  The Ste100MarkHelp class shall fill the tokens of the cards with the values that the
+                  library code uses: the configuration file name, the default word and sentence limits, the
+                  detailed report schema name, and the limits of the context lines.
+                justification: |
+                  A number or a name in a card that is copied by hand goes stale when the code changes. Tokens
+                  that read the live values keep the help true.
+                tests:
+                  - Ste100MarkHelp_Tokens_AreTheCodeDefaults
+
+              - id: Ste100MarkCore-Ste100MarkHelp-Composition
+                title: >-
+                  The Ste100MarkHelp class shall add its source and the closed tag vocabulary to the catalog
+                  builder of a host and give the builder back, rejecting a missing builder, so that a host
+                  can add its own cards and overlays and can filter by the purpose tags.
+                justification: |
+                  The host must not repeat the tag vocabulary or the source name of the library, and a
+                  host card that depends on a library card must find it.
+                tests:
+                  - Ste100MarkHelp_Configure_AppliesTheTagVocabulary
+                  - Ste100MarkHelp_Configure_NullBuilder_ThrowsArgumentNullException
+                  - Ste100MarkHelp_Catalog_Filter_UnknownTagIsRefused_KnownTagKeepsItsCards
+                  - Ste100MarkHelp_HostSource_IsLayeredOnTheLibraryCards
+                  - Ste100MarkHelp_HostSource_BrokenLink_FailsWithTheFile

@@ -1,10 +1,11 @@
 # Third-Party Notices
 
-Ste100Mark is Copyright (c) DEMA Consulting and is licensed under the MIT License (see `LICENSE`). The tool depends on
-the package `DemaConsulting.PartOfSpeech`, whose assembly is bundled in the NuGet package and embeds language data
+Ste100Mark is Copyright (c) DEMA Consulting and is licensed under the MIT License (see `LICENSE`). The tool and the
+library depend on the package `DemaConsulting.PartOfSpeech`, whose assembly is bundled in the NuGet package of the tool
+(the library package lists it as a dependency) and embeds language data
 adapted from the third-party works below. Their attribution and license notices are reproduced here, and this file is
-packed at the root of the NuGet package so that the notices travel with every copy of the package. The file
-`PACKAGE-LICENSE.md`, also packed at the root of the package, is the license of the package and states which license
+packed at the root of each NuGet package so that the notices travel with every copy of the package. The file
+`PACKAGE-LICENSE.md`, also packed at the root of each package, is the license of the package and states which license
 covers which part.
 
 The sections below reproduce the notices of `DemaConsulting.PartOfSpeech`. In them, "the project", "the repository" and

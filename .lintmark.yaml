@@ -22,5 +22,6 @@ ignore:
   - '**/third-party/**'
   - '**/3rd-party/**'
   - '**/generated/**'
+  - 'src/**/api/**'
   - '**/.agent-logs/**'
   - '**/AGENT_REPORT_*.md'

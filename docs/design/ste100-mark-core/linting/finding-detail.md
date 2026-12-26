@@ -8,21 +8,25 @@
 dictionary finding. Its single responsibility is to turn the evidence that `DictionaryChecker`
 already collected, plus the source lines of the file, into location, sentence, context, match
 and tagger evidence, a confidence class, suggestions, and suppression hints. It performs no new
-analysis and never changes whether or how a finding is reported.
+analysis and never changes whether or how a finding is reported. The detail records are public data
+and part of the public API of the library, because a `Diagnostic` carries one in `Detail`; the
+builder, the classifier, and the `DictionaryEvidence` and `EvidenceSuggestion` records are `internal`
+(`EvidenceSense` is public).
 
 #### Data Model
 
-**Evidence records** (input, produced by `DictionaryChecker`):
+**Evidence records** (internal input, produced by `DictionaryChecker`):
 
 - `DictionaryEvidence` - the prose segment, the span start and length, the flagged text, the
   dictionary term, the form kinds, the split and hyphen flags, whether the spelling is a
   generated word form, every sense, the reported sense label, the number of reported senses,
   the suggestions, the `RoleEvidence` of the tagger, and the outcomes of the participle rule
   and the fragment rule.
-- `EvidenceSense` and `EvidenceSuggestion` - one sense (label and alternatives) and one
-  suggestion (text, whether it was inflected to the flagged form, and the sense label).
+- `EvidenceSense` (public) and `EvidenceSuggestion` (internal) - one sense (label and alternatives)
+  and one suggestion (text, whether it was inflected to the flagged form, and the sense label).
 
-**Detail records** (output, serialized by `DiagnosticReporter`):
+**Detail records** (public output, serialized by `DiagnosticReporter`): `sealed record` types that
+carry data only; the constants and helpers that build them are `internal`.
 
 - `FindingDetail` - `Span`, `Sentence`, `Context`, `ContextKind`, `Match`, `Tagger`,
   `Confidence`, `Suggestions`, and `Suppression`.
@@ -35,8 +39,9 @@ analysis and never changes whether or how a finding is reported.
 - `FindingMatch` - the flagged text, the dictionary term, the primary `FormKind` (`phrasal-split`,
   `hyphenated`, or the first grammatical form), the grammatical forms (`base`, `third-person`,
   `past`, `participle`, `gerund`, `plural`), the sense label (a part of speech or `ambiguous`), and
-  every sense of the entry. The word-form model has no irregular flag, so `irregular` is not a
-  form kind.
+  every sense of the entry as `EvidenceSense` records. The word-form model has no irregular flag, so
+  `irregular` is not a form kind.
+- `FindingRunnerUp` - the tag and probability of the second-best tagger answer.
 - `FindingTagger` - the resolved role, the tag, the confidence, whether the threshold was met,
   the threshold (always `PartOfSpeechResolver.MinimumConfidence`), the margin, the runner-up
   tag and probability, the lexicon and glossary flags, the outcome, and the participle and
@@ -49,7 +54,7 @@ analysis and never changes whether or how a finding is reported.
 
 #### Key Methods
 
-**Build**: Builds the detail for one diagnostic.
+**Build**: Builds the detail for one diagnostic (`internal static`).
 
 - *Parameters*: `Diagnostic diagnostic`; `IReadOnlyList<string> sourceLines` - lines of the
   source file (index 0 is line 1); `int contextLines` - lines before and after the finding.
@@ -69,7 +74,7 @@ segment that holds the span (using the shared sentence splitter); a longer sente
 (a paragraph whose source line starts with `>`), or `paragraph`.
 
 **Classify**: Assigns the confidence class and reason by an ordered table; the first matching
-row wins.
+row wins (`internal static`).
 
 | Row | Class | Reason | Condition |
 | ----- | ------- | -------- | ----------- |
@@ -110,5 +115,7 @@ instead of failing.
 
 #### Callers
 
-- **Linter** - builds one detail per dictionary finding for the `json-detailed` format.
+- **Linter** - builds one detail per dictionary finding for the `json-detailed` format, attaches it
+  to the `Diagnostic`, and clears the evidence.
 - **DiagnosticReporter** - serializes the detail objects.
+- **Library hosts** - read `Diagnostic.Detail` of a result that was linted with detailed findings.

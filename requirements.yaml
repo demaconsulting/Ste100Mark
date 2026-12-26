@@ -25,9 +25,15 @@ includes:
   - docs/reqstream/ste100-mark/platform-requirements.yaml
   - docs/reqstream/ste100-mark-core.yaml
   - docs/reqstream/ste100-mark-core/linting.yaml
+  - docs/reqstream/ste100-mark-core/linting/linter.yaml
+  - docs/reqstream/ste100-mark-core/linting/lint-config.yaml
+  - docs/reqstream/ste100-mark-core/linting/diagnostic-reporter.yaml
+  - docs/reqstream/ste100-mark-core/linting/lint-configuration-exception.yaml
   - docs/reqstream/ste100-mark-core/linting/part-of-speech-resolver.yaml
   - docs/reqstream/ste100-mark-core/linting/lint-glossary.yaml
   - docs/reqstream/ste100-mark-core/linting/finding-detail.yaml
+  - docs/reqstream/ste100-mark-core/help.yaml
+  - docs/reqstream/ste100-mark-core/help/ste100-mark-help.yaml
   - docs/reqstream/quality.yaml
   - docs/reqstream/ots/help-cards.yaml
   - docs/reqstream/ots/test-results.yaml
@@ -49,4 +55,5 @@ includes:
   - docs/reqstream/ots/tools/textlint.yaml
   - docs/reqstream/ots/tools/lintmark.yaml
   - docs/reqstream/ots/tools/canvasnet.yaml
+  - docs/reqstream/ots/tools/apimark.yaml
   - docs/reqstream/ots/tools/sonarscanner.yaml

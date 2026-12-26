@@ -3,7 +3,7 @@ package Ste100Mark_HelpCommand {
     private import OtsDependencies::*;
 
     part def HelpCommand {
-        doc /* Built-in help command: answers the help verb from the help cards embedded in the assembly. */
+        doc /* Built-in help command: answers the help verb from the help cards of the tool and the help source of the Ste100MarkCore library, composed into one catalog. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.Ste100Mark/Cli/HelpCommand.cs");
@@ -14,6 +14,8 @@ package Ste100Mark_HelpCommand {
         }
     }
 
-    // Serves the help command from the cards embedded in the assembly
+    // Serves the help command through HelpCards from the cards embedded in the assembly, and
+    // imports the help source of the library, a unit of the Ste100MarkCore system, so it is qualified.
     dependency HelpCommand to OtsDependencies::HelpCards;
+    dependency HelpCommand to Ste100MarkCore_Ste100MarkHelp::Ste100MarkHelp;
 }

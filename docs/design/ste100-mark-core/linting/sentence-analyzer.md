@@ -15,6 +15,11 @@ repository's lightweight regex-based heuristics rather than a full natural-langu
 
 - `Text`: `string` - sentence text after splitting.
 - `WordCount`: `int` - word count computed by `CountWords`.
+- `StartOffset`: `int` - character offset of the sentence inside the `Text` of the containing
+  prose segment. `StructuralRules` passes it to `ProseSegment.ResolveLine` so that a finding
+  reports the true source line of the sentence in a multi-line paragraph, and not always the
+  first line of the segment. A parenthetical emitted as its own sentence carries its own
+  offset in the segment.
 
 **SentenceSplitRegex**: compiled regex that splits after `.`, `!`, `?`, or `:` when the
 following text looks like a new sentence.

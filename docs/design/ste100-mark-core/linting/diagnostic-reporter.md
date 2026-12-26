@@ -4,20 +4,39 @@
 
 #### Purpose
 
-`DiagnosticReporter` formats the aggregated findings from a lint run and writes them through
-the host's `ILintRunContext` output channel. Its single responsibility is presentation: line-oriented console output
-for human readers or one stable JSON document for machine consumers, without performing any
-rule evaluation or exit-code decisions itself. The `OutputFormat` enum (`Text`, `Json`, and
-`JsonDetailed`) and its `IsJson` extension method, which the host uses to select the format, are
-declared in `OutputFormat.cs` and belong to this unit.
+`DiagnosticReporter` formats a `LintResult` as a report and, on request, writes it to a writer of the
+host. Its single responsibility is presentation: line-oriented text for human readers or one stable
+JSON document for machine consumers, without performing any rule evaluation or exit-code decisions
+itself. It is the only place that writes the reports, so the `ste100mark` tool and every library host
+get exactly the same output. `DiagnosticReporter` is a public static class and is part of the public
+API of the library, together with `ReportOptions`, `OutputFormat`, and the `IsJson` extension method
+that this unit declares in `ReportOptions.cs` and `OutputFormat.cs`.
 
 #### Data Model
+
+**ReportOptions**: `public sealed class` with init-only properties, so an instance is immutable.
+
+- `Format`: `OutputFormat` - default `Text`.
+- `EmptySelectionAdvice`: `string` - the closing sentence of the text line for an empty file
+  selection, which names how the host accepts an empty selection. The default,
+  `DefaultEmptySelectionAdvice`, names `LinterOptions.AllowEmptySelection`; the tool sets the
+  sentence that names `--allow-empty`. An empty or white-space value leaves the sentence out. Only the
+  text report uses it.
+
+**OutputFormat**: `public enum` - `Text`, `Json`, and `JsonDetailed`. The `IsJson` extension method
+(`OutputFormatExtensions`) is `true` for the two JSON formats, so a host can keep its output channel
+free of other text. An undefined value is written as `Text`.
+
+**DetailedSchema**: `public const string` - `ste100mark-detailed/1`, the schema identifier of the
+detailed document.
+
+The following records are private and exist only to shape the JSON documents.
 
 **JsonReport**: private record representing the JSON root object.
 
 - `FilesChecked`: `int` - number of linted files.
 - `NoFilesMatched`: `bool` - `true` only when the file selection matched zero files and the run
-  was treated as a failure (that is, `--allow-empty` was not specified); disambiguates
+  was treated as a failure (that is, `AllowEmptySelection` was not set); disambiguates
   `FilesChecked == 0` for JSON consumers.
 - `ErrorCount`: `int` - count of `Severity.Error` findings.
 - `WarningCount`: `int` - count of `Severity.Warn` findings.
@@ -61,7 +80,7 @@ serialization.
 from `JsonReport` so the default schema is untouched.
 
 - `Schema`: `string` - the constant `ste100mark-detailed/1`, written first.
-- `ContextLines`: `int` - the `--context-lines` value in effect.
+- `ContextLines`: `int` - the number of context lines in effect, taken from `LintResult.ContextLines`.
 - The remaining members repeat the `JsonReport` members (`filesChecked`, `noFilesMatched`,
   `errorCount`, `warningCount`, `files`, `diagnostics`) in the same order.
 
@@ -74,62 +93,70 @@ report, plus an optional `Detail` (`FindingDetail`) that is omitted when a diagn
 
 #### Key Methods
 
-**Report**: Chooses text, JSON or detailed JSON output based on `context.Format`.
+**Format**: Formats a lint result as one string in the format that the options select.
 
-- *Parameters*: `ILintRunContext context` - output target and format selector;
-  `IReadOnlyList<Diagnostic> diagnostics` - aggregated findings; `IReadOnlyList<string> files` -
-  relative paths of every file that was linted, in evaluated order; `bool noFilesMatched` -
-  `true` when the file selection matched zero files and the run is being treated as a failure;
-  `IReadOnlyList<FindingDetail?>? details` - optional, one entry per diagnostic, used only by
-  the detailed format (ignored otherwise).
+- *Parameters*: `LintResult result` - the result to report; `ReportOptions? options` - the format
+  and the wording of the empty-selection advice, or `null` for the text format with the default
+  wording.
+- *Returns*: `string` - the report. In the text format the lines are joined with
+  `Environment.NewLine` and there is no trailing line break; in the JSON formats it is one JSON
+  document.
+- *Preconditions*: `result` is not null.
+- *Postconditions*: Exactly one output path (`FormatText`, `FormatJson`, or `FormatJsonDetailed`) is
+  executed. The method is pure: it performs no I/O and keeps no shared state.
+
+**Write**: Writes the report to a writer.
+
+- *Parameters*: `TextWriter writer`; `LintResult result`; `ReportOptions? options`.
 - *Returns*: `void`.
-- *Preconditions*: `context`, `diagnostics`, and `files` are non-null.
-- *Postconditions*: Exactly one output path (`WriteText`, `WriteJson` or `WriteJsonDetailed`) is
-  executed.
+- *Preconditions*: `writer` and `result` are not null.
+- *Postconditions*: The same as `writer.WriteLine(Format(result, options))`. The whole report is built
+  first and written in one call, so a JSON document is never interleaved with other output on the same
+  stream. The writer is neither flushed nor disposed.
 
-**WriteJsonDetailed**: Serializes the findings to one pretty-printed document with the
+**FormatJsonDetailed**: Serializes the result to one pretty-printed document with the
 `ste100mark-detailed/1` schema, the context-lines setting, every default diagnostic field and,
-for each diagnostic that has one, its `detail` object. It is written in a single
-`ILintRunContext.WriteLine` call like `WriteJson`.
+for each diagnostic that has one, its `detail` object. The detail is the `Diagnostic.Detail` that
+`Linter` attached when `DetailedFindings` was set; a diagnostic without it, and every diagnostic of a
+result that was linted without it, has no `detail` member.
 
-**WriteText**: Emits one human-readable line per diagnostic followed by a summary line.
+**FormatText**: Emits one human-readable line per diagnostic followed by a summary line.
 
-- *Parameters*: `ILintRunContext context`; `IReadOnlyList<Diagnostic> diagnostics`; `int filesChecked`;
-  `bool noFilesMatched`.
-- *Returns*: `void`.
+- *Parameters*: `LintResult result`; `ReportOptions options`.
+- *Returns*: `string` - the lines joined with `Environment.NewLine`.
 - *Postconditions*: Each diagnostic line contains location, uppercase severity, rule code,
-  message, and optional suggestion. When `noFilesMatched` is `true`, the final line is a
+  message, and optional suggestion. When `LintResult.NoFilesMatched` is `true`, the final line is a
   distinct failure statement instead of the ordinary summary, so it cannot be misread as a
-  clean pass; otherwise the existing "Checked N file(s): ... " summary line is unchanged. Text
-  mode does not enumerate individual checked files; only `WriteJson`'s `files` array does, to
+  clean pass, and it ends with `EmptySelectionAdvice` unless that is empty; otherwise the
+  "Checked N file(s): ... " summary line closes the report. Text
+  mode does not enumerate individual checked files; only the JSON `files` array does, to
   avoid an unbounded per-file line count in console output for large repositories.
 
-**WriteJson**: Serializes the findings to one pretty-printed JSON document and writes it in a
-single `ILintRunContext.WriteLine` call.
+**FormatJson**: Serializes the result to one pretty-printed JSON document.
 
-- *Parameters*: `ILintRunContext context`; `IReadOnlyList<Diagnostic> diagnostics`;
-  `IReadOnlyList<string> files`; `bool noFilesMatched`.
-- *Returns*: `void`.
-- *Postconditions*: Standard output contains one parseable JSON document with camelCase
+- *Parameters*: `LintResult result`.
+- *Returns*: `string` - the JSON text.
+- *Postconditions*: The text is one parseable JSON document with camelCase
   property names, summary counts (including `noFilesMatched`), the full `files` array (each
   entry `"checked"`), and every produced diagnostic.
 
 #### Error Handling
 
-`Report` and its helpers propagate `ArgumentNullException` for null required arguments.
-`WriteJson` does not catch `JsonSerializer` failures. `DiagnosticReporter` does not set the
-exit code itself; `Linter` remains responsible for calling `ILintRunContext.MarkFailure` or
-`ILintRunContext.WriteError` after reporting. In JSON mode, the implementation buffers the full
-document and writes it in one call so stdout remains a single JSON value.
+`Format` and `Write` raise `ArgumentNullException` for a null result, and `Write` for a null writer.
+`FormatJson` and `FormatJsonDetailed` do not catch `JsonSerializer` failures. `DiagnosticReporter` sets
+no exit status itself; the host maps `LintResult.Outcome` to its own status after reporting. Because
+the JSON report is built as one string and written in one call, the output stays a single JSON value.
 
 #### Dependencies
 
-- **ILintRunContext** and **OutputFormat** - determine where and how to write the report. The
-  interface is declared with the `Linter` unit; the host implements it.
+- **LintResult**, **ReportOptions**, and **OutputFormat** - supply the data, the options, and the
+  format. `LintResult` is declared with the `Linter` unit.
 - **Diagnostic** and **Severity** - provide the source payload and summary counts.
 - **FindingDetail** - the detail object serialized by the detailed format.
 - **System.Text.Json** - serializes the stable JSON schema.
 
 #### Callers
 
-- **Linter** - reports the aggregated results of a lint run after all files are evaluated.
+- **Program** (Ste100Mark) - writes the report of each run with `Format` and the option `Format` of
+  the command line, with the advice that names `--allow-empty`.
+- **Library hosts** - format or write the result of a `Linter` call.

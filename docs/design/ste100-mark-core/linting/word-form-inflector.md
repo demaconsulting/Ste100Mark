@@ -74,3 +74,17 @@ back, through, around, apart, together, forward, aside, along, across, ahead).
 #### Error Handling
 
 No exceptions are thrown for valid input; unsupported cases return an empty list or `null`.
+
+#### Dependencies
+
+- **PartOfSpeech** (OTS) - `Tagger.Default.IsFormOf` and `Upos`, the read-only lexicon lookup that
+  confirms an inflected alternative is a real word of the sense's role. The `PartOfSpeech` enum of
+  the library is the role of a sense.
+- **.NET BCL** - frozen collections and string handling only.
+
+#### Callers
+
+- **DictionaryChecker** - calls `Generate` to build the word-form patterns of a dictionary entry,
+  `IsPhrasalVerb` and `HyphenPrefixes` to accept phrasal and hyphenated spellings, `IsParticipial` to
+  require a confident verb role for participial matches, and `Inflect` to show a replacement
+  alternative in the form of the flagged spelling.

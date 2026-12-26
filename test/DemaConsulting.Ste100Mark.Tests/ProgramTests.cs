@@ -20,6 +20,7 @@
 
 using System.Text.Json;
 using DemaConsulting.Ste100Mark.Cli;
+using DemaConsulting.Ste100Mark.Core.Linting;
 
 namespace DemaConsulting.Ste100Mark.Tests;
 
@@ -417,6 +418,52 @@ public class ProgramTests
     }
 
     /// <summary>
+    ///     Test that Main reports a configuration that is missing or invalid as one error message on the error
+    ///     stream and returns exit code 1, without a stack trace and without the report of a lint run.
+    /// </summary>
+    /// <param name="configContent">The content of the configuration file, or <see langword="null"/> for a missing file.</param>
+    /// <param name="expectedText">The text that the error message must contain.</param>
+    [Theory]
+    [InlineData(null, "config-under-test.yaml")]
+    [InlineData("default-mode: nonsense\n", "nonsense")]
+    public void Program_Main_WithInvalidConfiguration_ReportsErrorAndReturnsOne(string? configContent, string expectedText)
+    {
+        // Arrange: a project folder with a clean file, a configuration path, and captured console streams
+        using var project = new ProjectFolder();
+        project.Write("clean.md", "# Title\n\nOpen the panel.\n");
+        var configPath = System.IO.Path.Combine(project.Path, "config-under-test.yaml");
+        if (configContent is not null)
+        {
+            File.WriteAllText(configPath, configContent);
+        }
+
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        try
+        {
+            using var outWriter = new StringWriter();
+            using var errWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            Console.SetError(errWriter);
+
+            // Act: invoke Main with the configuration that cannot be used
+            var result = Program.Main(["clean.md", "--config", configPath]);
+
+            // Assert: exit code 1, a message that names the cause, no stack trace, and no lint report
+            Assert.Equal(1, result);
+            var error = errWriter.ToString();
+            Assert.Contains(expectedText, error, StringComparison.Ordinal);
+            Assert.DoesNotContain("   at ", error, StringComparison.Ordinal);
+            Assert.DoesNotContain("Checked 1 file(s)", outWriter.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
     ///     Test that the classification used by Main's expected-error catch includes every argument, file,
     ///     data, and YAML parse failure type.
     /// </summary>
@@ -432,6 +479,7 @@ public class ProgramTests
         [
             new ArgumentException("message"),
             new InvalidOperationException("message"),
+            new DemaConsulting.Ste100Mark.Core.Linting.LintConfigurationException("message"),
             new IOException("message"),
             new FileNotFoundException("message"),
             new DirectoryNotFoundException("message"),
@@ -459,5 +507,143 @@ public class ProgramTests
 
         // Assert: it is not classed as expected, so it stays on the unexpected-error path
         Assert.False(expected);
+    }
+
+    /// <summary>
+    ///     Test that the tool prints exactly the report that the Core library formats for the same
+    ///     run, in every format, so the two cannot drift apart.
+    /// </summary>
+    [Theory]
+    [InlineData("text", OutputFormat.Text)]
+    [InlineData("json", OutputFormat.Json)]
+    [InlineData("json-detailed", OutputFormat.JsonDetailed)]
+    public void Program_Run_ReportFormats_EqualCoreDiagnosticReporterOutput(string format, OutputFormat expectedFormat)
+    {
+        // Arrange: a project folder with findings, made the current directory
+        using var project = new ProjectFolder();
+        project.Write("bad.md", "# Title\n\nPlease utilize the tool; then stop.\n");
+        var linter = Linter.FromDirectory(
+            project.Path,
+            new LinterOptions { DetailedFindings = expectedFormat == OutputFormat.JsonDetailed });
+        var expected = DiagnosticReporter.Format(
+            linter.LintFiles(["bad.md"], project.Path, TestContext.Current.CancellationToken),
+            new ReportOptions
+            {
+                Format = expectedFormat,
+                EmptySelectionAdvice = "Use --allow-empty to accept an intentionally empty file selection."
+            });
+
+        // Act: run the tool on the same file
+        var output = RunTool("bad.md", "--format", format);
+
+        // Assert: the complete normalized stdout text equals the library report, in every format
+        Assert.Equal(Normalize(expected), Normalize(output));
+    }
+
+    /// <summary>
+    ///     Normalizes report text for comparison: line endings become <c>\n</c> and the ends are trimmed.
+    ///     The banner that the tool writes before a text report (version, copyright, blank line) is removed.
+    /// </summary>
+    /// <param name="text">The report text.</param>
+    /// <returns>The normalized text.</returns>
+    private static string Normalize(string text)
+    {
+        var normalized = text.ReplaceLineEndings("\n").Trim();
+        if (normalized.StartsWith("Ste100Mark version ", StringComparison.Ordinal))
+        {
+            var blank = normalized.IndexOf("\n\n", StringComparison.Ordinal);
+            Assert.True(blank > 0, "The banner of the tool is not followed by a blank line.");
+            Assert.Contains("Copyright", normalized[..blank], StringComparison.Ordinal);
+            normalized = normalized[(blank + 2)..];
+        }
+
+        return normalized;
+    }
+
+    /// <summary>
+    ///     Test that the exit code of the tool equals the outcome that the library reports for the
+    ///     same run, for success, failure, and an empty selection.
+    /// </summary>
+    [Theory]
+    [InlineData("clean.md", LintOutcome.Success)]
+    [InlineData("bad.md", LintOutcome.Failed)]
+    [InlineData("none-*.md", LintOutcome.NoFilesMatched)]
+    public void Program_Run_ExitCode_EqualsLibraryOutcome(string glob, LintOutcome expected)
+    {
+        // Arrange: a project folder with a clean and a failing file, made the current directory
+        using var project = new ProjectFolder();
+        project.Write("clean.md", "# Title\n\nOpen the panel.\n");
+        project.Write("bad.md", "# Title\n\nOpen the panel; then close it.\n");
+        var outcome = Linter.FromDirectory(project.Path)
+            .LintFiles([glob], project.Path, TestContext.Current.CancellationToken)
+            .Outcome;
+
+        // Act: run the tool without console output
+        using var context = Context.Create([glob, "--silent"]);
+        Program.Run(context);
+
+        // Assert: the library and the tool agree
+        Assert.Equal(expected, outcome);
+        Assert.Equal((int)outcome, context.ExitCode);
+    }
+
+    /// <summary>
+    ///     Runs the tool with the given arguments and returns the standard output.
+    /// </summary>
+    /// <param name="args">Command-line arguments.</param>
+    /// <returns>The text the tool wrote to the standard output.</returns>
+    private static string RunTool(params string[] args)
+    {
+        var originalOut = Console.Out;
+        try
+        {
+            using var outWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            using var context = Context.Create(args);
+            Program.Run(context);
+            return outWriter.ToString();
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
+    ///     A temporary project folder that is the current directory while it exists.
+    /// </summary>
+    private sealed class ProjectFolder : IDisposable
+    {
+        private readonly string _originalDirectory = Directory.GetCurrentDirectory();
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("ste100mark-parity-test-");
+
+        /// <summary>
+        ///     Creates the folder and makes it the current directory.
+        /// </summary>
+        public ProjectFolder()
+        {
+            Directory.SetCurrentDirectory(_directory.FullName);
+        }
+
+        /// <summary>
+        ///     Gets the full path of the folder.
+        /// </summary>
+        public string Path => _directory.FullName;
+
+        /// <summary>
+        ///     Writes a file into the folder.
+        /// </summary>
+        /// <param name="name">File name.</param>
+        /// <param name="content">File content.</param>
+        public void Write(string name, string content) => File.WriteAllText(System.IO.Path.Combine(_directory.FullName, name), content);
+
+        /// <summary>
+        ///     Restores the current directory and deletes the folder.
+        /// </summary>
+        public void Dispose()
+        {
+            Directory.SetCurrentDirectory(_originalDirectory);
+            _directory.Delete(true);
+        }
     }
 }

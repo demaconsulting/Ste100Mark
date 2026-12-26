@@ -27,7 +27,7 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 /// </summary>
 /// <param name="Pos">Part of speech label (<c>noun</c>, <c>verb</c>, <c>adjective</c>, <c>adverb</c> or <c>general</c>).</param>
 /// <param name="Alternatives">The dictionary's base-form alternatives for the sense.</param>
-internal sealed record EvidenceSense(string Pos, IReadOnlyList<string> Alternatives);
+public sealed record EvidenceSense(string Pos, IReadOnlyList<string> Alternatives);
 
 /// <summary>
 ///     One suggested replacement shown for a finding.
@@ -87,7 +87,7 @@ internal sealed record DictionaryEvidence(
 /// <param name="SegmentStart">Start offset of the flagged text within the extracted prose segment.</param>
 /// <param name="SegmentEnd">End offset (exclusive) of the flagged text within the extracted prose segment.</param>
 /// <param name="ColumnsExact">Whether the columns were located and verified in the source line.</param>
-internal sealed record FindingSpan(
+public sealed record FindingSpan(
     int StartLine,
     int? StartColumn,
     int EndLine,
@@ -99,12 +99,12 @@ internal sealed record FindingSpan(
 /// <summary>The sentence that holds a finding.</summary>
 /// <param name="Text">The sentence text (a window of at most 400 characters).</param>
 /// <param name="Truncated">Whether the sentence was shortened to fit the cap.</param>
-internal sealed record FindingSentence(string Text, bool Truncated);
+public sealed record FindingSentence(string Text, bool Truncated);
 
 /// <summary>Source lines around a finding.</summary>
 /// <param name="StartLine">1-based line number of the first entry in <paramref name="Lines"/>.</param>
 /// <param name="Lines">The source lines (each capped at 300 characters).</param>
-internal sealed record FindingContext(int StartLine, IReadOnlyList<string> Lines);
+public sealed record FindingContext(int StartLine, IReadOnlyList<string> Lines);
 
 /// <summary>The dictionary match evidence of a finding.</summary>
 /// <param name="Surface">The flagged text exactly as written.</param>
@@ -118,7 +118,7 @@ internal sealed record FindingContext(int StartLine, IReadOnlyList<string> Lines
 /// </param>
 /// <param name="SensePos">Part of speech label of the reported sense, or <c>ambiguous</c>.</param>
 /// <param name="Senses">Every sense of the dictionary entry.</param>
-internal sealed record FindingMatch(
+public sealed record FindingMatch(
     string Surface,
     string Base,
     string FormKind,
@@ -129,7 +129,7 @@ internal sealed record FindingMatch(
 /// <summary>The second most likely tag reading.</summary>
 /// <param name="Tag">The tag.</param>
 /// <param name="Probability">The probability of the tag.</param>
-internal sealed record FindingRunnerUp(string? Tag, double? Probability);
+public sealed record FindingRunnerUp(string? Tag, double? Probability);
 
 /// <summary>The tagger evidence behind a finding.</summary>
 /// <param name="Role">Resolved role label, or <see langword="null"/> when inconclusive.</param>
@@ -144,7 +144,7 @@ internal sealed record FindingRunnerUp(string? Tag, double? Probability);
 /// <param name="Outcome">Why the role is what it is.</param>
 /// <param name="ParticipleRule">Participle rule outcome.</param>
 /// <param name="FragmentRule">Fragment rule outcome.</param>
-internal sealed record FindingTagger(
+public sealed record FindingTagger(
     string? Role,
     string? Tag,
     double? Confidence,
@@ -161,24 +161,24 @@ internal sealed record FindingTagger(
 /// <summary>Deterministic confidence class of a finding.</summary>
 /// <param name="Class"><c>certain</c>, <c>probable</c> or <c>doubtful</c>.</param>
 /// <param name="Reason">Reason code from the classification table.</param>
-internal sealed record FindingConfidence(string Class, string Reason);
+public sealed record FindingConfidence(string Class, string Reason);
 
 /// <summary>One suggested replacement.</summary>
 /// <param name="Text">Suggested text.</param>
 /// <param name="InflectionSafe">Whether the text was inflected to the flagged form.</param>
 /// <param name="Pos">Part of speech label of the sense.</param>
-internal sealed record FindingSuggestion(string Text, bool InflectionSafe, string Pos);
+public sealed record FindingSuggestion(string Text, bool InflectionSafe, string Pos);
 
 /// <summary>One suppression option.</summary>
 /// <param name="Kind"><c>allow</c>, <c>allow-in-phrase</c> or <c>glossary</c>.</param>
 /// <param name="Snippet">Configuration snippet to add to the configuration file.</param>
 /// <param name="Scope">What the option suppresses.</param>
-internal sealed record SuppressionOption(string Kind, string Snippet, string Scope);
+public sealed record SuppressionOption(string Kind, string Snippet, string Scope);
 
 /// <summary>The suppression hints of a finding.</summary>
 /// <param name="Warning">The standing warning that suppression hides true findings too.</param>
 /// <param name="Options">The suppression options.</param>
-internal sealed record FindingSuppression(string Warning, IReadOnlyList<SuppressionOption> Options);
+public sealed record FindingSuppression(string Warning, IReadOnlyList<SuppressionOption> Options);
 
 /// <summary>
 ///     The detailed evidence reported for one dictionary finding in the <c>json-detailed</c> format:
@@ -186,13 +186,14 @@ internal sealed record FindingSuppression(string Warning, IReadOnlyList<Suppress
 ///     confidence class, suggestions, and suppression hints.
 /// </summary>
 /// <remarks>
-///     Everything here is computed deterministically from the <see cref="DictionaryEvidence"/>
-///     the checker collected and the source lines of the file; no new analysis is performed. The
-///     unit is separate from <see cref="DictionaryChecker"/> so that the checker stays focused on
-///     matching. Columns are best effort because <see cref="ProseSegment"/> does not record source
-///     columns: the n-th occurrence of the flagged text on its line is located in the source line
-///     and accepted only when the text there equals the flagged text; otherwise
-///     <see cref="FindingSpan.ColumnsExact"/> is <see langword="false"/> and only lines are given.
+///     Everything here is computed deterministically from the match evidence the dictionary check
+///     collected and the source lines of the file; no further analysis is performed. Columns are
+///     best effort because the extracted prose does not record source columns: the n-th occurrence
+///     of the flagged text on its line is located in the source line and accepted only when the text
+///     there equals the flagged text; otherwise <see cref="FindingSpan.ColumnsExact"/> is
+///     <see langword="false"/> and only lines are given. The record is immutable and safe to share
+///     across threads. It is available as <see cref="Diagnostic.Detail"/> when
+///     <see cref="LinterOptions.DetailedFindings"/> is set.
 /// </remarks>
 /// <param name="Span">Source location.</param>
 /// <param name="Sentence">The sentence that holds the finding.</param>
@@ -203,7 +204,7 @@ internal sealed record FindingSuppression(string Warning, IReadOnlyList<Suppress
 /// <param name="Confidence">Confidence class.</param>
 /// <param name="Suggestions">Suggested replacements.</param>
 /// <param name="Suppression">Suppression hints.</param>
-internal sealed record FindingDetail(
+public sealed record FindingDetail(
     FindingSpan Span,
     FindingSentence Sentence,
     FindingContext? Context,
@@ -279,7 +280,7 @@ internal sealed record FindingDetail(
     /// <param name="sourceLines">The lines of the source file (index 0 is line 1).</param>
     /// <param name="contextLines">Number of context lines before and after the flagged lines (0 for none).</param>
     /// <returns>The detail, or <see langword="null"/> when the diagnostic has no evidence.</returns>
-    public static FindingDetail? Build(Diagnostic diagnostic, IReadOnlyList<string> sourceLines, int contextLines)
+    internal static FindingDetail? Build(Diagnostic diagnostic, IReadOnlyList<string> sourceLines, int contextLines)
     {
         ArgumentNullException.ThrowIfNull(diagnostic);
         ArgumentNullException.ThrowIfNull(sourceLines);
@@ -331,7 +332,7 @@ internal sealed record FindingDetail(
     /// </remarks>
     /// <param name="evidence">The evidence collected for the finding.</param>
     /// <returns>The confidence class and reason code.</returns>
-    public static FindingConfidence Classify(DictionaryEvidence evidence)
+    internal static FindingConfidence Classify(DictionaryEvidence evidence)
     {
         ArgumentNullException.ThrowIfNull(evidence);
         var tagger = evidence.Tagger;

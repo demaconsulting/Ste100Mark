@@ -142,7 +142,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_InvalidPos_ThrowsNamingTerm(string pos)
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             Load($"  glossary:\n    Zorbix:\n      definition: A made-up term.\n      pos: {pos}\n"));
         Assert.Contains("Zorbix", ex.Message);
         Assert.Contains("pos", ex.Message);
@@ -166,10 +166,11 @@ public sealed class LintGlossaryTests : IDisposable
         var path = Write("terms.yaml", content);
 
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: terms.yaml\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: terms.yaml\n"));
         Assert.Contains("'Zorbix'", ex.Message);
         Assert.Contains(path, ex.Message);
         Assert.Contains("definition", ex.Message);
+        Assert.Equal(path, ex.FilePath);
     }
 
     /// <summary>
@@ -181,7 +182,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_NonStringDefinition_ThrowsMustBeString(string value)
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             Load($"  glossary:\n    Zorbix:\n      definition: {value}\n"));
         Assert.Contains("Zorbix", ex.Message);
         Assert.Contains("must be a string", ex.Message);
@@ -194,7 +195,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_InlineEntryWithoutDefinition_ThrowsNamingTerm()
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary:\n    Zorbix: \"\"\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary:\n    Zorbix: \"\"\n"));
         Assert.Contains("'Zorbix'", ex.Message);
         Assert.Contains("definition", ex.Message);
     }
@@ -221,7 +222,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_UnknownEntryKey_ThrowsNamingTerm()
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             Load("  glossary:\n    Zorbix:\n      hidden: false\n"));
         Assert.Contains("Zorbix", ex.Message);
         Assert.Contains("hidden", ex.Message);
@@ -270,7 +271,7 @@ public sealed class LintGlossaryTests : IDisposable
     {
         // Arrange
         var path = Write("elsewhere/terms.yaml", "Zorbix: A made-up term.\n");
-        var config = new LintConfig { Dictionary = new DictionaryConfig { GlossaryFile = path } };
+        var config = new LintConfig { Dictionary = new DictionaryConfig { GlossaryFiles = [path] } };
         var unrelated = Path.Combine(_dir.FullName, "unrelated");
         Directory.CreateDirectory(unrelated);
         using var unrelatedScope = Scope.Trusted(unrelated);
@@ -292,12 +293,12 @@ public sealed class LintGlossaryTests : IDisposable
         // Arrange
         var config = new LintConfig
         {
-            Dictionary = new DictionaryConfig { GlossaryFile = @"\\ste100mark-no-such-host\share\terms.yaml" }
+            Dictionary = new DictionaryConfig { GlossaryFiles = [@"\\ste100mark-no-such-host\share\terms.yaml"] }
         };
         Assert.SkipUnless(OperatingSystem.IsWindows(), "UNC paths are a Windows concept.");
 
         // Act
-        var ex = Assert.Throws<InvalidOperationException>(() => LintGlossary.Load(config, null, _scope));
+        var ex = Assert.Throws<LintConfigurationException>(() => LintGlossary.Load(config, null, _scope));
 
         // Assert
         Assert.Contains("ste100mark-no-such-host", ex.Message);
@@ -346,10 +347,10 @@ public sealed class LintGlossaryTests : IDisposable
     ///     Test that a malformed glossary glob is a configuration error naming the pattern.
     /// </summary>
     [Fact]
-    public void Load_MalformedGlob_ThrowsInvalidOperation()
+    public void Load_MalformedGlob_ThrowsLintConfigurationException()
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: 'g/**x/*.yaml'\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: 'g/**x/*.yaml'\n"));
         Assert.Contains("g/**x/*.yaml", ex.Message);
     }
 
@@ -364,11 +365,11 @@ public sealed class LintGlossaryTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsWindows(), "UNC paths are a Windows concept.");
         var config = new LintConfig
         {
-            Dictionary = new DictionaryConfig { GlossaryFile = @"\\ste100mark-no-such-host\share\*.yaml" }
+            Dictionary = new DictionaryConfig { GlossaryFiles = [@"\\ste100mark-no-such-host\share\*.yaml"] }
         };
 
         // Act
-        var ex = Assert.Throws<InvalidOperationException>(() => LintGlossary.Load(config, null, _scope));
+        var ex = Assert.Throws<LintConfigurationException>(() => LintGlossary.Load(config, null, _scope));
 
         // Assert
         Assert.Contains("ste100mark-no-such-host", ex.Message);
@@ -381,7 +382,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_GlobMatchingNothing_ThrowsNamingPattern()
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: nothing/*.yaml\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: nothing/*.yaml\n"));
         Assert.Contains("nothing/*.yaml", ex.Message);
         Assert.Contains("matched no files", ex.Message);
     }
@@ -393,7 +394,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_MissingFile_ThrowsNotFound()
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: missing.yaml\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: missing.yaml\n"));
         Assert.Contains("not found", ex.Message);
         Assert.Contains("missing.yaml", ex.Message);
     }
@@ -405,7 +406,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_MissingDirectory_ThrowsUnreachable()
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: no-dir/terms.yaml\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: no-dir/terms.yaml\n"));
         Assert.Contains("unreachable", ex.Message);
     }
 
@@ -440,7 +441,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_UndefinedEnvironmentVariable_Throws()
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             Load("  glossary-file: ${STE100MARK_TEST_UNDEFINED_VARIABLE}/terms.yaml\n"));
         Assert.Contains("STE100MARK_TEST_UNDEFINED_VARIABLE", ex.Message);
     }
@@ -512,7 +513,7 @@ public sealed class LintGlossaryTests : IDisposable
         var b = Write("b.yaml", contentB);
 
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: [a.yaml, b.yaml]\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: [a.yaml, b.yaml]\n"));
         Assert.Contains("'Zorbix'", ex.Message);
         Assert.Contains(field, ex.Message);
         Assert.Contains(a, ex.Message);
@@ -530,8 +531,8 @@ public sealed class LintGlossaryTests : IDisposable
         Write("b.yaml", "Zorbix: Two.\n");
 
         // Act
-        var forward = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: [a.yaml, b.yaml]\n"));
-        var backward = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: [b.yaml, a.yaml]\n"));
+        var forward = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: [a.yaml, b.yaml]\n"));
+        var backward = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: [b.yaml, a.yaml]\n"));
 
         // Assert
         Assert.Equal(forward.Message, backward.Message);
@@ -548,7 +549,7 @@ public sealed class LintGlossaryTests : IDisposable
         Write("dep.yaml", "zorbix:\n  use: Acme Hub\n");
 
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             Load("  glossary-file: terms.yaml\n  deprecated-file: dep.yaml\n"));
         Assert.Contains("both approved", ex.Message);
         Assert.Contains("deprecated", ex.Message);
@@ -629,8 +630,43 @@ public sealed class LintGlossaryTests : IDisposable
         Write("dep.yaml", "Old Name:\n  where: Legacy pages\n");
 
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  deprecated-file: dep.yaml\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  deprecated-file: dep.yaml\n"));
         Assert.Contains("'use'", ex.Message);
+    }
+
+    /// <summary>
+    ///     Test that a validation error in a deprecated-terms file carries the path of that file.
+    /// </summary>
+    [Fact]
+    public void Load_DeprecatedMissingUse_ExceptionCarriesFilePath()
+    {
+        // Arrange
+        var path = Write("dep.yaml", "Old Name:\n  where: Legacy pages\n");
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  deprecated-file: dep.yaml\n"));
+
+        // Assert: the file is known; a validation error has no YAML position
+        Assert.Equal(path, ex.FilePath);
+        Assert.Null(ex.Line);
+        Assert.Null(ex.Column);
+    }
+
+    /// <summary>
+    ///     Test that a validation error in an inline glossary entry carries the path of the
+    ///     configuration file.
+    /// </summary>
+    [Fact]
+    public void Load_InlineEntryWithoutDefinition_ExceptionCarriesConfigurationFilePath()
+    {
+        // Arrange
+        var configPath = Path.Combine(_dir.FullName, ".ste100mark.yaml");
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary:\n    Zorbix: \"\"\n"));
+
+        // Assert
+        Assert.Equal(configPath, ex.FilePath);
     }
 
     /// <summary>
@@ -644,7 +680,7 @@ public sealed class LintGlossaryTests : IDisposable
         var dictionary = LintDictionary.Load(new LintConfig(), _dir.FullName);
 
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => glossary.ValidateAgainst(dictionary));
+        var ex = Assert.Throws<LintConfigurationException>(() => glossary.ValidateAgainst(dictionary));
         Assert.Contains("'utilize'", ex.Message);
         Assert.Contains("embedded default dictionary", ex.Message);
     }
@@ -660,7 +696,7 @@ public sealed class LintGlossaryTests : IDisposable
         var dictionary = LintDictionary.Load(new LintConfig(), _dir.FullName);
 
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => glossary.ValidateAgainst(dictionary));
+        var ex = Assert.Throws<LintConfigurationException>(() => glossary.ValidateAgainst(dictionary));
         Assert.Contains("variant 'utilize'", ex.Message);
     }
 
@@ -704,7 +740,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_PackageRejectsEntry_WrappedWithTermName()
     {
         // Act / Assert: a variant with a different token count is rejected by the package
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             Load("  glossary:\n    Test Mode:\n      definition: A mode for testing.\n      variants: [Test]\n"));
         Assert.Contains("Test Mode", ex.Message);
     }
@@ -716,7 +752,7 @@ public sealed class LintGlossaryTests : IDisposable
     public void Load_DuplicateFormAcrossEntries_ThrowsNamingBothTerms()
     {
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             Load("  glossary:\n    Product A:\n      definition: The first product.\n      variants: [Gadget One]\n    Product B:\n      definition: The second product.\n      variants: [gadget  one]\n"));
         Assert.Contains("Product A", ex.Message);
         Assert.Contains("Product B", ex.Message);
@@ -734,7 +770,7 @@ public sealed class LintGlossaryTests : IDisposable
         using var hold = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
         // Act / Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => Load("  glossary-file: locked.yaml\n"));
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: locked.yaml\n"));
         Assert.Contains("unreachable", ex.Message);
         Assert.DoesNotContain("not found", ex.Message);
     }

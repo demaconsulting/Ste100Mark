@@ -86,7 +86,7 @@ output.
   must use a `using` statement to guarantee disposal.
 - *Constraints*: Safe to call multiple times (idempotent after first call).
 
-**HelpCommand.TryRun**: Answers the `help` command from the built-in help cards.
+**HelpCommand.TryRun**: Answers the `help` command from the library and tool help cards.
 
 - *Type*: In-process .NET instance method (on the shared `HelpCommand.Default` instance).
 - *Role*: Provider.
@@ -116,7 +116,9 @@ owning all output, because the `help` command is answered before a `Context` exi
 The subsystem depends on one other tool subsystem: `Context` calls
 `PathHelpers.CreateParentDirectory` (see *Utilities*) to create the folder of the log file.
 Otherwise `Context` uses only .NET BCL types (`Console`, `StreamWriter`); `HelpCommand` uses
-the HelpCards OTS library and reads the tool version from `Program.Version`.
+the HelpCards OTS library and the `Ste100MarkHelp` help source of the Ste100MarkCore library, and
+reads the tool version from `Program.Version`. `Context` uses the `OutputFormat` enum and the
+`LinterOptions` constants of the library and implements no interface of it.
 
 `Program.Run` dispatches in priority order: `--version`, then `--list-rules`, then help, then
 self-validation, then the
@@ -127,15 +129,18 @@ normal banner so stdout can
 remain a single parseable JSON document; help and self-validation still emit the banner even if a
 JSON format argument is present.
 
-The lint path uses `Context.ConfigFile`, `Context.Format`, `Context.Strict`, and
-`Context.AllowEmpty` exactly as parsed. `Context.ListRules` is consumed only by `Program.Run`'s
+The lint path uses `Context.ConfigFile`, `Context.Format`, `Context.ContextLines`, `Context.Strict`,
+`Context.Globs`, and `Context.AllowEmpty` exactly as parsed: `Program.RunToolLogic` turns them into
+the `LinterOptions` and the arguments of the public `Linter` API of the Ste100MarkCore library
+(see *Program*). `Context.ListRules` is consumed only by `Program.Run`'s
 dispatch decision, not by the lint path itself.
-`Linter` passes an explicit `--config` path through to configuration loading, defaults to
-`.ste100mark.yaml` only when no explicit path was supplied, reports diagnostics in the selected
-text or JSON format, treats `--strict` as an exit-code policy that promotes warn-severity
-findings to failure without changing the severities reported in diagnostic output, and treats a
-zero-matched file selection as a distinct failure (exit code 2) unless `--allow-empty` was
-specified.
+The `Linter` of the library passes an explicit `--config` path through to configuration loading and
+defaults to `.ste100mark.yaml` only when no explicit path was supplied. `DiagnosticReporter`
+reports diagnostics in the selected text or JSON format. `--strict` is an exit-code policy that
+promotes warn-severity findings to failure without changing the severities reported in diagnostic
+output, and a zero-matched file selection is a distinct failure (exit code 2) unless
+`--allow-empty` was specified. The `Context` only records the result that `Program` derives from
+the `LintResult`.
 
 Error handling flows from `Context.Create` to `Program.Main`: argument parsing errors propagate
 as `ArgumentException`; log-file errors propagate as `InvalidOperationException`. Both are

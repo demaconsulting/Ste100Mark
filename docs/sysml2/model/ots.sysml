@@ -24,7 +24,7 @@ package OtsDependencies {
     }
 
     part def FileScope {
-        doc /* File selection and path resolution library (DemaConsulting.FileScope) used to select files from ordered glob patterns, to match profile globs, and to resolve paths against a base folder. */
+        doc /* File selection and path resolution library (DemaConsulting.FileScope) used to select files from ordered glob patterns, to match profile globs, to resolve paths against a base folder, and, through its public Scope type, to read the files of a lint run. */
 
         metadata info : SoftwareInfo {
             designFiles = ("docs/design/ots/file-scope.md");
@@ -34,7 +34,7 @@ package OtsDependencies {
     }
 
     part def HelpCards {
-        doc /* Built-in help library (DemaConsulting.HelpCards) used to serve the help command from embedded help cards. */
+        doc /* Built-in help library (DemaConsulting.HelpCards) used to serve the help command of the tool and the help source of the Ste100MarkCore library from embedded help cards. */
 
         metadata info : SoftwareInfo {
             designFiles = ("docs/design/ots/help-cards.md");

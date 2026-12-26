@@ -1,13 +1,15 @@
 SPDX-License-Identifier: MIT AND CC-BY-4.0 AND CC-BY-3.0-US
 
-# License of the DemaConsulting.Ste100Mark Package
+# License of the Ste100Mark Packages
 
-The NuGet package `DemaConsulting.Ste100Mark` contains the code of the tool and bundles the
-`DemaConsulting.PartOfSpeech` assembly, which embeds two files of data. The tool code is licensed under the MIT License.
-The bundled dependency data comes from third parties and is licensed under the terms below. The first line of this file
-is the SPDX license expression that covers the whole package; it is a hint for license scanners, and this file is the
-license. nuget.org accepts only license expressions that the Open Source Initiative or the Free Software Foundation
-approve, and `CC-BY-3.0-US` is neither, so the package names this file instead of an expression.
+The NuGet packages `DemaConsulting.Ste100Mark` (the tool) and `DemaConsulting.Ste100Mark.Core` (the library) contain
+the code of Ste100Mark. The tool package bundles the `DemaConsulting.PartOfSpeech` assembly, which embeds two files of
+data; the library package depends on the `DemaConsulting.PartOfSpeech` package, which carries the same data. The
+Ste100Mark code is licensed under the MIT License. The dependency data comes from third parties and is licensed under
+the terms below. The first line of this file is the SPDX license expression that covers the whole package; it is a hint
+for license scanners, and this file is the license. nuget.org accepts only license expressions that the Open Source
+Initiative or the Free Software Foundation approve, and `CC-BY-3.0-US` is neither, so each package names this file
+instead of an expression.
 
 ## Code: MIT License
 

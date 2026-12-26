@@ -2,8 +2,10 @@
 # FileScope OTS Software Requirements
 #
 # Requirements for the DemaConsulting.FileScope library, which the Linting subsystem uses to
-# select files from glob patterns, to match profile globs, and to resolve paths against an
-# explicit base folder.
+# select files from glob patterns, to match profile globs, to resolve paths against an
+# explicit base folder, and to read the files through the scope of the caller. FileScope is
+# also part of the public API of the Ste100MarkCore library through the scope overloads of the
+# file methods, so the package accepts a patch-compatible version range of it.
 
 sections:
   - title: OTS Software Requirements
@@ -13,41 +15,71 @@ sections:
           - id: Ste100Mark-OTS-FileScope-Enumeration
             title: >-
               FileScope shall enumerate the files below a base folder that an ordered list of include
-              and '!' exclude glob patterns selects, accepting relative, drive, UNC, and
-              extended-length patterns, ordering the result deterministically, and returning no files
-              and no error for a root that does not exist.
+              and '!' exclude glob patterns selects, where the last matching pattern wins.
             justification: |
               DemaConsulting.FileScope (Scope.Glob with a PatternList) is the file selection engine
               of the Linting subsystem. It resolves the positional and configured patterns of a lint
               run, and the glossary and deprecated-terms globs, into the files to read. Passing tests
               confirm that the library applies the last matching pattern of an ordered list, selects
-              files and not folders, enters a folder link only when the pattern names it, handles
-              absolute and UNC roots, sorts the result the same way on every platform, and reports a
-              missing root as zero matches.
+              files and not folders, and enters a folder link only when the pattern names it.
             tags: [ots]
             tests:
               - Run_PositionalGlobs_OverrideConfigInclude
               - Run_RelativeGlobPattern_MatchesConfiguredFiles
-              - Run_AbsoluteGlobPattern_MatchesConfiguredFiles
-              - Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile
-              - Run_AbsoluteIncludeWithAbsoluteExclude_ExcludesMatchedFile
               - Run_NegatedPositionalGlob_ExcludesMatchingFiles
               - Run_NegatedPositionalGlobs_AreOrdered_LaterIncludeRestoresFile
               - Run_ConfigExclude_RemovesFilesMatchedByEveryInclude
               - Run_ConfigIncludeWithNegatedEntry_ExcludesMatchingFiles
-              - Run_AbsoluteGlobUnderMissingFolder_ReportsNoFilesMatched
-              - Run_ResultOrder_IsOrdinalOnRelativePath
               - Run_LinkedFolderBelowBase_IsNotEntered
               - Run_LinkedFolderNamedInPattern_IsEntered
               - Load_GlobPattern_MergesAllMatches
               - Load_GlobWithQuestionMarkAndClass_MatchesFiles
 
+          - id: Ste100Mark-OTS-FileScope-PatternForms
+            title: >-
+              FileScope shall accept relative, drive, UNC, and extended-length glob patterns, with an
+              include and an exclude that name the same file giving the same result in every form.
+            justification: |
+              Projects write the patterns of the file selection as relative paths and as absolute
+              paths. Passing tests confirm that an absolute glob selects the same files as the relative
+              form, and that an absolute include with a relative or an absolute exclude excludes the
+              file.
+            tags: [ots]
+            tests:
+              - Run_AbsoluteGlobPattern_MatchesConfiguredFiles
+              - Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile
+              - Run_AbsoluteIncludeWithAbsoluteExclude_ExcludesMatchedFile
+
+          - id: Ste100Mark-OTS-FileScope-Ordering
+            title: >-
+              FileScope shall return the files of a selection in the same order on every platform.
+            justification: |
+              The report of a lint run lists the files in the order of the selection, so the same
+              selection must give the same report on every platform. Passing tests confirm that the
+              result is in the ordinal order of the relative path.
+            tags: [ots]
+            tests:
+              - Run_ResultOrder_IsOrdinalOnRelativePath
+
+          - id: Ste100Mark-OTS-FileScope-MissingRoot
+            title: >-
+              FileScope shall return no files and no error for a pattern whose root folder does not
+              exist.
+            justification: |
+              A selection under a folder that does not exist is an empty selection, which the Linting
+              subsystem reports as no files matched. Passing tests confirm that the library reports a
+              missing root as zero matches and not as a failure.
+            tags: [ots]
+            tests:
+              - Run_AbsoluteGlobUnderMissingFolder_ReportsNoFilesMatched
+
           - id: Ste100Mark-OTS-FileScope-GlobSyntax
             title: >-
               FileScope shall compile a glob in which '*', '**', '?', and '[...]' classes have their
-              usual meaning, names are compared ignoring case, dot names match like any other name,
-              and braces are ordinary characters, and shall decide from the text of a path alone
-              whether the path matches.
+              usual meaning, names are compared ignoring case from the first wildcard onward (the
+              literal prefix before the first wildcard follows the case rule of the operating
+              system), dot names match like any other name, and braces are ordinary characters, and
+              shall decide from the text of a path alone whether the path matches.
             justification: |
               DemaConsulting.FileScope (GlobPattern) defines the glob syntax that the Linting
               subsystem documents to its users, for file selection, glossary paths, and the profile
@@ -85,10 +117,10 @@ sections:
               - Run_MalformedGlob_ReportsErrorAndFails
               - windows@Run_RootRelativeGlob_ReportsConfigurationError
               - windows@Run_UncGlobUnreachableHost_ReportsError
-              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
-              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
-              - Load_MalformedGlob_ThrowsInvalidOperation
-              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
+              - Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsLintConfigurationException
+              - Load_MalformedGlob_ThrowsLintConfigurationException
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException
 
           - id: Ste100Mark-OTS-FileScope-PathResolution
             title: >-
@@ -108,3 +140,20 @@ sections:
               - windows@Load_UncStylePath_IsResolvedWithoutCombiningWithConfigDirectory
               - Load_ProjectDictionaryFile_MergedOverEmbedded
               - Load_AbsoluteDictionaryFilePath_UsedAsIs
+
+          - id: Ste100Mark-OTS-FileScope-ScopeAccess
+            title: >-
+              FileScope shall give a trusted scope that reads the files below a base folder and a
+              contained scope that refuses every path outside its base folder, and shall read the
+              text of a file through the scope.
+            justification: |
+              DemaConsulting.FileScope (Scope.Trusted, Scope.Contained, and Scope.ReadAllText) is the
+              type that a library caller passes to the file methods of the linter. The default scope is
+              trusted, and a host that must not read outside a folder passes a contained scope. Passing
+              tests confirm that a contained scope lints the files inside its folder and refuses a path
+              outside it, and that a trusted scope reads the same text, including a byte order mark and
+              CRLF line ends, as the default access.
+            tags: [ots]
+            tests:
+              - Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
+              - Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess

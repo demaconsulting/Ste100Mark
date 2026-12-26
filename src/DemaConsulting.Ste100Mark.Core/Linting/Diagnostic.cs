@@ -24,14 +24,16 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     Represents a single lint finding produced by a structural rule or the dictionary check.
 /// </summary>
 /// <remarks>
-///     A plain, immutable record is used because diagnostics flow one-way from the rule engines
-///     (<see cref="StructuralRules"/>, <see cref="DictionaryChecker"/>) through aggregation in
-///     <see cref="Linter"/> to <see cref="DiagnosticReporter"/>; nothing downstream ever mutates a
-///     diagnostic once produced, and value-based equality simplifies unit test assertions.
+///     A plain, immutable record: a diagnostic is created by the linter and never changes
+///     afterwards, so it is safe to keep, compare (value equality), and share across threads. The
+///     collections it exposes must be treated as read-only. Diagnostics are returned in the
+///     <see cref="LintResult.Diagnostics"/> list in the order the files were linted and, within a
+///     file, the structural findings followed by the dictionary findings.
 /// </remarks>
 /// <param name="File">
-///     Path to the Markdown file the finding relates to, exactly as it was resolved by the
-///     <see cref="Linter"/> (relative when the input glob was relative, absolute otherwise).
+///     Display path of the Markdown file the finding relates to: the path relative to the base
+///     directory of the run, with forward slashes, or the <c>displayPath</c> given to
+///     <see cref="Linter.Lint"/>.
 /// </param>
 /// <param name="Line">1-based source line number where the finding begins.</param>
 /// <param name="Column">
@@ -39,33 +41,44 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     rule that produced the finding does not track column-level position.
 /// </param>
 /// <param name="RuleCode">
-///     Stable identifier for the rule that produced the finding (for example <c>STE100-4.1</c> for
-///     the sentence word-count rule, or <c>STE100-DICT</c> for the dictionary check). See
-///     <see cref="StructuralRules"/> and <see cref="DictionaryChecker"/> for the full list of codes.
+///     Stable identifier of the rule that produced the finding, for example <c>STE100-4.1</c> for
+///     the sentence word-count rule or <c>STE100-DICT</c> for the dictionary check. See
+///     <see cref="RuleCodes"/> and <see cref="RuleCatalog"/>.
 /// </param>
-/// <param name="Severity">Effective severity of the finding, as resolved from configuration.</param>
+/// <param name="Severity">
+///     Effective severity of the finding as resolved from the configuration: <see cref="Severity.Warn"/>
+///     or <see cref="Severity.Error"/>. Strict mode never changes it.
+/// </param>
 /// <param name="Message">Human-readable description of the violation.</param>
 /// <param name="Suggestion">
-///     Optional suggested fix (for example, an alternative word from the dictionary), or
-///     <see langword="null"/> when the rule has no specific suggestion to offer.
+///     Optional suggested fix (for example an approved alternative word), or <see langword="null"/>
+///     when the rule has no specific suggestion to offer.
 /// </param>
 /// <param name="Citations">
 ///     Structured approved-term citations backing <paramref name="Suggestion"/>, or
-///     <see langword="null"/> when the rule's suggestion is free-text advice rather than a
-///     dictionary citation, or when no approved alternative term exists to cite. Populated only
-///     by <see cref="DictionaryChecker"/>, whose <c>STE100-DICT</c> findings are declared
-///     <c>"citationForm"</c> in <see cref="RuleCatalog"/>; other rules always leave this
-///     <see langword="null"/>. Exists alongside the pre-formatted <paramref name="Suggestion"/>
-///     string (rather than replacing it) so a consumer can use structured term/part-of-speech
-///     data instead of parsing it back out of prose, without breaking existing text-mode/JSON
-///     consumers of <paramref name="Suggestion"/>.
+///     <see langword="null"/> when the suggestion is free-text advice or no approved alternative
+///     exists. Only <c>STE100-DICT</c> findings (declared <c>citationForm</c> in
+///     <see cref="RuleCatalog"/>) can carry citations; they let a consumer use the term and part of
+///     speech without parsing the prose of <paramref name="Suggestion"/>.
 /// </param>
-/// <param name="Evidence">
-///     Optional match and tagger evidence for a dictionary finding, collected only when detailed
-///     output was requested (see <see cref="FindingDetail"/>); <see langword="null"/> otherwise and
-///     for every other rule. It is never written to the text or default JSON output.
-/// </param>
-internal sealed record Diagnostic(
+/// <example>
+///     Read the fields of a finding, and the approved terms that back its suggestion:
+///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     LintResult result = new Linter().Lint("Utilize the tool.", "docs/guide.md");
+///     foreach (Diagnostic finding in result.Diagnostics)
+///     {
+///         string where = finding.Column is int column ? $"{finding.Line}:{column}" : $"{finding.Line}";
+///         Console.WriteLine($"{finding.File}:{where} {finding.RuleCode} {finding.Message}");
+///         foreach (DictionaryCitation citation in finding.Citations ?? [])
+///         {
+///             Console.WriteLine($"  use {citation.Term} ({citation.Pos})");
+///         }
+///     }
+///     </code>
+/// </example>
+public sealed record Diagnostic(
     string File,
     int Line,
     int? Column,
@@ -73,17 +86,56 @@ internal sealed record Diagnostic(
     Severity Severity,
     string Message,
     string? Suggestion,
-    IReadOnlyList<DictionaryCitation>? Citations = null,
-    DictionaryEvidence? Evidence = null);
+    IReadOnlyList<DictionaryCitation>? Citations = null)
+{
+    /// <summary>The read-only snapshot of the citations that were supplied.</summary>
+    private readonly IReadOnlyList<DictionaryCitation>? _citations = Snapshot(Citations);
+
+    /// <summary>
+    ///     Gets the structured approved-term citations backing <see cref="Suggestion"/>, or
+    ///     <see langword="null"/> when the suggestion is free-text advice or no approved alternative
+    ///     exists. The list is a read-only snapshot taken when the diagnostic is created, so changing
+    ///     the list that was passed in does not change the diagnostic.
+    /// </summary>
+    public IReadOnlyList<DictionaryCitation>? Citations
+    {
+        get => _citations;
+        init => _citations = Snapshot(value);
+    }
+    /// <summary>
+    ///     Gets the detailed evidence for a dictionary finding (location, sentence, context lines,
+    ///     match and tagger evidence, confidence class, and suppression hints), or
+    ///     <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Filled only for dictionary findings, and only when the run was created with
+    ///     <see cref="LinterOptions.DetailedFindings"/> set to <see langword="true"/>. It is written
+    ///     to the report only by <see cref="OutputFormat.JsonDetailed"/>.
+    /// </remarks>
+    public FindingDetail? Detail { get; init; }
+
+    /// <summary>
+    ///     Gets the raw match and tagger evidence the dictionary check collected; the linter turns it
+    ///     into <see cref="Detail"/> and then clears it so a result does not keep prose segments alive.
+    /// </summary>
+    internal DictionaryEvidence? Evidence { get; init; }
+
+    /// <summary>
+    ///     Copies a citation list into a read-only snapshot that the caller cannot change.
+    /// </summary>
+    /// <param name="citations">The list to copy, or <see langword="null"/>.</param>
+    /// <returns>The snapshot, or <see langword="null"/> when <paramref name="citations"/> is <see langword="null"/>.</returns>
+    private static IReadOnlyList<DictionaryCitation>? Snapshot(IReadOnlyList<DictionaryCitation>? citations) =>
+        citations is null ? null : Array.AsReadOnly(citations.ToArray());
+}
 
 /// <summary>
 ///     One structured approved-term citation backing a <see cref="Diagnostic.Citations"/> list:
-///     an ASD-STE100-style approved term, paired with the grammatical role it is approved in.
+///     an ASD-STE100 style approved term, paired with the grammatical role it is approved in.
 /// </summary>
 /// <param name="Term">The approved replacement term (for example <c>"GIVE"</c>).</param>
 /// <param name="Pos">
-///     The grammatical role the term is approved in, rendered the same way as
-///     <see cref="Diagnostic.Message"/>'s part-of-speech wording (for example <c>"noun"</c>,
-///     <c>"verb"</c>, or <c>"general"</c> for a role-independent term).
+///     The grammatical role the term is approved in, rendered as in the diagnostic message (for
+///     example <c>"noun"</c>, <c>"verb"</c>, or <c>"general"</c> for a role-independent term).
 /// </param>
-internal sealed record DictionaryCitation(string Term, string Pos);
+public sealed record DictionaryCitation(string Term, string Pos);

@@ -18,11 +18,16 @@ package Ste100Mark_Program {
 
     // Program answers the help command through HelpCommand, reads parsed flags and writes output
     // through Context, prints the rule catalog, runs self-validation, and dispatches the default
-    // path to the Linter. The Linter and the RuleCatalog are units of the Ste100MarkCore system,
-    // so they are qualified.
+    // path to the public API of the library: it creates a Linter from the options, writes the
+    // report that the DiagnosticReporter formats, maps the outcome to the exit code, and treats a
+    // LintConfigurationException as an expected error. The Linter, the DiagnosticReporter, the
+    // LintConfigurationException and the RuleCatalog are units of the Ste100MarkCore system, so they
+    // are qualified.
     dependency Program to HelpCommand;
     dependency Program to Context;
     dependency Program to Ste100MarkCore_Linter::Linter;
+    dependency Program to Ste100MarkCore_DiagnosticReporter::DiagnosticReporter;
+    dependency Program to Ste100MarkCore_LintConfigurationException::LintConfigurationException;
     dependency Program to Ste100MarkCore_RuleCatalog::RuleCatalog;
     dependency Program to Validation;
 }

@@ -1,0 +1,220 @@
+---
+# Software Unit Requirements for the Linter Class
+#
+# The Linter unit is the public entry point of the library. A linter is created once from a
+# configuration (built in code, or loaded from a file or from YAML text) and options, and it then
+# lints Markdown strings and files and returns a result. The result holds the diagnostics, the counts,
+# and the outcome that a host uses as its pass or fail decision. The result and option types are
+# documented with the Linter unit.
+
+sections:
+  - title: Ste100MarkCore Requirements
+    sections:
+      - title: Linting Subsystem Requirements
+        sections:
+          - title: Linter Unit Requirements
+            requirements:
+              - id: Ste100MarkCore-Linter-CodeConfiguration
+                title: >-
+                  The Linter class shall accept a configuration that a caller builds in code, shall treat
+                  a missing section or collection in it as the default, shall reject a missing
+                  configuration, and shall check the entries of the glossary of the configuration when
+                  the linter is created.
+                justification: |
+                  A host that owns its settings builds the configuration in code and must get a linter
+                  that behaves as the default for everything that it leaves out, and an error at creation
+                  time, not at the first lint, for an entry that cannot be used.
+                tests:
+                  - Linter_Constructor_CodeBuiltGlossary_ApprovesTermAndValidatesDefinition
+                  - Linter_Constructor_NullCollectionsAndSections_AreTreatedAsDefaults
+                  - Linter_Constructor_NullConfiguration_ThrowsArgumentNullException
+
+              - id: Ste100MarkCore-Linter-ConfigurationEquivalence
+                title: >-
+                  The Linter class shall give the same lint results for a configuration built in code and
+                  for the YAML text of the same settings.
+                justification: |
+                  A project that moves its settings between a file and code must not see its findings
+                  change. The two routes share the same meaning for every setting.
+                tests:
+                  - LintConfig_CodeAndYaml_EquivalentConfigurations_GiveIdenticalReports
+                  - LintConfig_FullConfiguration_AppliesGlossaryDeprecatedProfileAndPhraseSettings
+
+              - id: Ste100MarkCore-Linter-FromConfigFile
+                title: >-
+                  The Linter class shall create a linter from the path of a configuration file and shall
+                  resolve the relative dictionary, glossary, and deprecated-term paths against the folder
+                  of that file.
+                justification: |
+                  A project that already has a `.ste100mark.yaml` file uses it in a host application
+                  without change, and the paths in the file mean the same as for the command-line tool.
+                tests:
+                  - Linter_FromConfigFile_RelativeDictionaryPath_ResolvesAgainstFileFolder
+
+              - id: Ste100MarkCore-Linter-FromDirectory
+                title: >-
+                  The Linter class shall create a linter from the default configuration file in a folder,
+                  and shall use the default settings when the folder has no configuration file.
+                justification: |
+                  A folder without the file means the default settings, and only the named folder is
+                  searched, as for the command-line tool.
+                tests:
+                  - Linter_FromDirectory_WithAndWithoutConfigurationFile_UsesFileOrDefaults
+
+              - id: Ste100MarkCore-Linter-FromYaml
+                title: >-
+                  The Linter class shall create a linter from YAML text and a base directory, and shall
+                  resolve the relative dictionary, glossary, and deprecated-term paths in the text
+                  against the base directory.
+                justification: |
+                  A host that keeps its settings in a database, a resource, or a request has no file, but
+                  it still needs the paths in the text to mean something.
+                tests:
+                  - Linter_FromYaml_RelativeGlossaryPath_ResolvesAgainstBaseDirectory
+
+              - id: Ste100MarkCore-Linter-LintString
+                title: >-
+                  The Linter class shall lint a Markdown string and return the diagnostics, the checked
+                  document, and the outcome, rejecting a missing string and an empty display path.
+                justification: |
+                  A host that holds a document in memory needs the same findings as for a file, and a
+                  clear error when it gives no document.
+                tests:
+                  - Linter_Lint_CleanString_ReturnsSuccessWithoutDiagnostics
+                  - Linter_Lint_StringWithViolations_ReportsRuleCodeSeverityLineAndDisplayPath
+                  - Linter_LintFiles_FileWithSameContentAsString_GivesSameReportAsLint
+                  - Linter_Lint_InvalidArguments_ThrowArgumentExceptions
+                  - Linter_Lint_DetailedFindings_FillsDetailForDictionaryFindingsOnly
+
+              - id: Ste100MarkCore-Linter-DisplayPath
+                title: >-
+                  The Linter class shall name the linted string with the display path that the caller
+                  gives, or with a default path when it gives none, in every finding, and shall choose
+                  the profile of the configuration by that path.
+                justification: |
+                  A host shows each finding next to the document it belongs to. The profiles of a
+                  configuration are glob-scoped, so the display path is also the key that decides which
+                  rules apply to a string.
+                tests:
+                  - Linter_Lint_StringWithViolations_ReportsRuleCodeSeverityLineAndDisplayPath
+                  - Linter_Lint_DisplayPathMatchingProfileGlob_AppliesProfileMode
+
+              - id: Ste100MarkCore-Linter-LintFiles
+                title: >-
+                  The Linter class shall lint the files that explicit paths or glob patterns select,
+                  relative to a base directory, with exclusion by a leading `!`, and shall report a
+                  selection that matches no file as a no-files-matched result unless the options accept
+                  an empty selection.
+                justification: |
+                  Hosts lint explicit files and glob selections in the same way as the command line, from
+                  any base directory. A selection that matches nothing must be visible in the result,
+                  because it otherwise looks like a clean pass.
+                tests:
+                  - Linter_LintFiles_GlobWithBaseDirectory_ChecksMatchingFilesWithRelativeDisplayPaths
+                  - Linter_LintFiles_ExplicitPathsAndNegation_SelectFiles
+                  - Linter_LintFiles_NoMatchingFiles_ReportsNoFilesMatchedUnlessAllowed
+                  - Linter_LintFiles_MalformedPattern_ThrowsLintConfigurationException
+                  - Linter_LintFiles_InvalidArguments_ThrowArgumentExceptions
+
+              - id: Ste100MarkCore-Linter-ConfiguredFiles
+                title: >-
+                  The Linter class shall lint the files that the include and exclude patterns of the
+                  configuration select, relative to a base directory, checking every Markdown file when
+                  the include list is empty, and shall reject an exclude pattern that starts with `!`.
+                justification: |
+                  The file scope is part of the configuration of a project, so a host that loads that
+                  configuration lints the project with one call and the same selection as the tool.
+                tests:
+                  - Linter_LintConfiguredFiles_IncludeAndExclude_SelectFilesRelativeToBaseDirectory
+                  - Linter_LintConfiguredFiles_EmptyIncludeList_ChecksAllMarkdownFiles
+                  - Linter_LintConfiguredFiles_ExcludeStartingWithBang_ThrowsLintConfigurationException
+
+              - id: Ste100MarkCore-Linter-Cancellation
+                title: >-
+                  The Linter class shall stop a file run with an operation-canceled exception when the
+                  cancellation token of the caller is canceled, before the selection and between files.
+                justification: |
+                  A host that lints many files in an editor or a server must be able to stop the run when
+                  the user does, without waiting for the remaining files.
+                tests:
+                  - Linter_LintFiles_CanceledToken_ThrowsOperationCanceledException
+
+              - id: Ste100MarkCore-Linter-ScopeOverload
+                title: >-
+                  The Linter class shall accept a scope from the caller that selects and reads the
+                  files, so that a contained scope refuses the paths outside its folder, and shall give
+                  the result of the default access when the scope is trusted.
+                justification: |
+                  A host that must not read outside one folder needs the linter to read through a scope
+                  that enforces the limit. A trusted scope must give the same result as the default, so
+                  the choice of scope changes only what is allowed.
+                children:
+                  - Ste100Mark-OTS-FileScope-ScopeAccess
+                tests:
+                  - Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
+                  - Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess
+
+              - id: Ste100MarkCore-Linter-Outcome
+                title: >-
+                  The Linter class shall give each result an outcome of success, failure, or
+                  no-files-matched, where failure means an error-severity finding or, in strict mode, a
+                  warn-severity finding, and no-files-matched means that the selection was empty and
+                  the options do not accept it.
+                justification: |
+                  The outcome is the pass or fail decision of a run. It uses the same precedence as the
+                  exit code of the tool, with values that equal the exit codes, so a host reproduces the
+                  tool without its own rules.
+                tests:
+                  - Linter_Lint_StrictAndSeverity_GiveTheDocumentedOutcome
+                  - Linter_LintFiles_NoMatchingFiles_ReportsNoFilesMatchedUnlessAllowed
+                  - LintResult_Outcome_FollowsThePrecedenceRules
+                  - LintOutcome_Values_EqualCommandLineExitCodes
+
+              - id: Ste100MarkCore-Linter-ResultCounts
+                title: >-
+                  The Linter class shall give each result the count of error findings and the count of
+                  warning findings that are derived from the severities of the diagnostics.
+                justification: |
+                  Hosts show a summary and gate on the counts, and a count that is derived from the
+                  findings cannot disagree with them.
+                tests:
+                  - LintResult_Counts_AreDerivedFromSeverities
+
+              - id: Ste100MarkCore-Linter-Options
+                title: >-
+                  The Linter class shall take strict mode, the acceptance of an empty selection, the
+                  detail of findings, the context lines, and the configuration directory as options,
+                  with documented defaults, and shall reject a number of context lines outside the
+                  allowed range.
+                justification: |
+                  These settings belong to the run and not to the project file. They have safe defaults
+                  so a host that sets none still gets the default behavior of the tool.
+                tests:
+                  - LinterOptions_Defaults_MatchDocumentedValues
+                  - LinterOptions_ContextLines_OutOfRange_ThrowsArgumentOutOfRangeException
+                  - Linter_Options_ReflectsEffectiveOptionsAndIsNotTheCallersInstance
+
+              - id: Ste100MarkCore-Linter-Immutable
+                title: >-
+                  The Linter class shall copy the configuration and the options when it creates a linter,
+                  so that a later change to the objects of the caller does not change the linter.
+                justification: |
+                  A linter that a host shares must behave the same for its whole life. A caller that
+                  reuses and edits its configuration object must not change a linter that other threads
+                  already use.
+                tests:
+                  - Linter_Constructor_ConfigurationEditedAfterwards_DoesNotAffectLinter
+                  - Linter_Options_ReflectsEffectiveOptionsAndIsNotTheCallersInstance
+                  - Linter_Constructor_NullConfiguration_ThrowsArgumentNullException
+
+              - id: Ste100MarkCore-Linter-ThreadSafe
+                title: >-
+                  The Linter class shall let several threads call the lint methods of one linter at the
+                  same time, and each call shall give the result of a sequential run.
+                justification: |
+                  A server or an editor lints many documents in parallel with one shared linter, because
+                  creating a linter is costly. A parallel call that disturbed another would give wrong
+                  findings that are hard to reproduce.
+                tests:
+                  - Linter_Lint_SharedAcrossThreads_GivesSameResultsAsSequentialRun
+                  - Linter_LintFiles_SharedAcrossThreads_GivesSameResultsAsSequentialRun

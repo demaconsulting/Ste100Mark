@@ -6,27 +6,37 @@ Software Requirements document.
 
 ### Required Functionality
 
-FileScope is the file selection and path resolution library used by the Linting subsystem. It
-selects the files of a lint run from an ordered list of include and `!` exclude globs, matches
-the profile globs against relative paths in memory, refuses malformed patterns, and resolves
-configuration-relative paths. Correct selection, ordering, matching, refusal, and resolution
-confirm that the library works for the project's usage.
+FileScope is the file selection and path resolution library used by the Linting subsystem, and its
+`Scope` is part of the public API of the library through the file methods of the `Linter` that take
+a scope. It selects the files of a lint run from an ordered list of include and `!` exclude globs,
+matches the profile globs against relative paths in memory, refuses malformed patterns, resolves
+configuration-relative paths, and gives a trusted or a contained scope that reads the files of the
+run. Correct selection, ordering, matching, refusal, resolution, and scoped access confirm that the
+library works for the project's usage.
 
 ### Verification Approach
 
 FileScope has no self-validation command of its own, so it is verified by transitive evidence
 from the passing tests of the Linting subsystem, which call the real library. Each scenario names
-a test method that exercises `Linter.Run`, `LintConfig`, `LintGlossary`, or `LintDictionary`, all
+a test method that exercises the `Linter` (through the lint methods of its public API or through the test
+host of the command-line flow), `LintConfig`, `LintGlossary`, or `LintDictionary`, all
 of which depend directly on FileScope. The scenarios assert the behavior of this project's
 units, not the internals of the library. A passing run of all scenarios is evidence that the
-library selects, matches, refuses, and resolves as the subsystem relies on. The scenarios that
+library selects, matches, refuses, resolves, and reads as the subsystem relies on. The scenarios that
 need a Windows-only concept (a root-relative path, a UNC share) are linked with the `windows@`
 source filter. The scenarios that create a folder link are skipped when the platform cannot
 create one.
 
 ### Test Scenarios
 
-#### Enumeration (`Ste100Mark-OTS-FileScope-Enumeration`)
+#### Enumeration, PatternForms, Ordering, and MissingRoot
+
+The requirements `Ste100Mark-OTS-FileScope-Enumeration`, `-PatternForms`, `-Ordering`, and `-MissingRoot`
+are verified by the scenarios of this section. The scenarios of `Run_AbsoluteGlobPattern_MatchesConfiguredFiles`,
+`Run_AbsoluteIncludeWithRelativeExclude_ExcludesMatchedFile`, and
+`Run_AbsoluteIncludeWithAbsoluteExclude_ExcludesMatchedFile` are the evidence for `PatternForms`;
+`Run_ResultOrder_IsOrdinalOnRelativePath` for `Ordering`; `Run_AbsoluteGlobUnderMissingFolder_ReportsNoFilesMatched`
+for `MissingRoot`; and every other scenario of this section for `Enumeration`.
 
 ##### Run_PositionalGlobs_OverrideConfigInclude
 
@@ -125,7 +135,8 @@ spelling taken from the working directory.
 
 **Scenario**: The glob `**/*.MD` runs over a folder that has `a.md`.
 
-**Expected**: FileScope selects `a.md`.
+**Expected**: FileScope selects `a.md`. The case rule applies from the first wildcard onward; the literal prefix
+before the first wildcard follows the case rule of the operating system, as the design document states.
 
 ##### Run_QuestionMarkAndCharacterClassGlobs_SelectMatchingFiles
 
@@ -208,25 +219,25 @@ and exits with a failure.
 
 **Expected**: FileScope reports the share as unreadable, and the run fails with an error.
 
-##### Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
+##### Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile
 
 **Scenario**: A configuration file has a profile glob that is malformed.
 
-**Expected**: Loading the file fails with an error that names the glob and the file.
+**Expected**: Loading the file fails with a `LintConfigurationException` that names the glob and the file.
 
-##### Load_ProfileGlobRooted_ThrowsInvalidOperationException
+##### Load_ProfileGlobRooted_ThrowsLintConfigurationException
 
 **Scenario**: A configuration file has a profile glob with a drive or a root.
 
 **Expected**: Loading the file fails, because the glob is not a relative path.
 
-##### Load_MalformedGlob_ThrowsInvalidOperation
+##### Load_MalformedGlob_ThrowsLintConfigurationException
 
 **Scenario**: A glossary path is a malformed glob.
 
-**Expected**: Loading the glossary fails with an error that names the path.
+**Expected**: Loading the glossary fails with a `LintConfigurationException` that names the path.
 
-##### ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
+##### ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException
 
 **Scenario**: A configuration built in code has a malformed profile glob, and the mode is resolved.
 
@@ -265,3 +276,24 @@ loads.
 **Scenario**: The project dictionary file is an absolute path.
 
 **Expected**: FileScope returns the path as written, and the dictionary loads.
+
+#### ScopeAccess (`Ste100Mark-OTS-FileScope-ScopeAccess`)
+
+##### Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
+
+**Scenario**: A caller creates a contained scope for a folder that holds one Markdown file, while a second
+file lies in a sibling folder, and passes the scope to the `LintFiles` overload that takes a scope. The
+caller lints the pattern `*.md`, and then lints the absolute path of the file outside the scope.
+
+**Expected**: FileScope selects and reads only the file inside its base folder, so the result lists that file
+and holds its finding, and the pattern outside the scope is refused and reported as a
+`LintConfigurationException`.
+
+##### Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess
+
+**Scenario**: A Markdown file has a byte order mark, CRLF line ends, and a finding. The caller lints the
+configured files once with the default access and once with a trusted scope for the same folder, and
+formats both results as JSON.
+
+**Expected**: The two JSON reports are identical, which shows that `Scope.ReadAllText` returns the same text as the
+default file read, and the result holds the one finding.

@@ -3,7 +3,7 @@ package Ste100Mark_Context {
     private import Ste100Mark_PathHelpers::*;
 
     part def Context {
-        doc /* Command-line argument parser and I/O owner for one tool invocation; it hosts the lint run for the Ste100MarkCore library. */
+        doc /* Command-line argument parser and I/O owner for one tool invocation; it supplies the options of the lint run to the public API of the Ste100MarkCore library and owns the output channels. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.Ste100Mark/Cli/Context.cs");
@@ -15,8 +15,9 @@ package Ste100Mark_Context {
     }
 
     // Context creates the folder of the log file through PathHelpers before opening it. It
-    // implements the ILintRunContext interface of the Linter unit and selects the OutputFormat
-    // of the DiagnosticReporter unit, both in the Ste100MarkCore system, so those are qualified.
+    // reads the context-line limits of the LinterOptions of the Linter unit and selects the
+    // OutputFormat declared with the DiagnosticReporter unit, both in the Ste100MarkCore system,
+    // so those are qualified. It implements no interface of the library.
     dependency Context to PathHelpers;
     dependency Context to Ste100MarkCore_Linter::Linter;
     dependency Context to Ste100MarkCore_DiagnosticReporter::DiagnosticReporter;

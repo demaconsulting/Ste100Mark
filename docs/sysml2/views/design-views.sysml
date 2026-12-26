@@ -10,6 +10,7 @@ package Ste100MarkDesignViews {
     view SoftwareStructureView : InterconnectionView {
         expose Ste100Mark::Ste100MarkSystem;
         expose Ste100MarkCore::Ste100MarkCoreSystem;
+        filter not (@SysML::Documentation);
     }
 
     view Ste100MarkView {
@@ -26,6 +27,10 @@ package Ste100MarkDesignViews {
 
     view LintingView {
         expose LintingSubsystem;
+    }
+
+    view HelpView {
+        expose HelpSubsystem;
     }
 
     view SelfTestView {

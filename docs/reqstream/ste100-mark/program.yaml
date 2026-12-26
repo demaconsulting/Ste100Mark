@@ -83,11 +83,10 @@ sections:
               is invalid or missing.
             justification: |
               Configuration failures are a distinct caller-correctable failure class and must be
-              signaled with a non-zero exit code. Existing Program unit tests in ProgramTests.cs do
-              not cover this class directly; evidence currently comes from higher-level linting tests,
-              so Program-level coverage is partial.
+              signaled with a non-zero exit code, with one error message and without a stack trace
+              or a lint report.
             tests:
-              - Program_Main_WithInvalidArgs_ReturnsNonZeroExitCode
+              - Program_Main_WithInvalidConfiguration_ReportsErrorAndReturnsOne
 
           - id: Ste100Mark-Program-ExitCode-UnhandledException
             title: The Program class shall return a non-zero exit code when an uncaught exception terminates execution.
@@ -127,3 +126,16 @@ sections:
               - Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne
               - Program_IsExpectedError_ExpectedFailure_ReturnsTrue
               - Program_IsExpectedError_UnexpectedFailure_ReturnsFalse
+
+          - id: Ste100Mark-Program-LintReportParity
+            title: >-
+              The Program class shall run a lint by creating a linter of the library with the options of
+              the command line, shall write the report that the library formats from the result and no
+              other report text, and shall set the exit code from the outcome of the result.
+            justification: |
+              The tool must give the same report and the same pass or fail decision as every other host of
+              the library. If the Program class formatted the report or decided the exit code itself, the
+              tool and the library could disagree, so it hands both to the library.
+            tests:
+              - Program_Run_ReportFormats_EqualCoreDiagnosticReporterOutput
+              - Program_Run_ExitCode_EqualsLibraryOutcome

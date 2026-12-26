@@ -24,18 +24,25 @@ the keys `definition`, `pos`, `variants`, and `visible`. The `definition` is req
 be empty or only white space, whatever the value of `visible`; a missing or empty definition is an
 error that names the term and the source file. `pos` is one value or a list of `noun`,
 `verb`, `adjective`, `adverb`, and `proper-noun`. A deprecated entry is an object with a required
-`use` and an optional `where`. An unknown key is an error.
+`use` and an optional `where`. An unknown key is an error. A host that builds its configuration in
+code supplies the same data as public `GlossaryEntry` objects (`Definition`, `PartsOfSpeech` with the
+`GlossaryPartOfSpeech` values, `Variants`, and `Visible`), and the loader applies the same checks to
+them, so both routes give the same messages.
 
-**Sources**: `dictionary.glossary` (inline approved entries), `dictionary.glossary-file` and
-`dictionary.deprecated-file` (a path or glob, or a list of them), and `dictionary.glossary-mode`
-(`hard` by default, or `soft`).
+**Sources**: `dictionary.glossary` (inline approved entries, the `DictionaryConfig.Glossary`
+dictionary), `dictionary.glossary-file` and `dictionary.deprecated-file` (a path or glob, or a list
+of them, the `GlossaryFiles` and `DeprecatedFiles` lists), and `dictionary.glossary-mode`
+(`hard` by default, or `soft`). `LintGlossary`, `GlossaryTerm`, and `DeprecatedTerm` are internal.
 
 #### Key Methods
 
-**Load**: `Load(DictionaryConfig, string? configPath, Scope configScope)` reads inline and
+**Load**: `Load(LintConfig, string? configPath, Scope configScope)` reads inline and
 file entries and returns a `LintGlossary`. `configScope` is a FileScope scope whose base folder is
-the folder of the configuration file (the working directory when there is no file), created by
-`Linter.RunCore`.
+the configuration directory of the linter (the folder of the configuration file, the base directory
+that the caller gave, or the working directory), created by the `Linter` constructor. A shape error
+in the glossary keys that the YAML loader kept (`DictionaryConfig.DeferredError`) is raised here, so
+it matters only when the dictionary check is enabled. `configPath` labels the inline entries in
+messages (`the configuration` when the configuration was built in code).
 
 - *Path rules*: `${VAR}` references are expanded first (an undefined variable is an error). A
   value that has a wildcard (the test is `GlobPattern.HasWildcard`, so the `?` of an
@@ -62,24 +69,25 @@ dictionary source. A term that `allow` or `ignore` removed is not a conflict.
 by whole-term or variant equality.
 
 **GetAllowedPhrases**: the multi-word approved terms and variants, including entries with
-`visible: false`. `Linter` builds a `PhraseIndex` from them once per run, so each is an implicit
+`visible: false`. `Linter` builds a `PhraseIndex` from them once, when it is created, so each is an implicit
 allow-in-phrase entry: a dictionary hit entirely inside it is not reported, while the same word
 elsewhere is. Single-word entries are left out because `GetAllowedTerms` already exempts them.
 
-**Tagging**: the package `Glossary` built from the approved terms (each `GlossaryEntry` receives the
-real definition) with the configured mode. The
+**Tagging**: the package `Glossary` built from the approved terms (each entry of the package
+glossary receives the real definition) with the configured mode. The
 package rejects duplicate token sequences and variants with a different token count; the error is
 re-thrown with the term name. A term with `visible: false` is still tagged and allowed.
 
 #### Error Handling
 
-Every problem raises `InvalidOperationException` with a message that names the file, the term, or
-the pattern. `Linter` reports it as an error and fails the run. A glossary is not loaded when
-`dictionary.enabled` is false.
+Every problem raises `LintConfigurationException` with a message that names the file, the term, or
+the pattern. The `Linter` constructor lets it propagate, so the host sees it when it creates the linter,
+and it does not fail a later lint call. A glossary is not loaded when `dictionary.enabled` is false.
 
 #### Dependencies
 
 - **LintConfig** (`DictionaryConfig`) - the configuration values.
+- **LintConfigurationException** - the exception type for every glossary problem.
 - **LintDictionary** - the effective dictionary for conflict checks.
 - **YamlDotNet** (OTS) - parses glossary files.
 - **FileScope** (OTS) - resolves globs and literal paths; see *FileScope*.
@@ -87,4 +95,6 @@ the pattern. `Linter` reports it as an error and fails the run. A glossary is no
 
 #### Callers
 
-- **Linter** - loads the glossary once per run.
+- **Linter** - loads the glossary once, when a linter is created.
+- **LintConfig** - uses `ParseGlossaryEntry` to turn the inline glossary keys of the YAML into
+  `GlossaryEntry` objects.

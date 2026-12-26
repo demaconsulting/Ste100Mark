@@ -4,175 +4,245 @@
 
 #### Purpose
 
-`Linter` is the subsystem orchestrator and sole entry point. Its single responsibility
-is to run the end-to-end lint workflow for one invocation of the host. The run inputs and the
-output channels come from the host through the `ILintRunContext` interface, which `ILintRunContext.cs`
-declares as part of this unit.
+`Linter` is the public entry point of the library and the orchestrator of the `Linting` subsystem.
+Its single responsibility is to run the end-to-end lint workflow for one configuration: a host
+creates a `Linter` once and then lints Markdown strings and files with it as often as it needs. The
+linter reads no command line and writes no output. Each call returns a `LintResult`, and the host
+decides how to report it and what exit status to give. `Linter` is a public, sealed class and is part
+of the public API of the library; so are the `LinterOptions`, `LintResult`, and `LintOutcome` types
+that this unit declares, in `Linter.cs`, `LinterOptions.cs`, and `LintResult.cs`.
 
 #### Data Model
 
-**DefaultIncludePattern**: `const string` - `**/*.md`, used when neither positional globs nor
-configured include patterns are available.
+**DefaultDisplayPath**: `const string` - `document.md`, the name of a string that is linted without a
+display path.
 
-`Linter` holds no mutable instance state; all run-specific data lives in local variables
-inside `RunCore`.
+**MaxCachedPhraseIndexes**: `const int` - 64, the largest number of distinct explicit allowed-phrase
+sets whose index the linter keeps.
 
-**ILintRunContext**: `internal interface` - the contract of the host. It has the read-only run
-inputs `Globs` (`IReadOnlyList<string>`), `ConfigFile` (`string?`), `Format` (`OutputFormat`),
-`ContextLines` (`int`), `Strict` (`bool`), and `AllowEmpty` (`bool`), and the methods `WriteLine`,
-`WriteError`, `WriteNoFilesMatchedError`, `MarkFailure`, and `MarkNoFilesMatched`. `WriteError`
-and `MarkFailure` make the host fail the run, and `WriteNoFilesMatchedError` and
-`MarkNoFilesMatched` make the host report the empty file selection. The interface is internal;
-the command-line tool implements it in its `Context` class through `InternalsVisibleTo`.
+**Instance state**: every field is `readonly` and is set by the constructor, except the contents of
+the phrase-index cache.
+
+- `_config`: `LintConfig` - the private deep copy of the configuration with every profile glob
+  compiled.
+- `_options`: `LinterOptions` - the private copy of the options.
+- `_glossary`: `LintGlossary?` and `_dictionary`: `LintDictionary?` - the project glossary and the
+  merged dictionary, both `null` when `dictionary.enabled` is `false`.
+- `_resolver`: `IPartOfSpeechResolver` - the shared resolver, or a resolver built with the tagger
+  glossary when the glossary has tagging entries.
+- `_glossaryPhrases`: `PhraseIndex?` - the index of the multi-word approved glossary terms, or
+  `null` when there are none.
+- `_phraseIndexes`: `ConcurrentDictionary<string, PhraseIndex?>` - the cache of the indexes of the
+  explicit `allow-in-phrase` sets, keyed by the contributing profiles.
+
+**LinterOptions**: `public sealed class` with init-only properties, so an instance is immutable.
+
+- `ConfigDirectory`: `string?` - the folder against which relative dictionary, glossary, and
+  deprecated-term paths resolve; `null` means the current directory when the linter is created. The
+  factory methods set it and replace any value that the caller gave.
+- `Strict`: `bool` - default `false`; warn-severity findings fail the run.
+- `AllowEmptySelection`: `bool` - default `false`; an empty file selection is accepted.
+- `DetailedFindings`: `bool` - default `false`; dictionary findings carry `Diagnostic.Detail`.
+- `ContextLines`: `int` - default `DefaultContextLines` (2); the setter accepts 0 to
+  `MaxContextLines` (10) and throws `ArgumentOutOfRangeException` for any other value.
+
+These settings are options and not part of `LintConfig`, because they are not keys of the YAML file.
+
+**LintResult**: `public sealed class`, created only by `Linter`, with read-only members. The
+constructor copies the lists it receives into read-only snapshots, so no caller can change a result.
+
+- `Diagnostics`: `IReadOnlyList<Diagnostic>` - the findings, in the order the files were checked and,
+  within a file, the structural findings followed by the dictionary findings.
+- `Files`: `IReadOnlyList<string>` - the display paths of the checked files, with `/`, in evaluated
+  order.
+- `ErrorCount` and `WarningCount`: `int` - the number of findings of each severity, derived from
+  `Diagnostics`.
+- `NoFilesMatched`: `bool` - `true` only when no file was checked and `AllowEmptySelection` is
+  `false`; it is the `noFilesMatched` field of the JSON reports.
+- `Strict` and `ContextLines`: copies of the options that the reports need.
+- `Outcome`: `LintOutcome` - `NoFilesMatched` when `NoFilesMatched` is `true`; otherwise `Failed`
+  when `ErrorCount` is above 0 or, with `Strict`, `WarningCount` is above 0; otherwise `Success`.
+- `IsSuccess`: `bool` - `Outcome` is `Success`.
+
+**LintOutcome**: `public enum` - `Success` (0), `Failed` (1), and `NoFilesMatched` (2). The values
+equal the exit codes of the command-line tool, so a host can reproduce them with a cast.
 
 #### Key Methods
 
-**Run**: Public wrapper for one lint pass.
+**Linter(LintConfig config, LinterOptions? options = null)**: Creates a linter.
 
-- *Parameters*: `ILintRunContext context` - run inputs and output channels of the host.
-- *Returns*: `void`.
-- *Preconditions*: `context` is not null.
-- *Postconditions*: Either a full lint report has been written or an expected configuration/
-  dictionary/file-pattern error has been reported through `context.WriteError`.
-
-`Run` creates `Scope.Trusted()`, the FileScope scope for the working directory, and passes it to
-`RunCore`. It is the one place that reads the working directory, so a later public entry point
-that takes a scope from its caller needs no change to the steps of the run. `Run` delegates to
-`RunCore` and catches `InvalidOperationException` so expected user-fixable configuration problems
-become normal lint errors rather than top-level crashes.
-
-**RunCore**: Private implementation of the lint pass.
-
-- *Parameters*: `ILintRunContext context` - run inputs and output channels of the host;
-  `Scope workingScope` - the scope for the working directory.
-- *Returns*: `void`.
-- *Preconditions*: `context` is not null.
-- *Postconditions*: Files are resolved, diagnostics are reported, and the exit code is driven
-  according to error and strict-mode semantics.
-
-`RunCore` resolves the configuration path, loads `LintConfig`, creates a second trusted scope for
-the folder of the configuration file (the working directory when no file is used), resolves
-files, reads file contents, extracts prose, resolves each file's mode/rules/allowed-terms/
-allowed-phrases via `LintConfig.ResolveMode`/`ResolveRules`/`ResolveAllowedTerms`/
-`ResolveAllowedPhrases` (applying any matching `Profile` deltas), evaluates structural and
-dictionary rules against that per-file configuration, and reports the aggregated diagnostics.
-The relative path that the profile globs see is the path of the file relative to the working
-directory, written with `/`.
-
-Immediately before resolving files, when the dictionary is enabled, `RunCore` loads the project
-glossary with `LintGlossary.Load`, then `LintDictionary` (passing the deprecated terms), and then
-calls `LintGlossary.ValidateAgainst` so that an approved term that is also a dictionary entry is
-reported as an error. When the glossary has tagging entries it creates a
-`PartOfSpeechResolver` for the run with the tagger glossary; otherwise it uses the shared
-resolver. The allowed terms passed to `DictionaryChecker` are the union of the configured allowed
-terms and the glossary's allowed terms. The glossary's multi-word terms and variants
-(`LintGlossary.GetAllowedPhrases`) are indexed once per run in a `PhraseIndex` that is passed to
-`DictionaryChecker.Evaluate`, separate from each file's configured allowed phrases. Those
-configured phrases are indexed once per distinct set of contributing sources (the global list plus
-each matching profile that carries `allow-in-phrase` entries, identified by
-`LintConfig.ResolveAllowedPhraseKey`) and the index is reused for every file with the same key;
-at most 64 sets are cached, so memory stays bounded and one file never sees another profile's
-phrases. A glossary or
-dictionary load failure is reported as an
-error and fails the run. When `dictionary.enabled` is false, the glossary is not loaded.
-
-When `Format` is `JsonDetailed`, `RunCore` calls `DictionaryChecker.Evaluate` with detail
-collection on and keeps a parallel list of `FindingDetail?` (one entry per diagnostic, `null`
-for a rule without detail), built with `FindingDetail.Build` from the file's lines and
-`ILintRunContext.ContextLines`, then passes it to `DiagnosticReporter.Report`. The two places that keep
-stdout to one JSON document (the zero-files case and the configuration-error path) test
-`Format.IsJson()`, so they treat both JSON formats alike.
-
-Immediately after resolving files, `RunCore` computes
-`noFilesMatched = files.Count == 0 && !context.AllowEmpty` and passes it to
-`DiagnosticReporter.Report`. When `true`, it calls `context.MarkNoFilesMatched()` (JSON format)
-or `context.WriteNoFilesMatchedError(...)` (text format) and returns early, before reaching the
-diagnostics-derived `hasFailure` logic - which is a no-op in that branch anyway, since a
-zero-file run produces zero diagnostics, but the explicit early return keeps the two failure
-paths textually separate for reviewers. This distinguishes a misconfigured/empty file selection
-(exit code 2, `noFilesMatched: true`) from a genuine clean pass, unless `--allow-empty` opts the
-invocation out of that treatment.
-
-**ResolveConfigPath**: Chooses the configuration file path.
-
-- *Parameters*: `string? configFileArgument` - explicit `--config` value, or `null`.
-- *Returns*: `string?` - explicit path unchanged, `.ste100mark.yaml` when present in the
-  current directory, or `null` to signal built-in defaults.
-
-**ResolveFiles**: Computes the Markdown file set for the run.
-
-- *Parameters*: `IReadOnlyList<string> globs` - positional globs; `LintConfig config` -
-  effective configuration; `Scope scope` - the scope for the working directory.
-- *Returns*: `List<string>` - absolute file paths in the deterministic order of the scope
-  (ordinal on the forward-slash path relative to the working directory).
+- *Parameters*: `config` - the configuration, copied; `options` - the run options, or `null` for the
+  defaults, copied.
 - *Preconditions*: `config` is not null.
-- *Postconditions*: Positional globs fully replace configured include/exclude patterns for the
-  invocation.
+- *Postconditions*: The linter is fully built and immutable. The configuration is copied with
+  `LintConfig.Snapshot`, which compiles every profile glob. When the dictionary check is enabled,
+  `LintGlossary.Load` reads the inline and file glossary and the deprecated terms through a FileScope
+  scope at the configuration directory, `LintDictionary.Load` builds the effective dictionary with the
+  deprecated terms, and `LintGlossary.ValidateAgainst` rejects an approved term that is also a
+  dictionary entry. When the glossary has tagging entries, a `PartOfSpeechResolver` is created with
+  the tagger glossary; the multi-word glossary terms are indexed once in a `PhraseIndex`. When the
+  dictionary check is disabled, the glossary is not loaded.
 
-`ResolveFiles` builds one ordered pattern list and passes it to `ResolvePatterns`:
+`Linter()` is the same as `new Linter(new LintConfig())`. The `Options` property returns the
+effective copy of the options.
 
-- With positional globs, the list is the globs exactly as written. A glob that starts with `!`
-  excludes the files it matches, the last matching glob wins, and a later glob can restore a file.
-- Without positional globs, the list is the configured `include` patterns in order (`**/*.md`
-  when there are none), followed by each configured `exclude` pattern written as `!` plus the
-  pattern. The exclusions come last, so an exclusion always wins over every include. An `include`
-  entry may itself start with `!`; it keeps its place in the order. An `exclude` entry that starts
-  with `!` is rejected with an `InvalidOperationException`, because it would exclude a name that
-  starts with `!` and so exclude nothing.
-- A list that has only exclusions selects no file, and the run then reports that no files matched.
+**FromConfigFile**: Creates a linter from a configuration file.
 
-Because the patterns share one list and one base, an absolute include with a relative exclude
-works, and an excluded folder is not walked.
+- *Parameters*: `string path`, `LinterOptions? options`.
+- *Returns*: `Linter`.
+- *Postconditions*: The file is loaded with `LintConfig.FromFile`, and the `ConfigDirectory` of the
+  options becomes the folder of the file.
 
-**ResolvePatterns**: Resolves an ordered list of glob patterns (including plain literal file
-paths, which are simply patterns with no wildcard characters) to matched absolute file paths.
+**FromDirectory**: Creates a linter from the default configuration file of a folder.
 
-- *Parameters*: `IReadOnlyList<string> patterns` - ordered glob patterns (or plain literal file
-  paths); `Scope scope` - the scope that anchors relative patterns.
-- *Returns*: `List<string>` - matched absolute file paths, de-duplicated and in the order of
-  the scope.
-- *Postconditions*: A missing root or folder contributes no match and is not an error.
+- *Parameters*: `string directory`, `LinterOptions? options`.
+- *Returns*: `Linter`.
+- *Postconditions*: `.ste100mark.yaml` is loaded from `directory` when it exists, and the built-in
+  defaults apply otherwise. Only that folder is searched, never its parents, which is the discovery
+  rule of the tool. The `ConfigDirectory` of the options becomes `directory`.
 
-`ResolvePatterns` calls `Scope.Glob(PatternList.Of(patterns))`. It maps a `PathException`
-(a malformed pattern, or a root-relative or drive-relative form) to an `InvalidOperationException`
-with the text `Invalid file pattern: ` and the message of the library, which names the pattern. It
-also fails with `Cannot select files: ` and the message of the diagnostic when the result has a
-diagnostic of the kind `Unreadable` (a folder or share that exists but cannot be read) or `Refused`,
-so a run never checks fewer files than selected without saying so. It ignores the diagnostics that
-describe a normal outcome (no match, a missing literal, a link that was not entered, a folder
-skipped as already visited, and a depth limit). `LintGlossary` also calls it for its glob values.
+**FromYaml**: Creates a linter from YAML text.
 
-The glob syntax is the one of FileScope (see *FileScope*): `*`, `**`, `?`, and `[...]` classes,
-names compared ignoring case from the first wildcard on, dot files and dot folders matched like any
-other, files selected and never folders (so `docs/` selects nothing and `docs/**` selects the
-files), and a link to a folder entered only when the pattern names it. Rooted patterns (a drive
-letter, a UNC path, an extended-length path, or a POSIX absolute path) are matched lexically: their
-spelling follows the pattern and no symbolic link alias of the working directory is resolved.
+- *Parameters*: `string yaml`, `string baseDirectory`, `LinterOptions? options`.
+- *Returns*: `Linter`.
+- *Postconditions*: The text is loaded with `LintConfig.FromYaml`, and the `ConfigDirectory` of the
+  options becomes `baseDirectory`, so the relative paths in the text resolve against it.
+
+**Lint**: Lints one Markdown string.
+
+- *Parameters*: `string markdown` - the text; `string? displayPath` - the name of the document.
+- *Returns*: `LintResult`.
+- *Preconditions*: `markdown` is not null. `displayPath` is null or not empty.
+- *Postconditions*: The path, with `\` changed to `/`, names the document in every finding and is the
+  path that the profile globs see. A string that is linted without a path is `document.md`. The
+  result lists the one display path, so `NoFilesMatched` is `false`.
+
+**LintFiles(patterns, baseDirectory, cancellationToken)**: Lints the files that glob patterns select.
+
+- *Parameters*: `IEnumerable<string> patterns` - the ordered patterns; `string? baseDirectory` -
+  the anchor of relative patterns, the current directory when `null`; `CancellationToken`.
+- *Returns*: `LintResult`.
+- *Preconditions*: `patterns` has at least one pattern, and no pattern is empty.
+- *Postconditions*: The patterns replace the configured `include` and `exclude` lists for the call.
+  A trusted FileScope scope at the base directory selects the files and `File.ReadAllText` reads them.
+
+**LintFiles(scope, patterns, cancellationToken)**: The same, through a scope of the caller.
+
+- *Parameters*: `Scope scope` - the scope that anchors the patterns at `Scope.BaseDirectory`,
+  selects the files, and reads them; the linter does not dispose it.
+- *Postconditions*: A contained scope refuses a pattern or a file outside its folder.
+
+**LintConfiguredFiles(baseDirectory, cancellationToken)** and **LintConfiguredFiles(scope,
+cancellationToken)**: Lint the files that the configuration selects, with the same two access
+routes as `LintFiles`.
+
+- *Postconditions*: The pattern list is built by `BuildConfiguredPatterns`.
+
+**BuildConfiguredPatterns**: Builds the ordered pattern list from the configuration.
+
+- *Returns*: `List<string>` - the `include` patterns in order (`**/*.md` when there are none),
+  followed by each `exclude` pattern written as `!` plus the pattern. The exclusions come last, so an
+  exclusion always wins over every include. An `include` entry may itself start with `!` and keeps
+  its place in the order. An `exclude` entry that starts with `!` is rejected with a
+  `LintConfigurationException`, because it would exclude a name that starts with `!` and so exclude
+  nothing.
+
+**ResolvePatterns**: Resolves an ordered list of glob patterns (including plain literal file paths,
+which are patterns with no wildcard character) to matched absolute file paths.
+
+- *Parameters*: `IReadOnlyList<string> patterns` - ordered glob patterns; `Scope scope` - the scope
+  that anchors relative patterns.
+- *Returns*: `List<string>` - matched absolute file paths, de-duplicated and in the order of the
+  scope (ordinal on the forward-slash path relative to the base directory).
+- *Postconditions*: A missing root or folder contributes no match and is not an error. The method is
+  `internal static`, and `LintGlossary` also calls it for its glob values.
+
+`ResolvePatterns` calls `Scope.Glob(PatternList.Of(patterns))`. It maps a `PathException` (a malformed
+pattern, or a root-relative or drive-relative form) to a `LintConfigurationException` with the text
+`Invalid file pattern: ` and the message of the library, which names the pattern. It also fails with
+`Cannot select files: ` and the message of the diagnostic when the result has a diagnostic of the kind
+`Unreadable` (a folder or share that exists but cannot be read) or `Refused`, so a run never checks
+fewer files than selected without saying so. It ignores the diagnostics that describe a normal outcome
+(no match, a missing literal, a link that was not entered, a folder skipped as already visited, and a
+depth limit).
+
+The glob syntax is the one of FileScope (see *FileScope*): `*`, `**`, `?`, and `[...]` classes, names
+compared ignoring case from the first wildcard on, dot files and dot folders matched like any other,
+files selected and never folders (so `docs/` selects nothing and `docs/**` selects the files), and a
+link to a folder entered only when the pattern names it. Rooted patterns (a drive letter, a UNC path,
+an extended-length path, or a POSIX absolute path) are matched lexically: their spelling follows the
+pattern and no symbolic link alias of the base directory is resolved.
+
+**LintSelection**: Selects the files, lints each one, and builds the result.
+
+- *Parameters*: the scope, the ordered patterns, whether to read through the scope, and the
+  cancellation token.
+- *Returns*: `LintResult`.
+- *Postconditions*: The token is checked before the selection and before each file. The display path
+  of a file is its path relative to `Scope.BaseDirectory`, written with `/`; the profile globs see
+  that path. A selection with no file gives a result whose `NoFilesMatched` is `true` unless the
+  options accept an empty selection, and then no rule is evaluated. Without that rule, an empty
+  selection would look like a clean pass to a host that inspects only the outcome, so a mistyped glob
+  could pass a CI job that checked nothing.
+
+**LintDocument**: Runs the structural and dictionary checks over one document.
+
+- *Parameters*: the display path, the Markdown text, and the list that receives the findings.
+- *Postconditions*: The linter resolves the mode, rules, allowed terms, and allowed phrases for the
+  display path through `LintConfig.ResolveMode`, `ResolveRules`, `ResolveAllowedTerms`, and
+  `ResolveAllowedPhrases`, extracts the prose with `MarkdownProseExtractor`, and evaluates
+  `StructuralRules` and, when the dictionary is loaded, `DictionaryChecker`. The allowed terms passed
+  to `DictionaryChecker` are the union of the configured allowed terms and the glossary allowed terms,
+  and the glossary phrases are passed as a separate `PhraseIndex`. With `DetailedFindings`, the checker
+  collects evidence, `FindingDetail.Build` turns it into the public detail with the context lines of
+  the options, and the evidence is dropped from the finding so that the result does not keep the prose
+  segments alive.
+
+**ResolvePhraseIndex**: Returns the index of the explicit allowed phrases that apply to a file.
+
+- *Postconditions*: The index is built once for each distinct set of contributing sources (the global
+  list plus each matching profile that carries `allow-in-phrase` entries, identified by
+  `LintConfig.ResolveAllowedPhraseKey`) and reused for every file with the same key. At most 64 sets
+  are cached, so memory stays bounded: lookups are lock-free, and the admission of a new set is
+  serialized, so concurrent runs never exceed the bound. One file never sees the phrases of another
+  profile.
 
 #### Error Handling
 
-`Run` propagates `ArgumentNullException` for a null context. It catches
-`InvalidOperationException` from configuration, dictionary, or file-pattern handling (a malformed
-pattern, an unreadable location, or an exclude entry that starts with `!`) and reports the message
-through `ILintRunContext.WriteError`. Other exceptions are not caught and propagate to the host
-as unexpected failures; the command-line tool handles them in `Program.Main`.
+Every problem that the user can correct raises `LintConfigurationException`: a configuration, a
+dictionary, a glossary, or a deprecated-term file that is missing, malformed, or inconsistent; an
+invalid profile glob; a malformed file pattern; a path that a scope refuses; a part of the tree that
+cannot be read; an `exclude` entry that starts with `!`; and a base directory that is not valid for a
+scope. The configuration problems surface when the linter is created. The file problems surface in
+the file methods. A null argument raises `ArgumentNullException`, an empty or white-space path,
+folder, base directory, display path, or pattern raises `ArgumentException`, and a context-line count
+outside its range raises `ArgumentOutOfRangeException` when `LinterOptions` is created. A canceled
+token raises `OperationCanceledException`, and a linted file that cannot be read raises `IOException`
+or `UnauthorizedAccessException`; those exceptions pass through unchanged. `Linter` catches no
+exception to hide it and sets no exit status: a host that wants the behavior of the tool catches
+`LintConfigurationException`, reports its message, and fails.
 
 #### Dependencies
 
-- **ILintRunContext** and **OutputFormat** - provide the run inputs and output channels of the host.
-- **LintConfig** - loads configuration and resolves per-file mode, rules, and allowed terms.
-- **LintDictionary** - builds the effective dictionary, including deprecated terms.
+- **LintConfig** - supplies the configuration copy and resolves per-file mode, rules, and allowed
+  terms.
+- **LintConfigurationException** - the exception type for every user-correctable problem.
+- **LintDictionary** - builds the effective dictionary, including the deprecated terms.
 - **LintGlossary** - loads the project glossary and deprecated terms and builds the tagger glossary.
 - **PhraseIndex** - indexes the glossary's multi-word terms and each distinct set of configured
   `allow-in-phrase` entries for the dictionary check.
-- **PartOfSpeechResolver** - created per run with the tagger glossary when a glossary is configured.
-- **MarkdownProseExtractor** - extracts prose segments from each Markdown file.
-- **StructuralRules** and **DictionaryChecker** - produce diagnostics.
-- **DiagnosticReporter** - formats and writes the final report.
+- **PartOfSpeechResolver** - created with the tagger glossary when a glossary is configured.
+- **MarkdownProseExtractor** - extracts prose segments from each Markdown document.
+- **StructuralRules** and **DictionaryChecker** - produce the diagnostics.
+- **FindingDetail** - builds the detail of a dictionary finding when detailed findings are requested.
+- **Diagnostic** and **Severity** - the finding records that the result holds and counts.
 - **FileScope** (OTS) - selects the files of a pattern list and resolves paths; see *FileScope*.
 - **.NET BCL** - file-system and file-content access.
 
 #### Callers
 
-- **Program** (Ste100Mark) - dispatches the default tool path to `Linter.Run` and passes its
-  `Context` as the host.
+- **Program** (Ste100Mark) - the tool logic creates a `Linter` from its options, calls `LintFiles`
+  or `LintConfiguredFiles`, writes the report with `DiagnosticReporter`, and maps `LintResult.Outcome`
+  to the exit code.
+- **Library hosts** - any .NET application that references the library package.
+- **LintRunHost** (tests) - the test host that emulates the command-line loop over this public API.

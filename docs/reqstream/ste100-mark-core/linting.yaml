@@ -160,7 +160,7 @@ sections:
               - Load_IgnoreListedTerm_RemovedFromMergedDictionary
               - Load_ProjectDictionaryFile_MergedOverEmbedded
               - Load_AbsoluteDictionaryFilePath_UsedAsIs
-              - Load_MissingProjectDictionaryFile_ThrowsInvalidOperationException
+              - Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException
               - TryGetEntry_DifferentCasing_MatchesEntry
               - Evaluate_DisallowedEmbeddedTerm_FlagsDiagnosticWithSuggestion
               - Evaluate_MultiWordPhrase_FlagsDiagnostic
@@ -658,9 +658,9 @@ sections:
               - Ste100Mark-OTS-YamlDotNet
             tests:
               - Load_NullPath_ReturnsDefaultConfiguration
-              - Load_NonExistentPath_ThrowsInvalidOperationException
+              - Load_NonExistentPath_ThrowsLintConfigurationException
               - Load_FullConfigurationFile_ParsesAllSections
-              - Load_MalformedYaml_ThrowsInvalidOperationException
+              - Load_MalformedYaml_ThrowsLintConfigurationException
 
           - id: Ste100MarkCore-Linting-Profiles
             title: >-
@@ -688,10 +688,10 @@ sections:
               - ResolveMode_ProfileGlobDifferentCase_MatchesCaseInsensitively
               - ResolveMode_ProfileGlobWithCharacterClass_MatchesFile
               - ResolveMode_ProfileGlobWithParentSegment_MatchesFileOutsideBase
-              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
-              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
-              - Load_ProfileGlobMissing_ThrowsInvalidOperationException
-              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
+              - Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsLintConfigurationException
+              - Load_ProfileGlobMissing_ThrowsLintConfigurationException
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException
               - ResolveRules_NoMatchingProfile_ReturnsGlobalRules
               - ResolveRules_MatchingProfile_LayersDeltaOverGlobalRules
               - ResolveRules_MultipleMatchingProfiles_LayersAllDeltasInOrder
@@ -721,6 +721,9 @@ sections:
               keeps reports comparable between runs.
             children:
               - Ste100Mark-OTS-FileScope-Enumeration
+              - Ste100Mark-OTS-FileScope-PatternForms
+              - Ste100Mark-OTS-FileScope-Ordering
+              - Ste100Mark-OTS-FileScope-MissingRoot
               - Ste100Mark-OTS-FileScope-GlobSyntax
             tests:
               - Run_PositionalGlobs_OverrideConfigInclude
@@ -781,10 +784,10 @@ sections:
               - windows@Run_RootRelativeGlob_ReportsConfigurationError
               - windows@Run_UncGlobUnreachableHost_ReportsError
               - Run_ConfigExcludeStartingWithBang_ReportsConfigurationError
-              - Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile
-              - Load_ProfileGlobRooted_ThrowsInvalidOperationException
-              - Load_ProfileGlobMissing_ThrowsInvalidOperationException
-              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException
+              - Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile
+              - Load_ProfileGlobRooted_ThrowsLintConfigurationException
+              - Load_ProfileGlobMissing_ThrowsLintConfigurationException
+              - ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException
 
           - id: Ste100MarkCore-Linting-OutputFormats
             title: The Linting subsystem shall report diagnostics in human-readable text and structured JSON formats.
@@ -849,11 +852,15 @@ sections:
 
           - id: Ste100MarkCore-Linting-ExitCode
             title: >-
-              The Linting subsystem shall return a non-zero exit code for error-severity findings,
-              expected configuration failures, and warn-severity findings when `--strict` is active.
+              The Linting subsystem shall give a lint result the outcome `LintOutcome.Failed` when the
+              result has an error-severity finding, or a warn-severity finding while strict mode is
+              active, and the outcome `LintOutcome.Success` otherwise, and shall raise
+              `LintConfigurationException` instead of returning a result when a configuration is invalid.
             justification: |
-              CI/CD pipelines must be able to fail builds on lint problems and configuration
-              defects programmatically. Strict mode also lets a project temporarily promote all
+              A host must be able to fail a build on lint problems and on configuration defects
+              programmatically. In a library the pass or fail decision is the outcome of the result and
+              a configuration defect is an exception; the command-line tool maps both to its exit codes
+              (see the command-line requirements). Strict mode lets a project temporarily promote all
               warnings to failing conditions without changing the reported severities.
             tests:
               - Run_CleanMarkdownFile_ProducesSuccessExitCode
@@ -861,25 +868,28 @@ sections:
               - Run_WarnOnlyFinding_WithoutStrict_ProducesSuccessExitCode
               - Run_WarnOnlyFinding_WithStrict_ProducesFailureExitCode
               - Run_MissingExplicitConfigFile_ReportsErrorWithoutThrowing
+              - Linter_Lint_StrictAndSeverity_GiveTheDocumentedOutcome
+              - Linter_Creation_ConfigurationProblems_ThrowLintConfigurationException
 
           - id: Ste100MarkCore-Linting-EmptyFileSet
             title: >-
-              The Linting subsystem shall treat a file selection that matches zero files as a
-              distinct failure condition, signaled through a dedicated exit code and JSON/text
-              indicators, unless `--allow-empty` is specified.
+              The Linting subsystem shall give a lint result the outcome `LintOutcome.NoFilesMatched`
+              when a file selection matches zero files, and shall report it in the text and JSON reports,
+              unless `LinterOptions.AllowEmptySelection` is set.
             justification: |
-              A file selection (CLI globs, or configured include/exclude patterns) that matches
-              zero files is otherwise indistinguishable, via exit code alone, from a genuine clean
+              A file selection (explicit patterns, or configured include/exclude patterns) that matches
+              zero files is otherwise indistinguishable, from the outcome alone, from a genuine clean
               pass over zero files. A typo'd glob, a misconfigured include pattern, or a moved
-              directory could then silently "pass" a CI job that verified nothing. A dedicated
-              exit code, an explicit JSON field, and distinct text wording let automation detect
-              this condition, while `--allow-empty` provides an opt-out for legitimately empty
+              directory could then silently "pass" a CI job that verified nothing. A distinct outcome,
+              an explicit JSON field, and distinct text wording let automation detect this condition,
+              while the `AllowEmptySelection` option provides an opt-out for legitimately empty
               selections.
             tests:
               - Run_NoFilesMatchViaGlobs_ProducesNoFilesMatchedExitCode
               - Run_NoFilesMatchViaConfigInclude_ProducesNoFilesMatchedExitCode
               - Run_NoFilesMatchViaConfigIncludeExcludeSubtraction_ProducesNoFilesMatchedExitCode
               - Run_NoFilesMatchWithAllowEmpty_ProducesSuccessExitCode
+              - Linter_LintFiles_NoMatchingFiles_ReportsNoFilesMatchedUnlessAllowed
               - Report_NoFilesMatchedTrue_WritesFailureSummaryLine
               - Report_NoFilesMatchedFalseWithZeroFilesChecked_WritesZeroCountSummary
               - Report_JsonFormat_NoFilesMatchedTrue_IncludesNoFilesMatchedField
@@ -900,3 +910,159 @@ sections:
               - RuleCatalog_Entries_ClassifiesSuggestionKindCorrectly
               - RuleCatalog_Entries_ModesIncludeBothWritingModes
               - RuleCatalog_ToJson_ProducesValidCamelCaseJsonArray
+
+          - id: Ste100MarkCore-Linting-CodeConfiguration
+            title: >-
+              The Linting subsystem shall accept a lint configuration that a caller builds in code
+              and that can express every setting of the YAML configuration file: file scope, default
+              mode, rule tuning, profiles, and the dictionary, glossary, and deprecated-term settings.
+            justification: |
+              A host that owns its settings must not have to write a YAML file to use the linter. A
+              configuration in code that lacks a setting of the file would make some projects
+              impossible to express in code, so the code model covers the whole file.
+            children:
+              - Ste100MarkCore-LintConfig-CodeModel
+              - Ste100MarkCore-Linter-CodeConfiguration
+              - Ste100MarkCore-Linter-ConfigurationEquivalence
+            tests:
+              - LintConfig_CodeAndYaml_EquivalentConfigurations_GiveIdenticalReports
+              - LintConfig_FullConfiguration_AppliesGlossaryDeprecatedProfileAndPhraseSettings
+              - Linter_Constructor_CodeBuiltGlossary_ApprovesTermAndValidatesDefinition
+              - Linter_Constructor_NullCollectionsAndSections_AreTreatedAsDefaults
+
+          - id: Ste100MarkCore-Linting-YamlConfiguration
+            title: >-
+              The Linting subsystem shall load the lint configuration from a YAML file, from YAML text
+              with a base directory, or from the default file of a folder, and shall resolve the
+              relative dictionary, glossary, and deprecated-term paths against the folder of the file
+              or the base directory.
+            justification: |
+              A project that already keeps its settings in a `.ste100mark.yaml` file must use the same
+              file in a host application, and a host that holds the YAML text in memory still needs
+              the relative paths in it to mean something. The folder rule is the same as in the tool,
+              so one file behaves the same everywhere.
+            children:
+              - Ste100MarkCore-LintConfig-YamlFile
+              - Ste100MarkCore-LintConfig-YamlText
+              - Ste100MarkCore-Linter-FromConfigFile
+              - Ste100MarkCore-Linter-FromDirectory
+              - Ste100MarkCore-Linter-FromYaml
+            tests:
+              - LintConfig_FromFile_SameTextAsFromYaml_BindsTheSameValues
+              - LintConfig_FromYaml_FullConfiguration_BindsEverySection
+              - Linter_FromConfigFile_RelativeDictionaryPath_ResolvesAgainstFileFolder
+              - Linter_FromYaml_RelativeGlossaryPath_ResolvesAgainstBaseDirectory
+              - Linter_FromDirectory_WithAndWithoutConfigurationFile_UsesFileOrDefaults
+
+          - id: Ste100MarkCore-Linting-LintStrings
+            title: >-
+              The Linting subsystem shall lint a Markdown string with an optional display path and
+              return the diagnostics, with the same findings as linting a file that holds the same
+              text.
+            justification: |
+              Hosts that hold the text in memory must get the same findings as a host that reads
+              files, and the display path must decide which profile applies and what the findings
+              name.
+            children:
+              - Ste100MarkCore-Linter-LintString
+              - Ste100MarkCore-Linter-DisplayPath
+            tests:
+              - Linter_Lint_CleanString_ReturnsSuccessWithoutDiagnostics
+              - Linter_Lint_StringWithViolations_ReportsRuleCodeSeverityLineAndDisplayPath
+              - Linter_Lint_DisplayPathMatchingProfileGlob_AppliesProfileMode
+              - Linter_LintFiles_FileWithSameContentAsString_GivesSameReportAsLint
+
+          - id: Ste100MarkCore-Linting-LintFiles
+            title: >-
+              The Linting subsystem shall lint the files that explicit paths or glob patterns select
+              and the files that the configured include and exclude patterns select, relative to a base
+              directory, shall honor a cancellation token, and shall read the files through a scope that
+              the caller supplies.
+            justification: |
+              Hosts lint projects from any folder, and a host such as an editor or a server must be able
+              to stop a run and to confine the reads of the linter to one folder.
+            children:
+              - Ste100MarkCore-Linter-LintFiles
+              - Ste100MarkCore-Linter-ConfiguredFiles
+              - Ste100MarkCore-Linter-Cancellation
+              - Ste100MarkCore-Linter-ScopeOverload
+            tests:
+              - Linter_LintFiles_GlobWithBaseDirectory_ChecksMatchingFilesWithRelativeDisplayPaths
+              - Linter_LintFiles_ExplicitPathsAndNegation_SelectFiles
+              - Linter_LintConfiguredFiles_IncludeAndExclude_SelectFilesRelativeToBaseDirectory
+              - Linter_LintFiles_CanceledToken_ThrowsOperationCanceledException
+              - Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
+
+          - id: Ste100MarkCore-Linting-ReportParity
+            title: >-
+              The Linting subsystem shall format the text report and the JSON reports of a lint result
+              in one place, from the result alone and a small set of options, so that every host that
+              formats a result gets the same report.
+            justification: |
+              The report is an interface for people and for CI systems. One formatter that reads only
+              the result and the options keeps the output of the tool and of every library host the
+              same, byte for byte.
+            children:
+              - Ste100MarkCore-DiagnosticReporter-Text
+              - Ste100MarkCore-DiagnosticReporter-Json
+              - Ste100MarkCore-DiagnosticReporter-JsonDetailed
+              - Ste100MarkCore-DiagnosticReporter-EmptySelection
+            tests:
+              - Report_TextFormat_WritesDiagnosticLinesAndSummary
+              - Report_JsonFormat_WritesSingleJsonDocumentWithExpectedSchema
+              - Report_JsonDetailed_KeepsDefaultFieldsAndAddsDetail
+              - Report_JsonDefault_ByteIdenticalToGolden
+              - DiagnosticReporter_Write_WritesFormattedReportAndOneLineBreak
+
+          - id: Ste100MarkCore-Linting-Outcome
+            title: >-
+              The Linting subsystem shall give each lint result its error and warning counts, whether the
+              selection matched no file, and an outcome of success, failure, or no files matched, with
+              strict mode and the empty-selection setting taken from the options of the linter.
+            justification: |
+              The pass or fail decision is part of the result, so a host does not rebuild the rules of
+              strict mode and of the empty selection. The three outcome values equal the exit codes of
+              the tool, which lets the tool use the outcome as its exit code.
+            children:
+              - Ste100MarkCore-Linter-Outcome
+              - Ste100MarkCore-Linter-ResultCounts
+              - Ste100MarkCore-Linter-Options
+            tests:
+              - Linter_Lint_StrictAndSeverity_GiveTheDocumentedOutcome
+              - Linter_LintFiles_NoMatchingFiles_ReportsNoFilesMatchedUnlessAllowed
+              - LintResult_Outcome_FollowsThePrecedenceRules
+              - LintResult_Counts_AreDerivedFromSeverities
+
+          - id: Ste100MarkCore-Linting-ConfigurationErrors
+            title: >-
+              The Linting subsystem shall raise one exception type for a problem in the configuration,
+              the dictionary, the glossary, or a file pattern, with the file, the line, and the column
+              where they are known, and shall raise it when the linter is created whenever the problem
+              is in the configuration.
+            justification: |
+              A host handles the faults of user-written files in one place, and sees them when it
+              creates the linter and not later in the middle of a run on a document.
+            children:
+              - Ste100MarkCore-LintConfigurationException-Contract
+              - Ste100MarkCore-LintConfigurationException-Location
+            tests:
+              - Linter_Creation_ConfigurationProblems_ThrowLintConfigurationException
+              - Linter_Constructor_InvalidProfileGlobBuiltInCode_ThrowsAtCreation
+              - Linter_LintFiles_MalformedPattern_ThrowsLintConfigurationException
+              - LintConfig_FromYaml_MalformedText_ThrowsWithSourceNameAndPosition
+
+          - id: Ste100MarkCore-Linting-ThreadSafeReuse
+            title: >-
+              The Linting subsystem shall not change a linter after it is created, and shall let several
+              threads call its lint methods at the same time with the results of a single-threaded run.
+            justification: |
+              Creating a linter is costly, so a host creates one and shares it. Sharing is safe only if
+              later changes to the configuration object of the caller do not reach the linter and
+              parallel calls keep no shared per-call state.
+            children:
+              - Ste100MarkCore-Linter-Immutable
+              - Ste100MarkCore-Linter-ThreadSafe
+            tests:
+              - Linter_Lint_SharedAcrossThreads_GivesSameResultsAsSequentialRun
+              - Linter_LintFiles_SharedAcrossThreads_GivesSameResultsAsSequentialRun
+              - Linter_Constructor_ConfigurationEditedAfterwards_DoesNotAffectLinter

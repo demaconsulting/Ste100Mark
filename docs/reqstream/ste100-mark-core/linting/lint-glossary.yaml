@@ -79,7 +79,7 @@ sections:
                   - Load_GlobMatchingNothing_ThrowsNamingPattern
                   - Load_MissingFile_ThrowsNotFound
                   - Load_MissingDirectory_ThrowsUnreachable
-                  - Load_MalformedGlob_ThrowsInvalidOperation
+                  - Load_MalformedGlob_ThrowsLintConfigurationException
                   - windows@Load_UncGlobUnreachable_ThrowsError
 
               - id: Ste100MarkCore-LintGlossary-Conflicts
@@ -140,7 +140,7 @@ sections:
                 tests:
                   - Load_HardAndSoftMode_PassedToGlossaryOptions
                   - Load_GlossaryModeOmitted_DefaultsToHard
-                  - Load_GlossaryModeInvalid_ThrowsInvalidOperation
+                  - Load_GlossaryModeInvalid_ThrowsLintConfigurationException
                   - Load_GlossaryKeys_BindScalarAndList
-                  - NormalizePathList_MappingValue_ThrowsInvalidOperation
+                  - NormalizePathList_MappingValue_ThrowsLintConfigurationException
                   - Load_PackageRejectsEntry_WrappedWithTermName

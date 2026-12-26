@@ -129,6 +129,9 @@ sections:
           well-formed, and contains the expected content, so that a broken
           conversion step cannot silently ship incomplete or corrupt compliance
           documentation.
+          The API reference of a published library follows the same rule: it is generated from the
+          public API on every build and is validated in the published package, so that the reference
+          that ships is complete for the version that ships.
           This requirement is satisfied by its children: it is a non-atomic (grouping)
           requirement, and verification evidence is carried by each atomic child
           requirement's tests.
@@ -139,6 +142,9 @@ sections:
           - Ste100Mark-OTS-FileAssert
           - Ste100Mark-OTS-CanvasNet-PandocFilter
           - Ste100Mark-OTS-CanvasNet-Render
+          - Ste100Mark-OTS-ApiMark
+          - Ste100Mark-OTS-ApiMark-Packaging
+          - Ste100Mark-OTS-ApiMark-EnforceDocs
         tests:
           - Pandoc_BuildNotesHtml
           - Pandoc_CodeQualityHtml
@@ -163,6 +169,9 @@ sections:
           - CanvasNetTool_RenderSvg
           - CanvasNetTool_RenderPng
           - CanvasNetTool_Compare
+          - ApiMark_NuGetPackageContainsDocs
+          - ApiMark_GeneratesTypeAndMemberPages
+          - ApiMark_EnforcesDocsAndPackageBuilt
 
       - id: Ste100Mark-Quality-TestInfrastructure
         title: >-

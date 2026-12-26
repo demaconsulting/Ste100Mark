@@ -46,13 +46,14 @@ public class LintConfigTests
     }
 
     /// <summary>
-    ///     Test that Load with a non-existent explicit path throws InvalidOperationException.
+    ///     Test that Load with a non-existent explicit path throws LintConfigurationException that names the file.
     /// </summary>
     [Fact]
-    public void Load_NonExistentPath_ThrowsInvalidOperationException()
+    public void Load_NonExistentPath_ThrowsLintConfigurationException()
     {
         // Act & Assert
-        Assert.Throws<InvalidOperationException>(() => LintConfig.Load("does-not-exist.yaml"));
+        var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.Load("does-not-exist.yaml"));
+        Assert.Equal("does-not-exist.yaml", ex.FilePath);
     }
 
     /// <summary>
@@ -105,8 +106,8 @@ public class LintConfigTests
             Assert.Equal(4, config.Rules.MaxSentencesParagraph);
             Assert.Equal(Severity.Error, config.Rules.PassiveVoice);
             Assert.NotNull(config.Dictionary);
-            Assert.Contains("utilize", config.Dictionary.Disallow!.Keys);
-            Assert.Contains("use", config.Dictionary.Disallow["utilize"][0].Alternatives!);
+            Assert.Contains("utilize", config.Dictionary.Disallow.Keys);
+            Assert.Contains("use", config.Dictionary.Disallow["utilize"][0].Alternatives);
             Assert.Equal(["abrasive"], config.Dictionary.Allow);
             Assert.Equal(["SomeProductName"], config.Dictionary.Ignore);
         }
@@ -117,10 +118,10 @@ public class LintConfigTests
     }
 
     /// <summary>
-    ///     Test that Load with malformed YAML throws InvalidOperationException.
+    ///     Test that Load with malformed YAML throws LintConfigurationException with the YAML position.
     /// </summary>
     [Fact]
-    public void Load_MalformedYaml_ThrowsInvalidOperationException()
+    public void Load_MalformedYaml_ThrowsLintConfigurationException()
     {
         // Arrange: a file containing invalid YAML
         var tempFile = Path.Combine(Path.GetTempPath(), $"ste100mark-config-{Guid.NewGuid()}.yaml");
@@ -128,8 +129,11 @@ public class LintConfigTests
 
         try
         {
-            // Act & Assert
-            Assert.Throws<InvalidOperationException>(() => LintConfig.Load(tempFile));
+            // Act & Assert: the failure names the file and carries the position of the parse error
+            var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.Load(tempFile));
+            Assert.Equal(tempFile, ex.FilePath);
+            Assert.NotNull(ex.Line);
+            Assert.NotNull(ex.Column);
         }
         finally
         {
@@ -431,8 +435,8 @@ public class LintConfigTests
         var disabled = LoadText("dictionary:\n  match-word-forms: false\n");
 
         // Assert: default is on, explicit false binds
-        Assert.True(defaulted.Dictionary!.MatchWordForms);
-        Assert.False(disabled.Dictionary!.MatchWordForms);
+        Assert.True(defaulted.Dictionary.MatchWordForms);
+        Assert.False(disabled.Dictionary.MatchWordForms);
         Assert.True(new DictionaryConfig().MatchWordForms);
     }
 
@@ -501,7 +505,7 @@ public class LintConfigTests
     ///     configuration file.
     /// </summary>
     [Fact]
-    public void Load_ProfileGlobMalformed_ThrowsInvalidOperationExceptionNamingGlobAndFile()
+    public void Load_ProfileGlobMalformed_ThrowsLintConfigurationExceptionNamingGlobAndFile()
     {
         // Arrange: a configuration file with a profile glob that has a double star inside a name
         var tempFile = Path.Combine(Path.GetTempPath(), $"ste100mark-config-{Guid.NewGuid()}.yaml");
@@ -510,7 +514,7 @@ public class LintConfigTests
         try
         {
             // Act
-            var ex = Assert.Throws<InvalidOperationException>(() => LintConfig.Load(tempFile));
+            var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.Load(tempFile));
 
             // Assert: the message names the glob and the file
             Assert.Contains("docs/**x/*.md", ex.Message, StringComparison.Ordinal);
@@ -526,13 +530,13 @@ public class LintConfigTests
     ///     Test that a profile glob that is an absolute path is an error at load time.
     /// </summary>
     [Fact]
-    public void Load_ProfileGlobRooted_ThrowsInvalidOperationException()
+    public void Load_ProfileGlobRooted_ThrowsLintConfigurationException()
     {
         // Arrange: an absolute glob for the current platform
         var glob = OperatingSystem.IsWindows() ? @"C:\docs\*.md" : "/docs/*.md";
 
         // Act
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             LoadText($"profiles:\n  - glob: '{glob}'\n    mode: procedure\n"));
 
         // Assert: the message names the glob
@@ -543,10 +547,10 @@ public class LintConfigTests
     ///     Test that a profile without a glob is an error at load time.
     /// </summary>
     [Fact]
-    public void Load_ProfileGlobMissing_ThrowsInvalidOperationException()
+    public void Load_ProfileGlobMissing_ThrowsLintConfigurationException()
     {
         // Act
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<LintConfigurationException>(() =>
             LoadText("profiles:\n  - mode: procedure\n"));
 
         // Assert: the message says that the glob is missing
@@ -558,7 +562,7 @@ public class LintConfigTests
     ///     an error when the profile is used.
     /// </summary>
     [Fact]
-    public void ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsInvalidOperationException()
+    public void ResolveMode_ProfileGlobMalformedWithoutLoad_ThrowsLintConfigurationException()
     {
         // Arrange: a configuration built in code, so no load-time check ran
         var config = new LintConfig
@@ -567,7 +571,7 @@ public class LintConfigTests
         };
 
         // Act
-        var ex = Assert.Throws<InvalidOperationException>(() => config.ResolveMode("docs/a.md"));
+        var ex = Assert.Throws<LintConfigurationException>(() => config.ResolveMode("docs/a.md"));
 
         // Assert: the message names the glob
         Assert.Contains("docs/**x/*.md", ex.Message, StringComparison.Ordinal);
@@ -599,11 +603,12 @@ public class LintConfigTests
         // Act
         var scalar = LoadText("dictionary:\n  glossary-file: a.yaml\n  deprecated-file: [d1.yaml, d2.yaml]\n  glossary-mode: soft\n  glossary:\n    Zorbix: A made-up term.\n");
 
-        // Assert
-        Assert.Equal(["a.yaml"], DictionaryConfig.NormalizePathList(scalar.Dictionary!.GlossaryFile, "glossary-file"));
-        Assert.Equal(["d1.yaml", "d2.yaml"], DictionaryConfig.NormalizePathList(scalar.Dictionary.DeprecatedFile, "deprecated-file"));
+        // Assert: the YAML shape is bound into the public model
+        Assert.Equal(["a.yaml"], scalar.Dictionary.GlossaryFiles);
+        Assert.Equal(["d1.yaml", "d2.yaml"], scalar.Dictionary.DeprecatedFiles);
         Assert.Equal(GlossaryModeSetting.Soft, scalar.Dictionary.GlossaryMode);
-        Assert.Contains("Zorbix", scalar.Dictionary.Glossary!.Keys);
+        Assert.Contains("Zorbix", scalar.Dictionary.Glossary.Keys);
+        Assert.Equal("A made-up term.", scalar.Dictionary.Glossary["Zorbix"].Definition);
     }
 
     /// <summary>
@@ -616,30 +621,80 @@ public class LintConfigTests
         var config = LoadText("dictionary:\n  glossary-file: a.yaml\n");
 
         // Assert
-        Assert.Equal(GlossaryModeSetting.Hard, config.Dictionary!.GlossaryMode);
+        Assert.Equal(GlossaryModeSetting.Hard, config.Dictionary.GlossaryMode);
     }
 
     /// <summary>
-    ///     Test that an invalid glossary-mode is reported as InvalidOperationException.
+    ///     Test that an invalid glossary-mode is reported as LintConfigurationException.
     /// </summary>
     [Fact]
-    public void Load_GlossaryModeInvalid_ThrowsInvalidOperation()
+    public void Load_GlossaryModeInvalid_ThrowsLintConfigurationException()
     {
         // Act / Assert
-        Assert.Throws<InvalidOperationException>(() => LoadText("dictionary:\n  glossary-mode: medium\n"));
+        Assert.Throws<LintConfigurationException>(() => LoadText("dictionary:\n  glossary-mode: medium\n"));
+    }
+
+    /// <summary>
+    ///     Test that the message of an invalid enum value names the key and the value that is wrong, and
+    ///     gives the position of the value, instead of the generic deserialization text alone.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_GlossaryModeInvalid_MessageNamesKeyValueAndPosition()
+    {
+        // Act: an unknown glossary-mode value on the second line of a named YAML text
+        var ex = Assert.Throws<LintConfigurationException>(() =>
+            LintConfig.FromYaml("dictionary:\n  glossary-mode: strict\n", "inline.yaml"));
+
+        // Assert: the key and the value are in the message, with the source and the position
+        Assert.Contains("glossary-mode: strict", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("inline.yaml", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("line 2", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(2, ex.Line);
+        Assert.Equal("inline.yaml", ex.FilePath);
+    }
+
+    /// <summary>
+    ///     Test that the message of a value of the wrong type in a profile names the key and the value.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_ProfileModeInvalid_MessageNamesKeyAndValue()
+    {
+        // Act: an unknown mode in the first profile
+        var ex = Assert.Throws<LintConfigurationException>(() =>
+            LintConfig.FromYaml("profiles:\n  - glob: docs/**\n    mode: Bogus\n"));
+
+        // Assert: the message quotes the line with the key and the value
+        Assert.Contains("mode: Bogus", ex.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Failed to parse lint configuration YAML text", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a mapping given for glossary-file is kept as a deferred error, which the
+    ///     glossary loader raises when the dictionary check is enabled, so a configuration that
+    ///     disables the check still loads.
+    /// </summary>
+    [Fact]
+    public void Load_GlossaryFileMappingValue_IsKeptAsDeferredError()
+    {
+        // Act
+        var config = LoadText("dictionary:\n  glossary-file:\n    key: value\n");
+
+        // Assert: loading succeeded and the shape error is waiting for the glossary loader
+        Assert.NotNull(config.Dictionary.DeferredError);
+        Assert.Contains("glossary-file", config.Dictionary.DeferredError.Message, StringComparison.Ordinal);
+        Assert.Empty(config.Dictionary.GlossaryFiles);
     }
 
     /// <summary>
     ///     Test that a mapping given for glossary-file is rejected when normalized.
     /// </summary>
     [Fact]
-    public void NormalizePathList_MappingValue_ThrowsInvalidOperation()
+    public void NormalizePathList_MappingValue_ThrowsLintConfigurationException()
     {
-        // Arrange
-        var config = LoadText("dictionary:\n  glossary-file:\n    key: value\n");
+        // Arrange: the value as the YAML binder produces it for a mapping
+        object mapping = new Dictionary<object, object> { ["key"] = "value" };
 
         // Act / Assert
-        Assert.Throws<InvalidOperationException>(() =>
-            DictionaryConfig.NormalizePathList(config.Dictionary!.GlossaryFile, "glossary-file"));
+        Assert.Throws<LintConfigurationException>(() => DictionaryConfig.NormalizePathList(mapping, "glossary-file"));
     }
 }

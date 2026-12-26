@@ -157,7 +157,7 @@ public class LintDictionaryTests
         };
 
         // Act / Assert: reject the resolver-only value with an actionable message
-        var exception = Assert.Throws<InvalidOperationException>(
+        var exception = Assert.Throws<LintConfigurationException>(
             () => LintDictionary.Load(config, Directory.GetCurrentDirectory()));
         Assert.Contains("resolver-only", exception.Message, StringComparison.Ordinal);
     }
@@ -308,10 +308,10 @@ public class LintDictionaryTests
     }
 
     /// <summary>
-    ///     Test that a missing project dictionary file throws InvalidOperationException.
+    ///     Test that a missing project dictionary file throws LintConfigurationException.
     /// </summary>
     [Fact]
-    public void Load_MissingProjectDictionaryFile_ThrowsInvalidOperationException()
+    public void Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException()
     {
         // Arrange: configuration pointing at a dictionary file that does not exist
         var config = new LintConfig
@@ -320,7 +320,40 @@ public class LintDictionaryTests
         };
 
         // Act & Assert
-        Assert.Throws<InvalidOperationException>(() => LintDictionary.Load(config, Directory.GetCurrentDirectory()));
+        var exception = Assert.Throws<LintConfigurationException>(() => LintDictionary.Load(config, Directory.GetCurrentDirectory()));
+        Assert.EndsWith("does-not-exist.yaml", exception.FilePath, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a validation error in a project dictionary file carries the path of that file.
+    /// </summary>
+    [Fact]
+    public void Load_ProjectDictionaryFileWithDeterminerRole_ExceptionCarriesFilePath()
+    {
+        // Arrange: a dictionary file whose sense uses the resolver-only determiner role
+        var tempDir = Directory.CreateTempSubdirectory("ste100mark-dictionary-test-");
+        try
+        {
+            var path = Path.Combine(tempDir.FullName, "bad-dictionary.yaml");
+            File.WriteAllText(path, "any:\n  - pos: determiner\n    alternatives: [some]\n");
+            var config = new LintConfig
+            {
+                Dictionary = new DictionaryConfig { File = "bad-dictionary.yaml" }
+            };
+
+            // Act
+            var exception = Assert.Throws<LintConfigurationException>(() => LintDictionary.Load(config, tempDir.FullName));
+
+            // Assert: the file is named in the metadata, and a validation error has no position
+            Assert.Equal(path, exception.FilePath);
+            Assert.Contains("resolver-only", exception.Message, StringComparison.Ordinal);
+            Assert.Null(exception.Line);
+            Assert.Null(exception.Column);
+        }
+        finally
+        {
+            tempDir.Delete(true);
+        }
     }
 
     /// <summary>

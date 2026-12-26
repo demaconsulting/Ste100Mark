@@ -69,7 +69,7 @@ public class FindingDetailTests
     /// </summary>
     private static Diagnostic Wrap(DictionaryEvidence? evidence, int line = 1)
     {
-        return new Diagnostic("doc.md", line, null, "STE100-DICT", Severity.Error, "message", null, null, evidence);
+        return new Diagnostic("doc.md", line, null, "STE100-DICT", Severity.Error, "message", null) { Evidence = evidence };
     }
 
     /// <summary>

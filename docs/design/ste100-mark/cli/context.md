@@ -13,8 +13,8 @@ whether any errors were reported.
 
 **_logWriter**: `StreamWriter?` — Log file writer; `null` when logging is not active.
 
-**_hasErrors**: `bool` — Set to `true` on the first `WriteError` call; once set, cannot return
-to `false` within the same invocation.
+**_hasErrors**: `bool` — Set to `true` on the first `WriteError` or `MarkFailure` call; once set,
+cannot return to `false` within the same invocation.
 
 **_noFilesMatched**: `bool` — Set to `true` by `WriteNoFilesMatchedError` or
 `MarkNoFilesMatched` when the file selection matched zero files and this was not accepted via
@@ -42,12 +42,13 @@ zero-matched file selection back into a success exit code instead of the distinc
 that `Program.Run` dispatch to the rule-catalog JSON output path instead of the main lint flow.
 
 **Format**: `OutputFormat` — selected output format from `--format`: `Text` (default), `Json` or
-`JsonDetailed`. `OutputFormat` and the `OutputFormatExtensions.IsJson` helper belong to the
-Ste100MarkCore library (see the `DiagnosticReporter` unit design). The helper is true for both JSON
-formats and is used by `Program` and `Linter` wherever a JSON format must keep stdout to one document.
+`JsonDetailed`. `OutputFormat` and the `OutputFormatExtensions.IsJson` helper belong to the public
+API of the Ste100MarkCore library (see the `DiagnosticReporter` unit design). The helper is true for
+both JSON formats and is used by `Program` wherever a JSON format must keep stdout to one document.
 
 **ContextLines**: `int` — number of source lines shown before and after a finding in the
-`json-detailed` report; valid range 0–10, default 2 (`DefaultContextLines`, `MaxContextLines`),
+`json-detailed` report; valid range 0–10, default 2 (`DefaultContextLines`, `MaxContextLines`,
+which are the constants of `LinterOptions` in the library, so the limit is declared once),
 supplied via `--context-lines`. It is accepted only together with `--format json-detailed`; the
 check runs after all arguments are parsed, so the order of the two flags does not matter, and any
 other use throws `ArgumentException`.
@@ -105,6 +106,19 @@ distinct exit-code state, without affecting `_hasErrors`.
   and in the log file (if open); `ExitCode` returns `NoFilesMatchedExitCode` (2) unless a
   separate error was also reported.
 
+**MarkFailure**: Sets the failure exit-code state without any console or log output, for JSON
+output mode where the single buffered JSON document must not be interleaved with a stderr line
+(the failure counterpart of `MarkNoFilesMatched`).
+
+- *Parameters*: None.
+- *Returns*: `void`.
+- *Preconditions*: None.
+- *Postconditions*: `_hasErrors` is true, so `ExitCode` returns 1 (it takes precedence over
+  `_noFilesMatched`); no output is produced on stdout, stderr, or in the log file. Calling it
+  again has no further effect. `Program` calls it when a lint run fails in a JSON format, after
+  it wrote the JSON report with `WriteLine`; use `WriteError` when a human-readable error line is
+  also wanted.
+
 **MarkNoFilesMatched**: Sets the zero-files-matched exit-code state without any console or log
 output, for JSON output mode where the single buffered JSON document must not be interleaved
 with a stderr line (mirrors `MarkFailure`).
@@ -137,7 +151,7 @@ created or the file cannot be opened. Both
 exceptions propagate to `Program.Main`.
 
 `WriteLine` and `WriteError` do not throw; they write to whichever output channels are
-available.
+available. `MarkFailure` and `MarkNoFilesMatched` only set a state flag and cannot throw.
 
 `Dispose` is idempotent: repeated calls are safe and do not throw. Any disposal errors are
 silently ignored.
@@ -145,18 +159,17 @@ silently ignored.
 #### Dependencies
 
 - **PathHelpers** — `CreateParentDirectory` creates the folder of the log file.
-- **Linter** and **DiagnosticReporter** (Ste100MarkCore, Linting subsystem) — `Context` implements
-  the internal `ILintRunContext` interface that those units use as their host, and it uses the
-  `OutputFormat` enum that the library declares for the `--format` option. `Context` exposes
-  `Globs`, `ConfigFile`, `Format`, `ContextLines`, `Strict`, and `AllowEmpty` as the run inputs,
-  and `WriteLine`, `WriteError`, `WriteNoFilesMatchedError`, `MarkFailure`, and `MarkNoFilesMatched`
-  as the output and failure channels. The interface members are public members of the internal
-  `Context` class.
+- **OutputFormat** (Ste100MarkCore, Linting subsystem) — `Context` uses the public `OutputFormat`
+  enum that the library declares for the `--format` option, and the `LinterOptions` constants
+  for the `--context-lines` limits. `Context` implements no interface of the library: it
+  exposes `Globs`, `ConfigFile`, `Format`, `ContextLines`, `Strict`, and `AllowEmpty` as the run
+  inputs that `Program` reads to create the `LinterOptions`, and `WriteLine`, `WriteError`,
+  `WriteNoFilesMatchedError`, `MarkFailure`, and `MarkNoFilesMatched` as the output and failure
+  channels that `Program` writes to. The library never sees the `Context`.
 - **.NET BCL** — `Console`, `StreamWriter`, and `Path`.
 
 #### Callers
 
-- **Program** — creates `Context` via `Context.Create` and calls `WriteLine` and `WriteError`.
+- **Program** — creates `Context` via `Context.Create`, reads the run inputs, and calls
+  `WriteLine`, `WriteError`, `WriteNoFilesMatchedError`, `MarkFailure`, and `MarkNoFilesMatched`.
 - **Validation** — receives `Context` from `Program` and calls `WriteLine` and `WriteError`.
-- **Linter** and **DiagnosticReporter** (Ste100MarkCore) — read the run inputs and write the
-  output through the `ILintRunContext` interface that `Context` implements.

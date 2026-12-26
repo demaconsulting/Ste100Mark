@@ -149,7 +149,7 @@ jobs:
           JOB_ID="build-${OS_SHORT}"
           dotnet versionmark --capture --job-id "${JOB_ID}" \
             --output "artifacts/versionmark-${JOB_ID}.json" -- \
-            dotnet git dotnet-sonarscanner versionmark fileassert
+            dotnet git dotnet-sonarscanner versionmark fileassert apimark-msbuild
           echo "✓ Tool versions captured"
 
       # === CAPTURE OTS SELF-VALIDATION RESULTS ===
@@ -225,7 +225,7 @@ jobs:
           --results artifacts/fileassert-sonarscanner-${{ matrix.os }}.trx
           sonarscanner
 
-      - name: Create Dotnet Tool
+      - name: Create Packages
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
@@ -235,6 +235,26 @@ jobs:
           --no-restore
           --configuration Release
           --property:PackageVersion="$VERSION"
+
+      - name: Assert Library Package with FileAssert
+        run: >
+          dotnet fileassert
+          --results artifacts/fileassert-package-${{ matrix.os }}.trx
+          package
+
+      # The tool package and the library package come from two projects, so they are collected into one folder:
+      # uploading from two different folders would keep their common parent folder in the artifact paths, and the
+      # integration test and the release jobs expect the packages at the root of the artifact.
+      - name: Collect packages
+        shell: bash
+        run: |
+          mkdir -p packages
+          cp src/DemaConsulting.Ste100Mark/bin/Release/*.nupkg \
+            src/DemaConsulting.Ste100Mark/bin/Release/*.snupkg \
+            src/DemaConsulting.Ste100Mark.Core/bin/Release/*.nupkg \
+            src/DemaConsulting.Ste100Mark.Core/bin/Release/*.snupkg \
+            packages/
+          ls -l packages
 
       # === UPLOAD ARTIFACTS ===
       # This section uploads all generated artifacts for use by downstream jobs.
@@ -251,8 +271,8 @@ jobs:
         with:
           name: packages-${{ matrix.os }}
           path: |
-            src/DemaConsulting.Ste100Mark/bin/Release/*.nupkg
-            src/DemaConsulting.Ste100Mark/bin/Release/*.snupkg
+            packages/*.nupkg
+            packages/*.snupkg
 
   # Runs CodeQL security and quality analysis, gathering results to include
   # in the code quality report.

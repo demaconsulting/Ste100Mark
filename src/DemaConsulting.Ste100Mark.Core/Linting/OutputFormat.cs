@@ -21,14 +21,14 @@
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
 /// <summary>
-///     Identifies the diagnostic output format selected via the <c>--format</c> command-line flag.
+///     Identifies the report format <see cref="DiagnosticReporter"/> writes (the <c>--format</c> value
+///     of the command-line tool).
 /// </summary>
 /// <remarks>
-///     Kept as a small, closed set so that the diagnostic reporter can switch on it exhaustively;
-///     adding a new format requires an explicit update to both the parser and the reporter rather
-///     than silently falling back to text.
+///     A small, closed set so that the reporter can switch on it exhaustively. An undefined value
+///     is written as <see cref="Text"/>.
 /// </remarks>
-internal enum OutputFormat
+public enum OutputFormat
 {
     /// <summary>
     ///     Human-readable, line-oriented diagnostic output (the default).
@@ -43,7 +43,9 @@ internal enum OutputFormat
     /// <summary>
     ///     Machine-readable JSON diagnostic output that carries every field of <see cref="Json"/>
     ///     plus per-finding evidence (span, sentence, context lines, match and tagger evidence,
-    ///     confidence class, and suppression hints) for agents and other tooling.
+    ///     confidence class, and suppression hints) for agents and other tooling. The evidence is
+    ///     present only when the <see cref="LintResult"/> was produced with
+    ///     <see cref="LinterOptions.DetailedFindings"/> set.
     /// </summary>
     JsonDetailed
 }
@@ -51,10 +53,10 @@ internal enum OutputFormat
 /// <summary>
 ///     Helpers for <see cref="OutputFormat"/>.
 /// </summary>
-internal static class OutputFormatExtensions
+public static class OutputFormatExtensions
 {
     /// <summary>
-    ///     Determines whether a format writes a JSON document to stdout (and so must keep stdout
+    ///     Determines whether a format writes a JSON document (and so must keep the output channel
     ///     free of any other text).
     /// </summary>
     /// <param name="format">The output format.</param>

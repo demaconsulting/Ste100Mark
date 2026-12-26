@@ -18,525 +18,216 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-using DemaConsulting.FileScope;
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
 /// <summary>
-///     Identifies the writing style a Markdown file (or a glob-matched group of files) is checked
-///     against, since ASD-STE100 applies different sentence word-count limits to procedural and
-///     descriptive writing.
-/// </summary>
-internal enum LintMode
-{
-    /// <summary>
-    ///     Step-by-step instructional writing (Rule 4.1: 20-word sentence limit).
-    /// </summary>
-    Procedure,
-
-    /// <summary>
-    ///     Narrative/explanatory writing (Rule 4.1: 25-word sentence limit).
-    /// </summary>
-    Descriptive
-}
-
-/// <summary>
-///     Mechanical and advisory rule tuning knobs bound from the <c>rules:</c> section of
-///     <c>.ste100mark.yaml</c>.
+///     The lint configuration: which files are linted, the default writing mode, rule tuning,
+///     profiles, and dictionary sources. Build it in code, or load it from a
+///     <c>.ste100mark.yaml</c> file or YAML text.
 /// </summary>
 /// <remarks>
-///     Defaults mirror the values requested for the feature: 20/25-word official sentence limits,
-///     no semicolons, no contractions, a 6-sentence advisory paragraph cap, and a <c>warn</c>-level
-///     passive-voice heuristic. Mechanical rule severities (word limit, semicolons, contractions)
-///     are intentionally not configurable to <see cref="Severity.Off"/> or <see cref="Severity.Warn"/>
-///     here because they are official STE100 rules, not advisory heuristics; only the advisory
-///     checks (<see cref="PassiveVoice"/>, <see cref="ComplexVerb"/>, <see cref="IngForm"/>, and
-///     the boolean gate on paragraph length) are tunable.
+///     <para>
+///     Everything the YAML file can express is available as a property, so a configuration built in
+///     code and the equivalent YAML text produce the same lint results. The YAML keys are
+///     <c>include</c>, <c>exclude</c>, <c>default-mode</c>, <c>profiles</c>, <c>rules</c>, and
+///     <c>dictionary</c>; unknown keys are ignored. Options that are not part of the YAML file (the
+///     <c>--strict</c> promotion, the empty-selection policy, detailed findings) live in
+///     <see cref="LinterOptions"/>.
+///     </para>
+///     <para>
+///     A <see cref="LintConfig"/> is plain mutable data and is not thread-safe while it is being
+///     edited. Pass it to a <see cref="Linter"/>: the linter takes a private copy, so later edits to
+///     this object never change an existing linter.
+///     </para>
+///     <para>
+///     <see cref="FromFile"/> and <see cref="FromYaml"/> read files only for the YAML itself; the
+///     dictionary, glossary, and deprecated-terms files that the configuration names are read when a
+///     <see cref="Linter"/> is created. Both loaders raise a <see cref="LintConfigurationException"/>
+///     for a missing file, malformed YAML, or an invalid profile glob.
+///     </para>
 /// </remarks>
-internal sealed class RulesConfig
+/// <example>
+///     <code language="csharp">
+///     using DemaConsulting.Ste100Mark.Core.Linting;
+///
+///     var config = new LintConfig { DefaultMode = LintMode.Procedure };
+///     config.Include.Add("docs/**/*.md");
+///     config.Exclude.Add("docs/generated/**");
+///     config.Rules.MaxWordsProcedure = 18;
+///     config.Dictionary.Allow.Add("utilize");
+///
+///     var sameConfig = LintConfig.FromYaml("""
+///         include: [docs/**/*.md]
+///         exclude: [docs/generated/**]
+///         default-mode: Procedure
+///         rules:
+///           max-words-procedure: 18
+///         dictionary:
+///           allow: [utilize]
+///         """);
+///     </code>
+/// </example>
+public sealed class LintConfig
 {
     /// <summary>
-    ///     Maximum words per sentence in <see cref="LintMode.Procedure"/> mode (Rule 4.1). Default 20.
+    ///     The conventional name of the configuration file that <see cref="Linter.FromDirectory"/>
+    ///     looks for.
     /// </summary>
-    public int MaxWordsProcedure { get; set; } = 20;
+    public const string DefaultFileName = ".ste100mark.yaml";
 
     /// <summary>
-    ///     Maximum words per sentence in <see cref="LintMode.Descriptive"/> mode (Rule 4.1). Default 25.
+    ///     Default include pattern used when the <see cref="Include"/> list is empty.
     /// </summary>
-    public int MaxWordsDescriptive { get; set; } = 25;
+    internal const string DefaultIncludePattern = "**/*.md";
 
     /// <summary>
-    ///     When <see langword="true"/>, disables the official semicolon ban (Rule 8.1). Default
-    ///     <see langword="false"/>.
+    ///     Longest part of a YAML line that an error message quotes.
     /// </summary>
-    public bool AllowSemicolons { get; set; }
+    private const int MaxQuotedLineLength = 120;
 
     /// <summary>
-    ///     When <see langword="true"/>, disables the official contraction ban (Rule 4.2). Default
-    ///     <see langword="false"/>.
+    ///     Gets or sets the glob patterns that select the Markdown files to lint when the caller
+    ///     names no patterns. An empty list means <c>**/*.md</c>. Patterns are relative to the base
+    ///     directory of the run (or absolute), use <c>*</c>, <c>**</c>, <c>?</c>, and <c>[...]</c>
+    ///     wildcards, ignore case, and may start with <c>!</c> to exclude files; the last matching
+    ///     entry wins. A <see langword="null"/> value is treated as empty. YAML key: <c>include</c>.
     /// </summary>
-    public bool AllowContractions { get; set; }
+    public IList<string> Include { get; set; } = new List<string>();
 
     /// <summary>
-    ///     Advisory maximum number of sentences per paragraph. A value of 0 disables the check.
-    ///     Default 6. This is not an official STE100 rule.
+    ///     Gets or sets the glob patterns of files to exclude from the <see cref="Include"/>
+    ///     matches. Each entry is applied after every include entry, so an excluded file stays
+    ///     excluded. An entry must not start with <c>!</c>; such an entry raises a
+    ///     <see cref="LintConfigurationException"/> when the files are selected. A
+    ///     <see langword="null"/> value is treated as empty. YAML key: <c>exclude</c>.
     /// </summary>
-    public int MaxSentencesParagraph { get; set; } = 6;
+    public IList<string> Exclude { get; set; } = new List<string>();
 
     /// <summary>
-    ///     Severity of the advisory passive-voice heuristic. Default <see cref="Severity.Warn"/>.
-    ///     This is not an official STE100 rule; it is a best-effort regex heuristic that may
-    ///     produce false positives and negatives.
-    /// </summary>
-    public Severity PassiveVoice { get; set; } = Severity.Warn;
-
-    /// <summary>
-    ///     Severity of the advisory complex-verb heuristic (perfect and modal-perfect tense
-    ///     detection), bound to <c>rules.complex-verb</c>. Default <see cref="Severity.Warn"/>.
-    ///     This is not an official STE100 rule; it is a best-effort regex heuristic that may
-    ///     produce false positives and negatives.
-    /// </summary>
-    public Severity ComplexVerb { get; set; } = Severity.Warn;
-
-    /// <summary>
-    ///     Severity of the advisory <c>-ing</c> form heuristic, bound to <c>rules.ing-form</c>.
-    ///     Default <see cref="Severity.Warn"/>. This is not an official STE100 rule; it is a
-    ///     best-effort regex heuristic that may produce false positives and negatives.
-    /// </summary>
-    public Severity IngForm { get; set; } = Severity.Warn;
-
-    /// <summary>
-    ///     Returns a copy of this configuration with every non-null field of
-    ///     <paramref name="overrideValues"/> applied on top, used to layer a matching
-    ///     <see cref="Profile"/>'s <c>rules</c> deltas over the global defaults. Fields left
-    ///     <see langword="null"/> in <paramref name="overrideValues"/> keep this instance's value.
-    /// </summary>
-    /// <param name="overrideValues">Partial rule overrides from a matching profile, or <see langword="null"/>.</param>
-    /// <returns>A new <see cref="RulesConfig"/> with the overrides layered on top of this instance.</returns>
-    public RulesConfig WithOverrides(RulesOverride? overrideValues)
-    {
-        if (overrideValues is null)
-        {
-            return this;
-        }
-
-        return new RulesConfig
-        {
-            MaxWordsProcedure = overrideValues.MaxWordsProcedure ?? MaxWordsProcedure,
-            MaxWordsDescriptive = overrideValues.MaxWordsDescriptive ?? MaxWordsDescriptive,
-            AllowSemicolons = overrideValues.AllowSemicolons ?? AllowSemicolons,
-            AllowContractions = overrideValues.AllowContractions ?? AllowContractions,
-            MaxSentencesParagraph = overrideValues.MaxSentencesParagraph ?? MaxSentencesParagraph,
-            PassiveVoice = overrideValues.PassiveVoice ?? PassiveVoice,
-            ComplexVerb = overrideValues.ComplexVerb ?? ComplexVerb,
-            IngForm = overrideValues.IngForm ?? IngForm
-        };
-    }
-}
-
-/// <summary>
-///     Partial rule tuning deltas bound from a <see cref="Profile"/>'s <c>rules:</c> section.
-///     Every property is nullable so that a profile only needs to state the knobs it changes;
-///     unset (<see langword="null"/>) properties fall through to the global
-///     <see cref="LintConfig.Rules"/> value via <see cref="RulesConfig.WithOverrides"/>.
-/// </summary>
-internal sealed class RulesOverride
-{
-    /// <summary>Overrides <see cref="RulesConfig.MaxWordsProcedure"/> for matching files, when set.</summary>
-    public int? MaxWordsProcedure { get; set; }
-
-    /// <summary>Overrides <see cref="RulesConfig.MaxWordsDescriptive"/> for matching files, when set.</summary>
-    public int? MaxWordsDescriptive { get; set; }
-
-    /// <summary>Overrides <see cref="RulesConfig.AllowSemicolons"/> for matching files, when set.</summary>
-    public bool? AllowSemicolons { get; set; }
-
-    /// <summary>Overrides <see cref="RulesConfig.AllowContractions"/> for matching files, when set.</summary>
-    public bool? AllowContractions { get; set; }
-
-    /// <summary>Overrides <see cref="RulesConfig.MaxSentencesParagraph"/> for matching files, when set.</summary>
-    public int? MaxSentencesParagraph { get; set; }
-
-    /// <summary>Overrides <see cref="RulesConfig.PassiveVoice"/> for matching files, when set.</summary>
-    public Severity? PassiveVoice { get; set; }
-
-    /// <summary>Overrides <see cref="RulesConfig.ComplexVerb"/> for matching files, when set.</summary>
-    public Severity? ComplexVerb { get; set; }
-
-    /// <summary>Overrides <see cref="RulesConfig.IngForm"/> for matching files, when set.</summary>
-    public Severity? IngForm { get; set; }
-}
-
-/// <summary>
-///     Partial dictionary deltas bound from a <see cref="Profile"/>'s <c>dictionary:</c> section.
-///     Unlike the top-level <see cref="DictionaryConfig"/>, a profile cannot supply a
-///     <c>file</c>/<c>disallow</c>/<c>use-embedded</c> source (those remain global so that the
-///     merged term-to-sense mapping is identical everywhere); it can only layer additional
-///     <see cref="Allow"/>/<see cref="Ignore"/> terms on top of the global dictionary for files
-///     it matches, for example to permit "shall" in requirements documents.
-/// </summary>
-internal sealed class DictionaryOverride
-{
-    /// <summary>
-    ///     Additional terms to allow (not report) for files matching this profile, unioned with
-    ///     the global <see cref="DictionaryConfig.Allow"/> list.
-    /// </summary>
-    public List<string>? Allow { get; set; }
-
-    /// <summary>
-    ///     Additional terms to ignore for files matching this profile, unioned with the global
-    ///     <see cref="DictionaryConfig.Ignore"/> list. Applied identically to <see cref="Allow"/>.
-    /// </summary>
-    public List<string>? Ignore { get; set; }
-
-    /// <summary>
-    ///     Additional phrase-scoped allowances applied for files matching this profile, unioned
-    ///     with the global <see cref="DictionaryConfig.AllowInPhrase"/> list.
-    /// </summary>
-    public List<string>? AllowInPhrase { get; set; }
-}
-
-/// <summary>
-///     Maps a glob pattern to a <see cref="LintMode"/> and/or a set of rule/dictionary deltas that
-///     files matching it should be checked against, overriding <see cref="LintConfig.DefaultMode"/>,
-///     <see cref="LintConfig.Rules"/>, and <see cref="LintConfig.Dictionary"/> for those files.
-/// </summary>
-/// <remarks>
-///     A profile lets a project vary linting behavior by document type or location without
-///     duplicating the whole configuration - for example, procedural documents needing the
-///     shorter Rule 4.1 sentence limit, or a requirements folder that legitimately uses the word
-///     "shall" and would otherwise be flagged by a project's dictionary. <see cref="Mode"/> is
-///     resolved by first-declared-match-wins (see <see cref="LintConfig.ResolveMode"/>), while
-///     <see cref="Rules"/> and <see cref="Dictionary"/> deltas from every matching profile are
-///     layered together (see <see cref="LintConfig.ResolveRules"/> and
-///     <see cref="LintConfig.ResolveAllowedTerms"/>), so a file can pick up a mode from one
-///     profile and a dictionary allowance from another.
-/// </remarks>
-internal sealed class Profile
-{
-    /// <summary>
-    ///     Gets or sets the glob pattern identifying the files this profile applies to, for
-    ///     example <c>docs/user_guide/procedures/**/*.md</c>.
+    ///     Gets or sets the writing mode for files that no <see cref="Profile.Mode"/> selects.
+    ///     Default <see cref="LintMode.Descriptive"/>. YAML key: <c>default-mode</c>.
     /// </summary>
     /// <remarks>
-    ///     The glob is one relative pattern, written against the working directory with forward
-    ///     slashes. <c>*</c>, <c>**</c>, <c>?</c>, and <c>[...]</c> classes are wildcards; names
-    ///     are compared ignoring case; dot files are matched like any other. A trailing
-    ///     <c>/</c> does not select the files below a folder (write <c>docs/**</c>). Absolute,
-    ///     drive-relative, and root-relative forms are not allowed. The glob is validated when the
-    ///     configuration is loaded.
+    ///     <para>
+    ///     The effective mode of a document is decided in this order: the <see cref="Profile.Mode"/>
+    ///     of the first entry of <see cref="Profiles"/>, in declaration order, whose
+    ///     <see cref="Profile.Glob"/> matches the display path of the document and whose mode is not
+    ///     <see langword="null"/>; otherwise this default. A matching profile without a mode is skipped
+    ///     for this decision, but it still adds its rule and dictionary changes. Later profiles that
+    ///     also match are ignored for the mode, even when their mode is different.
+    ///     </para>
+    ///     <para>
+    ///     The display path is the <c>displayPath</c> of <see cref="Linter.Lint"/> (<c>document.md</c>
+    ///     when it is omitted), or, for files, the path relative to the base directory of the run;
+    ///     both are written with forward slashes. The mode only selects the sentence word limit:
+    ///     <see cref="RulesConfig.MaxWordsProcedure"/> or <see cref="RulesConfig.MaxWordsDescriptive"/>.
+    ///     A <see cref="LintResult"/> has no property for the mode that applied; the message of a
+    ///     <c>STE100-4.1</c> finding names it, for example "exceeding the 20-word limit for procedure mode".
+    ///     </para>
     /// </remarks>
-    public string Glob { get; set; } = string.Empty;
-
-    /// <summary>
-    ///     Compiled form of <see cref="Glob"/>, kept with the text it was compiled from so that a
-    ///     changed <see cref="Glob"/> is compiled again.
-    /// </summary>
-    private CompiledGlob? _compiled;
-
-    /// <summary>
-    ///     Immutable pairing of glob text and its compiled pattern; swapped in with a single
-    ///     reference write so a shared configuration never exposes a half-written cache entry.
-    /// </summary>
-    /// <param name="Text">Glob text that was compiled.</param>
-    /// <param name="Pattern">Compiled pattern.</param>
-    private sealed record CompiledGlob(string Text, GlobPattern Pattern);
-
-    /// <summary>
-    ///     Tests whether <paramref name="relativeFilePath"/> matches <see cref="Glob"/>. The
-    ///     comparison uses the path text only and reads no file system.
-    /// </summary>
-    /// <param name="relativeFilePath">File path to test, relative to the working directory.</param>
-    /// <returns><see langword="true"/> if the glob matches.</returns>
-    /// <exception cref="InvalidOperationException"><see cref="Glob"/> is empty, rooted, or malformed.</exception>
-    internal bool Matches(string relativeFilePath) => Compile().IsMatch(relativeFilePath);
-
-    /// <summary>
-    ///     Compiles <see cref="Glob"/> once and returns the cached result on later calls.
-    /// </summary>
-    /// <returns>The compiled glob pattern.</returns>
-    /// <exception cref="InvalidOperationException"><see cref="Glob"/> is empty, rooted, or malformed.</exception>
-    internal GlobPattern Compile()
-    {
-        var glob = Glob;
-        if (_compiled is { } cached && string.Equals(cached.Text, glob, StringComparison.Ordinal))
-        {
-            return cached.Pattern;
-        }
-
-        if (string.IsNullOrWhiteSpace(glob))
-        {
-            throw new InvalidOperationException(
-                "The profile glob is missing or empty. Set 'glob' to a relative glob pattern.");
-        }
-
-        try
-        {
-            if (FsPath.Classify(glob) != PathForm.Relative)
-            {
-                throw new InvalidOperationException(
-                    $"The profile glob '{glob}' is not a relative path. Write it relative to the working directory.");
-            }
-
-            var pattern = GlobPattern.Parse(glob);
-            _compiled = new CompiledGlob(glob, pattern);
-            return pattern;
-        }
-        catch (PathException ex)
-        {
-            throw new InvalidOperationException($"The profile glob '{glob}' is not valid: {ex.Message}", ex);
-        }
-    }
-
-    /// <summary>
-    ///     The mode to apply to files matching <see cref="Glob"/>, or <see langword="null"/> to
-    ///     leave the mode resolution to the default mode or another matching profile.
-    /// </summary>
-    public LintMode? Mode { get; set; }
-
-    /// <summary>
-    ///     Partial rule tuning deltas applied on top of <see cref="LintConfig.Rules"/> for files
-    ///     matching <see cref="Glob"/>, or <see langword="null"/> for no rule changes.
-    /// </summary>
-    public RulesOverride? Rules { get; set; }
-
-    /// <summary>
-    ///     Additional dictionary allow/ignore terms applied for files matching <see cref="Glob"/>,
-    ///     or <see langword="null"/> for no dictionary changes.
-    /// </summary>
-    public DictionaryOverride? Dictionary { get; set; }
-}
-
-/// <summary>
-///     Dictionary/vocabulary configuration bound from the <c>dictionary:</c> section of
-///     <c>.ste100mark.yaml</c>.
-/// </summary>
-internal sealed class DictionaryConfig
-{
-    /// <summary>
-    ///     When <see langword="false"/>, the entire dictionary/vocabulary check
-    ///     (<c>STE100-DICT</c>) is skipped for every file: no embedded dictionary, project
-    ///     <see cref="File"/>, or inline <see cref="Disallow"/> entries are loaded or evaluated.
-    ///     Default <see langword="true"/>. Use this for projects that want only the structural/
-    ///     mechanical STE100 checks (sentence length, semicolons, contractions, and the advisory
-    ///     heuristics) enforced, without ASD-STE100 vocabulary restrictions. Unlike
-    ///     <see cref="UseEmbedded"/> (which still checks a project-supplied dictionary), this
-    ///     disables the check entirely.
-    /// </summary>
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>
-    ///     Path (relative to the configuration file's directory, or absolute) to a project-supplied
-    ///     dictionary file in the same YAML schema as the embedded default dictionary. Entries in
-    ///     this file override embedded entries with the same term. Projects that require true
-    ///     ASD-STE100 Issue 9 compliance must supply their own licensed dictionary here — the
-    ///     embedded default dictionary is only a small, originally-authored, illustrative example
-    ///     (see <c>Linting/DefaultDictionary.yaml</c>).
-    /// </summary>
-    public string? File { get; set; }
-
-    /// <summary>
-    ///     Inline disallowed terms and their POS-tagged sense list(s)
-    ///     (<c>term: [{pos: noun|verb|adjective|adverb|any, alternatives: [..], note: "..."}, ...]</c>),
-    ///     merged over (and overriding by term, full sense-list replacement) both the embedded and
-    ///     project dictionary files.
-    /// </summary>
-    public Dictionary<string, List<DictionarySenseYaml>>? Disallow { get; set; }
-
-    /// <summary>
-    ///     Terms to remove from the merged disallow list, even if present in the embedded
-    ///     dictionary, the project dictionary file, or <see cref="Disallow"/>.
-    /// </summary>
-    public List<string>? Allow { get; set; }
-
-    /// <summary>
-    ///     Terms to exclude from the dictionary check entirely (for example, product names). Applied
-    ///     identically to <see cref="Allow"/> during merge; kept as a separate list purely for
-    ///     documentation clarity in the configuration file.
-    /// </summary>
-    public List<string>? Ignore { get; set; }
-
-    /// <summary>
-    ///     Multi-word phrases (for example <c>"trail mix"</c>) whose disallowed sub-terms (for
-    ///     example <c>"mix"</c>) are suppressed only when the match falls entirely inside an
-    ///     occurrence of one of these phrases, leaving the same term still flagged everywhere else
-    ///     it appears. Unlike <see cref="Allow"/>/<see cref="Ignore"/>, which suppress a term
-    ///     project-wide regardless of context, this expresses "this exact phrase is the approved
-    ///     name of a thing" without also silently permitting the disallowed word on its own.
-    ///     Matching is case-insensitive and whitespace-tolerant, identical to a multi-word
-    ///     <see cref="Disallow"/> term.
-    /// </summary>
-    public List<string>? AllowInPhrase { get; set; }
-
-    /// <summary>
-    ///     When <see langword="false"/>, the embedded illustrative default dictionary is not loaded
-    ///     and only <see cref="File"/> and <see cref="Disallow"/> entries are checked. Default
-    ///     <see langword="true"/>. This flag is an addition beyond the schema in the original
-    ///     feature request, added to satisfy the "embedded dictionary, unless disabled" requirement.
-    /// </summary>
-    public bool UseEmbedded { get; set; } = true;
-
-    /// <summary>
-    ///     When <see langword="true"/> (the default), a disallowed dictionary term is also matched
-    ///     in its inflected forms: third-person, past, past participle and -ing forms of a verb
-    ///     sense (and of the first word of a phrasal verb), and plural forms of a noun sense.
-    ///     Adjective, adverb and any-role senses are never inflected. Each inflected match still
-    ///     goes through part-of-speech resolution, and an allowed spelling or an explicit
-    ///     dictionary entry for the inflected spelling takes precedence. When
-    ///     <see langword="false"/>, only the exact term is matched. YAML key:
-    ///     <c>match-word-forms</c>.
-    /// </summary>
-    public bool MatchWordForms { get; set; } = true;
-
-    /// <summary>
-    ///     Path, glob pattern, or list of them (bound as a scalar or a sequence, so held as
-    ///     <see cref="object"/>) naming project glossary YAML files of approved terms. Relative
-    ///     patterns resolve against the configuration file's directory; absolute and UNC paths are
-    ///     used as-is; <c>${VAR}</c> references are expanded from the environment. Use
-    ///     <see cref="NormalizePathList"/> to read it.
-    /// </summary>
-    public object? GlossaryFile { get; set; }
-
-    /// <summary>
-    ///     Path, glob pattern, or list of them naming deprecated-terms YAML files
-    ///     (<c>term: {use: ..., where: ...}</c>). Resolved like <see cref="GlossaryFile"/>.
-    /// </summary>
-    public object? DeprecatedFile { get; set; }
-
-    /// <summary>
-    ///     How strictly glossary entries decide the part of speech of their terms.
-    ///     Default <see cref="GlossaryModeSetting.Hard"/>.
-    /// </summary>
-    public GlossaryModeSetting GlossaryMode { get; set; } = GlossaryModeSetting.Hard;
-
-    /// <summary>
-    ///     Inline glossary entries (<c>term: "definition"</c> or <c>term: {definition, pos,
-    ///     variants, visible}</c>), subject to the same conflict rule as glossary files. Values are
-    ///     bound loosely (string or map) and validated by <see cref="LintGlossary"/>.
-    /// </summary>
-    public Dictionary<string, object?>? Glossary { get; set; }
-
-    /// <summary>
-    ///     Normalizes a scalar-or-sequence YAML value into a list of non-empty path strings.
-    /// </summary>
-    /// <param name="value">The bound value: <see langword="null"/>, a string, or a list of strings.</param>
-    /// <param name="key">Configuration key name used in error messages.</param>
-    /// <returns>The path patterns in declaration order; empty when <paramref name="value"/> is <see langword="null"/>.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the value is neither a string nor a list of strings.</exception>
-    public static IReadOnlyList<string> NormalizePathList(object? value, string key)
-    {
-        switch (value)
-        {
-            case null:
-                return [];
-            case string single:
-                return string.IsNullOrWhiteSpace(single) ? [] : [single];
-            case IEnumerable<object?> list:
-                var result = new List<string>();
-                foreach (var item in list)
-                {
-                    if (item is not string text || string.IsNullOrWhiteSpace(text))
-                    {
-                        throw new InvalidOperationException(
-                            $"Configuration key 'dictionary.{key}' must be a path or a list of paths.");
-                    }
-
-                    result.Add(text);
-                }
-
-                return result;
-            default:
-                throw new InvalidOperationException(
-                    $"Configuration key 'dictionary.{key}' must be a path or a list of paths.");
-        }
-    }
-}
-
-/// <summary>
-///     How strictly glossary entries decide a term's part of speech
-///     (<c>dictionary.glossary-mode</c>).
-/// </summary>
-internal enum GlossaryModeSetting
-{
-    /// <summary>The glossary tag is forced; the tagger cannot disagree. Recommended for curated files.</summary>
-    Hard,
-
-    /// <summary>The glossary tag is a boost; the tagger may disagree when it is clearly sure.</summary>
-    Soft
-}
-
-/// <summary>
-///     Root configuration model bound from <c>.ste100mark.yaml</c> (or the file supplied via
-///     <c>--config</c>), controlling which files are linted, the default writing mode, rule tuning,
-///     and dictionary sources.
-/// </summary>
-internal sealed class LintConfig
-{
-    /// <summary>
-    ///     Glob patterns identifying Markdown files to lint when no positional glob arguments are
-    ///     supplied on the command line. Defaults to an empty list, which <see cref="Linter"/>
-    ///     treats as <c>**/*.md</c>. Patterns are relative to the working directory (or absolute),
-    ///     use <c>*</c>, <c>**</c>, <c>?</c>, and <c>[...]</c> wildcards, ignore case, and may
-    ///     start with <c>!</c> to exclude files; the last matching entry wins.
-    /// </summary>
-    public List<string> Include { get; set; } = [];
-
-    /// <summary>
-    ///     Glob patterns identifying files to exclude from <see cref="Include"/> matches. Each entry
-    ///     is applied after every <see cref="Include"/> entry, so an excluded file stays excluded.
-    ///     An entry must not start with <c>!</c>.
-    /// </summary>
-    public List<string> Exclude { get; set; } = [];
-
-    /// <summary>
-    ///     Writing mode applied to files that do not match a <see cref="Profile.Mode"/> in
-    ///     <see cref="Profiles"/>. Default <see cref="LintMode.Descriptive"/>.
-    /// </summary>
     public LintMode DefaultMode { get; set; } = LintMode.Descriptive;
 
     /// <summary>
-    ///     Glob-scoped profiles evaluated in declaration order. Each profile may set a
-    ///     <see cref="Profile.Mode"/> (first matching profile with a non-null mode wins) and/or
-    ///     <see cref="Profile.Rules"/>/<see cref="Profile.Dictionary"/> deltas (every matching
-    ///     profile's deltas are layered together; see <see cref="ResolveMode"/>,
-    ///     <see cref="ResolveRules"/>, and <see cref="ResolveAllowedTerms"/>).
+    ///     Gets or sets the glob-scoped profiles, evaluated in declaration order. A
+    ///     <see langword="null"/> value is treated as empty. YAML key: <c>profiles</c>.
     /// </summary>
-    public List<Profile> Profiles { get; set; } = [];
+    /// <remarks>
+    ///     Each profile is matched against the display path of the document (see
+    ///     <see cref="Profile.Glob"/>). The first matching profile that has a
+    ///     <see cref="Profile.Mode"/> decides the mode (see <see cref="DefaultMode"/>); the
+    ///     <see cref="Profile.Rules"/> and <see cref="Profile.Dictionary"/> changes of every
+    ///     matching profile apply, in declaration order, with the later profile winning for a rule
+    ///     both set.
+    /// </remarks>
+    public IList<Profile> Profiles { get; set; } = new List<Profile>();
 
     /// <summary>
-    ///     Mechanical and advisory rule tuning. Defaults to <see cref="RulesConfig"/>'s own defaults
-    ///     when not specified in the configuration file.
+    ///     Gets or sets the mechanical and advisory rule tuning. A <see langword="null"/> value is
+    ///     treated as the defaults. YAML key: <c>rules</c>.
     /// </summary>
     public RulesConfig Rules { get; set; } = new();
 
     /// <summary>
-    ///     Dictionary/vocabulary configuration, or <see langword="null"/> to use only the embedded
-    ///     default dictionary with no project overrides.
+    ///     Gets or sets the dictionary and vocabulary configuration; the defaults check the embedded
+    ///     dictionary with word forms. A <see langword="null"/> value is treated as the defaults.
+    ///     YAML key: <c>dictionary</c>.
     /// </summary>
-    public DictionaryConfig? Dictionary { get; set; }
+    public DictionaryConfig Dictionary { get; set; } = new();
+
+    /// <summary>
+    ///     Gets the path or name the configuration was loaded from, used in messages; null when it
+    ///     was built in code.
+    /// </summary>
+    internal string? SourcePath { get; private set; }
+
+    /// <summary>
+    ///     Loads a configuration from a YAML file.
+    /// </summary>
+    /// <param name="path">
+    ///     Path of the <c>.ste100mark.yaml</c> file, absolute or relative to the current directory.
+    ///     Must not be null or empty.
+    /// </param>
+    /// <returns>A new, fully populated configuration; an empty or comment-only file gives the defaults.</returns>
+    /// <remarks>
+    ///     Reads the file once. Relative paths inside the file are not resolved here; they resolve
+    ///     against <see cref="LinterOptions.ConfigDirectory"/> when a <see cref="Linter"/> is
+    ///     created (<see cref="Linter.FromConfigFile"/> sets it to the folder of this file).
+    ///     Thread-safe: every call returns an independent instance.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty or white space.</exception>
+    /// <exception cref="LintConfigurationException">
+    ///     The file does not exist, cannot be read, is not valid YAML, has a value of the wrong type,
+    ///     or has an invalid profile glob. YAML parse errors carry <see cref="LintConfigurationException.Line"/>
+    ///     and <see cref="LintConfigurationException.Column"/>.
+    /// </exception>
+    public static LintConfig FromFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return Load(path);
+    }
+
+    /// <summary>
+    ///     Loads a configuration from YAML text.
+    /// </summary>
+    /// <param name="yaml">The YAML text of a <c>.ste100mark.yaml</c> file. Must not be null; an empty string gives the defaults.</param>
+    /// <param name="sourceName">
+    ///     An optional name for the text, used in error messages and in the
+    ///     <see cref="LintConfigurationException.FilePath"/> of a failure; <see langword="null"/> for none.
+    /// </param>
+    /// <returns>A new, fully populated configuration.</returns>
+    /// <remarks>
+    ///     Reads no file. Pair it with <see cref="Linter.FromYaml"/> when relative dictionary and
+    ///     glossary paths need a base directory. Thread-safe: every call returns an independent instance.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="yaml"/> is <see langword="null"/>.</exception>
+    /// <exception cref="LintConfigurationException">
+    ///     The text is not valid YAML, has a value of the wrong type, or has an invalid profile glob.
+    /// </exception>
+    public static LintConfig FromYaml(string yaml, string? sourceName = null)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+        var subject = sourceName is null ? "lint configuration YAML text" : $"lint configuration '{sourceName}'";
+        return Parse(() => yaml, subject, sourceName);
+    }
 
     /// <summary>
     ///     Loads and parses a lint configuration file, or returns an all-defaults configuration when
     ///     <paramref name="path"/> is <see langword="null"/> (no configuration file resolved).
     /// </summary>
-    /// <remarks>
-    ///     A <see langword="null"/> path represents "no configuration file was found" rather than an
-    ///     error — the tool is usable with zero configuration, falling back to
-    ///     <c>**/*.md</c> and all rule defaults. A non-null path that does not exist on disk is
-    ///     always an error, whether it came from the default <c>.ste100mark.yaml</c> lookup (which
-    ///     the caller only passes through when the file exists) or an explicit <c>--config</c> value.
-    /// </remarks>
     /// <param name="path">Resolved configuration file path, or <see langword="null"/>.</param>
     /// <returns>A fully populated <see cref="LintConfig"/>.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="LintConfigurationException">
     ///     Thrown when <paramref name="path"/> is non-null but the file does not exist, or its
     ///     contents cannot be parsed as valid YAML matching the expected schema.
     /// </exception>
-    public static LintConfig Load(string? path)
+    internal static LintConfig Load(string? path)
     {
-        // No configuration file resolved: the tool still works with built-in defaults so that a
+        // No configuration file resolved: the library still works with built-in defaults so that a
         // first-time user can lint Markdown without writing any configuration.
         if (path is null)
         {
@@ -545,9 +236,25 @@ internal sealed class LintConfig
 
         if (!File.Exists(path))
         {
-            throw new InvalidOperationException($"Lint configuration file '{path}' not found.");
+            throw new LintConfigurationException(
+                $"Lint configuration file '{path}' not found.", path, null, null, null);
         }
 
+        return Parse(() => File.ReadAllText(path), $"lint configuration file '{path}'", path);
+    }
+
+    /// <summary>
+    ///     Reads and parses configuration YAML, binds it to the model, and compiles every profile glob.
+    /// </summary>
+    /// <param name="readYaml">Supplies the YAML text; called inside the error handling so read failures are reported like parse failures.</param>
+    /// <param name="subject">Description of the source for messages.</param>
+    /// <param name="sourcePath">Path or name of the source, or <see langword="null"/>.</param>
+    /// <returns>The populated configuration.</returns>
+    /// <exception cref="LintConfigurationException">The YAML cannot be read, parsed, or validated.</exception>
+    private static LintConfig Parse(Func<string> readYaml, string subject, string? sourcePath)
+    {
+        // Kept outside the try block so the error handling can quote the line of a bad value
+        string? yaml = null;
         try
         {
             var deserializer = new DeserializerBuilder()
@@ -555,55 +262,131 @@ internal sealed class LintConfig
                 .IgnoreUnmatchedProperties()
                 .Build();
 
-            var yaml = File.ReadAllText(path);
+            yaml = readYaml();
 
-            // An empty or comment-only file deserializes to null; treat it as all-defaults rather
-            // than a null-reference failure downstream.
-            var config = deserializer.Deserialize<LintConfig>(yaml) ?? new LintConfig();
-
-            // Compile every profile glob now, so a malformed, empty, or rooted glob is reported
-            // here, with the configuration file named, instead of silently never matching.
-            foreach (var profile in config.Profiles)
-            {
-                try
-                {
-                    profile.Compile();
-                }
-                catch (InvalidOperationException ex)
-                {
-                    throw new InvalidOperationException(
-                        $"Invalid profile in lint configuration file '{path}': {ex.Message}", ex);
-                }
-            }
-
+            // An empty or comment-only document deserializes to null; treat it as all-defaults
+            // rather than a null-reference failure downstream.
+            var document = deserializer.Deserialize<LintConfigYaml>(yaml) ?? new LintConfigYaml();
+            var config = document.ToModel(sourcePath);
+            config.SourcePath = sourcePath;
+            config.CompileProfiles(subject);
             return config;
         }
-        catch (Exception ex) when (ex is not InvalidOperationException)
+        catch (Exception ex) when (ex is not LintConfigurationException)
         {
             // YamlDotNet throws its own exception hierarchy (YamlException and friends) for parse
-            // errors; wrapping in InvalidOperationException gives the host a single exception
-            // type to catch for all expected configuration failures.
-            throw new InvalidOperationException($"Failed to parse lint configuration file '{path}': {ex.Message}", ex);
+            // errors; wrapping gives the host a single exception type to catch for all expected
+            // configuration failures, with the position when the parser knows it.
+            var position = ex as YamlException ?? ex.InnerException as YamlException;
+            throw new LintConfigurationException(
+                $"Failed to parse {subject}: {DescribeFailure(ex, position, yaml)}",
+                sourcePath,
+                position is null ? null : (int)position.Start.Line,
+                position is null ? null : (int)position.Start.Column,
+                ex);
         }
+    }
+
+    /// <summary>
+    ///     Describes why configuration YAML failed to load, in a form that names the offending key and value.
+    /// </summary>
+    /// <remarks>
+    ///     YamlDotNet reports a value of the wrong type (an unknown enum name such as
+    ///     <c>glossary-mode: strict</c>, text where a number is expected) with the generic message
+    ///     "Exception during deserialization" and the real cause one level down. The real cause names the
+    ///     value, and the line of the YAML at the reported position names the key, so both go into the message.
+    ///     Plain YAML syntax errors already carry their position in the YamlDotNet message and are not changed.
+    /// </remarks>
+    /// <param name="failure">The exception that stopped the load.</param>
+    /// <param name="position">The YAML position of the failure, or <see langword="null"/> when it has none.</param>
+    /// <param name="yaml">The YAML text, or <see langword="null"/> when it could not be read.</param>
+    /// <returns>The description of the failure.</returns>
+    private static string DescribeFailure(Exception failure, YamlException? position, string? yaml)
+    {
+        if (failure is not YamlException { InnerException: { } cause } || position is null)
+        {
+            return failure.Message;
+        }
+
+        var line = (int)position.Start.Line;
+        var column = (int)position.Start.Column;
+        var where = $"line {line}, column {column}";
+
+        // Quote the line of the bad value (trimmed and bounded) so that the key is named too
+        var lines = yaml?.Split('\n');
+        if (lines is not null && line >= 1 && line <= lines.Length)
+        {
+            var text = lines[line - 1].Trim();
+            where += $": '{(text.Length > MaxQuotedLineLength ? text[..MaxQuotedLineLength] + "..." : text)}'";
+        }
+
+        return $"{cause.Message} ({where})";
+    }
+
+    /// <summary>
+    ///     Compiles every profile glob now, so a malformed, empty, or rooted glob is reported here,
+    ///     with the source named, instead of silently never matching.
+    /// </summary>
+    /// <param name="subject">Description of the source for messages.</param>
+    /// <exception cref="LintConfigurationException">A profile glob is empty, rooted, or malformed.</exception>
+    private void CompileProfiles(string subject)
+    {
+        foreach (var profile in Profiles)
+        {
+            try
+            {
+                profile.Compile();
+            }
+            catch (LintConfigurationException ex)
+            {
+                throw new LintConfigurationException($"Invalid profile in {subject}: {ex.Message}", SourcePath, null, null, ex);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Creates a deep, independent copy of this configuration with every profile glob compiled,
+    ///     so the copy can be shared by concurrent readers without any lazy writes.
+    /// </summary>
+    /// <returns>The copy.</returns>
+    /// <exception cref="LintConfigurationException">A profile glob is empty, rooted, or malformed.</exception>
+    internal LintConfig Snapshot()
+    {
+        var copy = new LintConfig
+        {
+            DefaultMode = DefaultMode,
+            SourcePath = SourcePath,
+            Include = [.. Include ?? []],
+            Exclude = [.. Exclude ?? []]
+        };
+
+        copy.Rules.CopyFrom(Rules ?? new RulesConfig());
+        copy.Dictionary.CopyFrom(Dictionary ?? new DictionaryConfig());
+
+        var subject = SourcePath is null ? "the lint configuration" : $"lint configuration file '{SourcePath}'";
+        foreach (var profile in Profiles ?? [])
+        {
+            try
+            {
+                copy.Profiles.Add(profile.Snapshot());
+            }
+            catch (LintConfigurationException ex)
+            {
+                throw new LintConfigurationException($"Invalid profile in {subject}: {ex.Message}", SourcePath, null, null, ex);
+            }
+        }
+
+        return copy;
     }
 
     /// <summary>
     ///     Resolves the <see cref="LintMode"/> that applies to a specific file: the first
     ///     <see cref="Profiles"/> entry (in declaration order) that both matches the file's glob
-    ///     and specifies a non-null <see cref="Profile.Mode"/> wins; profiles that only carry
-    ///     <see cref="Profile.Rules"/>/<see cref="Profile.Dictionary"/> deltas are skipped for mode
-    ///     resolution and considered separately by <see cref="ResolveRules"/>/
-    ///     <see cref="ResolveAllowedTerms"/>.
+    ///     and specifies a mode wins; profiles that only carry rule or dictionary deltas are skipped.
     /// </summary>
-    /// <param name="relativeFilePath">
-    ///     File path, relative to the same base directory the profile globs are written against
-    ///     (typically the current working directory), using forward slashes.
-    /// </param>
-    /// <returns>
-    ///     The <see cref="LintMode"/> of the first matching profile that specifies one, or
-    ///     <see cref="DefaultMode"/> when no matching profile specifies a mode.
-    /// </returns>
-    public LintMode ResolveMode(string relativeFilePath)
+    /// <param name="relativeFilePath">File path relative to the base directory the profile globs are written against, with forward slashes.</param>
+    /// <returns>The mode of the first matching profile that has one, or <see cref="DefaultMode"/>.</returns>
+    internal LintMode ResolveMode(string relativeFilePath)
     {
         foreach (var profile in Profiles)
         {
@@ -620,21 +403,12 @@ internal sealed class LintConfig
 
     /// <summary>
     ///     Resolves the effective <see cref="RulesConfig"/> for a specific file by layering every
-    ///     matching <see cref="Profiles"/> entry's <see cref="Profile.Rules"/> delta, in
-    ///     declaration order, on top of the global <see cref="Rules"/>.
+    ///     matching profile's <see cref="Profile.Rules"/> delta, in declaration order, on top of
+    ///     the global <see cref="Rules"/>; later matching profiles win for a knob both set.
     /// </summary>
-    /// <remarks>
-    ///     Unlike <see cref="ResolveMode"/> (first match wins), every matching profile contributes:
-    ///     a file can match a "procedures" profile that sets <see cref="RulesOverride.MaxWordsProcedure"/>
-    ///     and, separately, a "requirements" profile that sets
-    ///     <see cref="RulesOverride.PassiveVoice"/>, and both deltas apply together. Later matching
-    ///     profiles win over earlier ones for any single knob both set.
-    /// </remarks>
-    /// <param name="relativeFilePath">
-    ///     File path, relative to the same base directory the profile globs are written against.
-    /// </param>
+    /// <param name="relativeFilePath">File path relative to the base directory the profile globs are written against.</param>
     /// <returns>The effective rules for this file.</returns>
-    public RulesConfig ResolveRules(string relativeFilePath)
+    internal RulesConfig ResolveRules(string relativeFilePath)
     {
         var resolved = Rules;
         foreach (var profile in Profiles)
@@ -651,26 +425,17 @@ internal sealed class LintConfig
     }
 
     /// <summary>
-    ///     Resolves the additional dictionary allow/ignore terms that apply to a specific file by
-    ///     unioning every matching <see cref="Profiles"/> entry's <see cref="Profile.Dictionary"/>
-    ///     delta with the global <see cref="DictionaryConfig.Allow"/>/<see cref="DictionaryConfig.Ignore"/>
-    ///     lists.
+    ///     Resolves the dictionary allow and ignore terms that apply to a specific file by unioning
+    ///     every matching profile's delta with the global lists.
     /// </summary>
-    /// <param name="relativeFilePath">
-    ///     File path, relative to the same base directory the profile globs are written against.
-    /// </param>
-    /// <returns>
-    ///     Every term to treat as allowed for this file: the global <see cref="Dictionary"/>'s
-    ///     <see cref="DictionaryConfig.Allow"/>/<see cref="DictionaryConfig.Ignore"/> entries plus
-    ///     the <see cref="DictionaryOverride.Allow"/>/<see cref="DictionaryOverride.Ignore"/>
-    ///     entries of every matching profile, case-insensitively de-duplicated.
-    /// </returns>
-    public IReadOnlyCollection<string> ResolveAllowedTerms(string relativeFilePath)
+    /// <param name="relativeFilePath">File path relative to the base directory the profile globs are written against.</param>
+    /// <returns>Every term to treat as allowed for this file, case-insensitively de-duplicated.</returns>
+    internal IReadOnlyCollection<string> ResolveAllowedTerms(string relativeFilePath)
     {
         var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        AddTerms(allowed, Dictionary?.Allow);
-        AddTerms(allowed, Dictionary?.Ignore);
+        AddTerms(allowed, Dictionary.Allow);
+        AddTerms(allowed, Dictionary.Ignore);
 
         foreach (var profile in Profiles)
         {
@@ -687,20 +452,15 @@ internal sealed class LintConfig
     }
 
     /// <summary>
-    ///     Identifies which <see cref="Profiles"/> entries contribute phrase-scoped allowances to a
-    ///     file, so callers can cache one resolved phrase set (and anything built from it) per
-    ///     distinct key instead of per file.
+    ///     Identifies which profiles contribute phrase-scoped allowances to a file, so callers can
+    ///     cache one resolved phrase set (and anything built from it) per distinct key.
     /// </summary>
-    /// <param name="relativeFilePath">
-    ///     File path, relative to the same base directory the profile globs are written against.
-    /// </param>
+    /// <param name="relativeFilePath">File path relative to the base directory the profile globs are written against.</param>
     /// <returns>
     ///     A key such as <c>"1,4"</c> (the zero-based indexes of the matching profiles that carry
-    ///     <see cref="DictionaryOverride.AllowInPhrase"/> entries; empty when only the global list
-    ///     applies). Two files with the same key have the same
-    ///     <see cref="ResolveAllowedPhrases"/> result.
+    ///     allow-in-phrase entries; empty when only the global list applies).
     /// </returns>
-    public string ResolveAllowedPhraseKey(string relativeFilePath)
+    internal string ResolveAllowedPhraseKey(string relativeFilePath)
     {
         var indexes = new List<int>();
         for (var i = 0; i < Profiles.Count; i++)
@@ -717,23 +477,15 @@ internal sealed class LintConfig
 
     /// <summary>
     ///     Resolves the phrase-scoped dictionary allowances that apply to a specific file, unioning
-    ///     the global <see cref="DictionaryConfig.AllowInPhrase"/> list with every matching
-    ///     <see cref="Profiles"/> entry's <see cref="Profile.Dictionary"/>
-    ///     <see cref="DictionaryOverride.AllowInPhrase"/> delta.
+    ///     the global list with every matching profile's delta.
     /// </summary>
-    /// <param name="relativeFilePath">
-    ///     File path, relative to the same base directory the profile globs are written against.
-    /// </param>
-    /// <returns>
-    ///     Every phrase within which a disallowed term match should be suppressed for this file,
-    ///     case-insensitively de-duplicated. See <see cref="DictionaryConfig.AllowInPhrase"/> for
-    ///     matching semantics.
-    /// </returns>
-    public IReadOnlyCollection<string> ResolveAllowedPhrases(string relativeFilePath)
+    /// <param name="relativeFilePath">File path relative to the base directory the profile globs are written against.</param>
+    /// <returns>Every phrase within which a disallowed term match is suppressed for this file, case-insensitively de-duplicated.</returns>
+    internal IReadOnlyCollection<string> ResolveAllowedPhrases(string relativeFilePath)
     {
         var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        AddTerms(allowed, Dictionary?.AllowInPhrase);
+        AddTerms(allowed, Dictionary.AllowInPhrase);
 
         foreach (var profile in Profiles)
         {
@@ -749,21 +501,15 @@ internal sealed class LintConfig
     }
 
     /// <summary>
-    ///     Adds every term in <paramref name="terms"/> to <paramref name="target"/>, if any.
+    ///     Adds every term in <paramref name="terms"/> to <paramref name="target"/>.
     /// </summary>
     /// <param name="target">Set to add to.</param>
-    /// <param name="terms">Terms to add, or <see langword="null"/> for no-op.</param>
-    private static void AddTerms(HashSet<string> target, IEnumerable<string>? terms)
+    /// <param name="terms">Terms to add.</param>
+    private static void AddTerms(HashSet<string> target, IEnumerable<string> terms)
     {
-        if (terms is null)
-        {
-            return;
-        }
-
         foreach (var term in terms)
         {
             target.Add(term);
         }
     }
 }
-

@@ -9,8 +9,8 @@ package Ste100Mark {
     doc
     /*
      * Ste100Mark is a .NET command-line tool that lints Markdown prose against
-     * ASD-STE100-style Simplified Technical English rules. It hosts the Ste100MarkCore
-     * library, which holds the lint engine.
+     * ASD-STE100-style Simplified Technical English rules. It uses the Ste100MarkCore
+     * library, which holds the lint engine, through its public API.
      */
 
     part def Ste100MarkSystem {

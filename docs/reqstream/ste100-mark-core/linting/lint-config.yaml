@@ -1,0 +1,56 @@
+---
+# Software Unit Requirements for the LintConfig Class
+#
+# The LintConfig unit is the configuration model of the library. A caller builds it in code, or loads
+# it from a `.ste100mark.yaml` file or from YAML text. The model, its sections, and the loaders are
+# documented with this unit. The YAML schema itself is described by the Linting subsystem requirements
+# for configuration and profiles.
+
+sections:
+  - title: Ste100MarkCore Requirements
+    sections:
+      - title: Linting Subsystem Requirements
+        sections:
+          - title: LintConfig Unit Requirements
+            requirements:
+              - id: Ste100MarkCore-LintConfig-CodeModel
+                title: >-
+                  The LintConfig class shall let a caller set the file scope, the default mode, the rule
+                  tuning, the profiles, and the dictionary, glossary, and deprecated-term settings in code,
+                  with the defaults of the YAML file for every setting that the caller leaves out.
+                justification: |
+                  A host that builds its settings in code needs every setting of the file, and needs a
+                  configuration that it has not touched to behave as the default configuration does.
+                tests:
+                  - LintConfig_FromYaml_FullConfiguration_BindsEverySection
+                  - Load_FullConfigurationFile_ParsesAllSections
+                  - LintConfig_FromYaml_EmptyText_GivesDefaults
+                  - Load_MatchWordForms_DefaultsTrueAndBindsFalse
+
+              - id: Ste100MarkCore-LintConfig-YamlFile
+                title: >-
+                  The LintConfig class shall load the configuration from a YAML file path and bind every
+                  section of the file to the model.
+                justification: |
+                  A project that already has a `.ste100mark.yaml` file uses it in a host application
+                  without change. The discovery of the default file in a folder, and the resolution of
+                  relative paths against the folder of the file, are requirements of the Linter unit.
+                tests:
+                  - LintConfig_FromFile_SameTextAsFromYaml_BindsTheSameValues
+                  - Load_FullConfigurationFile_ParsesAllSections
+                  - Load_NonExistentPath_ThrowsLintConfigurationException
+
+              - id: Ste100MarkCore-LintConfig-YamlText
+                title: >-
+                  The LintConfig class shall load the configuration from YAML text with a source name for
+                  the messages, shall treat empty text as the default configuration, and shall reject a
+                  missing argument.
+                justification: |
+                  A host that keeps its settings in a database, a resource, or a request has no file, but
+                  it still needs the messages to name where the text came from. The resolution of the
+                  relative paths in the text against a base directory is a requirement of the Linter unit.
+                tests:
+                  - LintConfig_FromYaml_FullConfiguration_BindsEverySection
+                  - LintConfig_FromYaml_EmptyText_GivesDefaults
+                  - LintConfig_FromFileAndFromYaml_InvalidArguments_ThrowArgumentExceptions
+                  - LintConfig_FromYaml_MalformedText_ThrowsWithSourceNameAndPosition

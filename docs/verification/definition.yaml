@@ -24,12 +24,14 @@ input-files:
   - docs/verification/ste100-mark/utilities/path-helpers.md
   - docs/verification/ste100-mark-core.md
   - docs/verification/ste100-mark-core/linting.md
+  - docs/verification/ste100-mark-core/help.md
   - docs/verification/ots.md
   - docs/verification/ots/help-cards.md
   - docs/verification/ots/file-scope.md
   - docs/verification/ots/part-of-speech.md
   - docs/verification/ots/test-results.md
   - docs/verification/ots/yamldotnet.md
+  - docs/verification/ots/tools/apimark.md
   - docs/verification/ots/tools/buildmark.md
   - docs/verification/ots/tools/canvasnet.md
   - docs/verification/ots/tools/fileassert.md
