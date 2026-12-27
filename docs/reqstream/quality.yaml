@@ -123,8 +123,8 @@ sections:
           distributable formats and validated before release.
         justification: |
           Design, verification, review, and user-guide documentation authored in
-          Markdown must be converted into distributable formats (HTML for review,
-          PDF for archival and distribution) as part of the release pipeline, and
+          Markdown must be compiled into distributable PDF documents for archival and
+          distribution as part of the release pipeline, and
           each generated document must be validated to confirm it exists, is
           well-formed, and contains the expected content, so that a broken
           conversion step cannot silently ship incomplete or corrupt compliance
@@ -137,35 +137,20 @@ sections:
           requirement's tests.
         tags: [quality]
         children:
-          - Ste100Mark-OTS-Pandoc
-          - Ste100Mark-OTS-WeasyPrint
+          - Ste100Mark-OTS-PrintMark
           - Ste100Mark-OTS-FileAssert
-          - Ste100Mark-OTS-CanvasNet-PandocFilter
           - Ste100Mark-OTS-CanvasNet-Render
           - Ste100Mark-OTS-ApiMark
           - Ste100Mark-OTS-ApiMark-Packaging
           - Ste100Mark-OTS-ApiMark-EnforceDocs
         tests:
-          - Pandoc_BuildNotesHtml
-          - Pandoc_CodeQualityHtml
-          - Pandoc_ReviewPlanHtml
-          - Pandoc_ReviewReportHtml
-          - Pandoc_DesignHtml
-          - Pandoc_VerificationHtml
-          - Pandoc_UserGuideHtml
-          - WeasyPrint_BuildNotesPdf
-          - WeasyPrint_CodeQualityPdf
-          - WeasyPrint_ReviewPlanPdf
-          - WeasyPrint_ReviewReportPdf
-          - WeasyPrint_DesignPdf
-          - WeasyPrint_VerificationPdf
-          - WeasyPrint_UserGuidePdf
+          - PrintMark_BuildNotesPdf
+          - PrintMark_DesignPdf
           - FileAssert_Results
           - FileAssert_File
           - FileAssert_Text
           - FileAssert_Html
           - FileAssert_Pdf
-          - CanvasNetTool_PandocFilter
           - CanvasNetTool_RenderSvg
           - CanvasNetTool_RenderPng
           - CanvasNetTool_Compare

@@ -33,9 +33,9 @@ Runtime OTS items (integration and usage design):
 
 OTS tools (integration and usage design):
 
-- **ApiMark**, **BuildMark**, **CanvasNet**, **FileAssert**, **LintMark**, **Pandoc**, **ReqStream**,
+- **ApiMark**, **BuildMark**, **CanvasNet**, **FileAssert**, **LintMark**, **PrintMark**, **ReqStream**,
   **ReviewMark**, **SarifMark**, **SonarMark**, **SonarScanner**, **SysML2Tools**, **TextLint**,
-  **VersionMark**, **WeasyPrint**, **xUnit**, and **YamlLint**.
+  **VersionMark**, **xUnit**, and **YamlLint**.
 
 The following topics are out of scope:
 
