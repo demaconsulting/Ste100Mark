@@ -50,6 +50,7 @@ words:
   - Christiane
   - COMPLEXVERB
   - Crae
+  - cyclonedx
   - deenergized
   - Defence
   - DEMA
@@ -71,17 +72,23 @@ words:
   - ncipollo
   - nestings
   - netstandard
+  - newpage
   - NOAA
   - nominalized
+  - nullglob
   - OANC
   - parentheticals
   - Parentheticals
   - Passonneau
+  - pdfa
   - prenominal
+  - printmark
   - Propn
   - Sarif
   - sarif
   - SARIF
+  - sbommark
+  - sboms
   - Sensmetry
   - Setext
   - shopt
@@ -101,6 +108,7 @@ words:
   - USGS
   - utilise
   - venv
+  - Visio
   - WNDB
   - yamldotnet
   - yamlfix
