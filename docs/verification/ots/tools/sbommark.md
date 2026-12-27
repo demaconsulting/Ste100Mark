@@ -74,8 +74,8 @@ dependency report generated with `--build-dependencies` lists the build-time com
 **Scenario**: After `dotnet pack`, FileAssert checks the entries of the tool package and of the library package.
 
 **Expected**: Each package contains one `_manifest/cyclonedx_1.6/manifest.cdx.json` entry that names CycloneDX
-and the packages the package ships (for the tool, the Core library, HelpCards, TestResults, FileScope, and
-YamlDotNet; for the library, FileScope, PartOfSpeech, and YamlDotNet), and one
+and the packages the package ships (for the tool, the Core library, HelpCards, TestResults, FileScope, PartOfSpeech,
+and YamlDotNet; for the library, FileScope, HelpCards, PartOfSpeech, and YamlDotNet), and one
 `_manifest/spdx_2.3/manifest.spdx.json` entry that names SPDX-2.3.
 
 **Requirement coverage**: `Ste100Mark-OTS-SbomMark`.
