@@ -178,6 +178,17 @@ matched, so nothing changed there. These changes can affect an existing configur
 - The files appear in ordinal order of their relative paths, which can change the order in the
   `files` array of the JSON report for some names on Windows.
 
+The YAML of the configuration, dictionary, and glossary files is now read with SharpYaml. The files keep the meaning
+that they had (see "YAML Reading Rules" above), and these things changed:
+
+- The wording of the reason of a YAML syntax error comes from the new parser, and the message ends with
+  `(line L, column C)`. The line and column are the same, counted from 1.
+- A file that is nested deeper than 64 levels, or whose aliases expand to more than 100,000 nodes, is now an error with
+  a position. It used to end the run with a crash.
+- A control character is now an error, and a tab at the start of a line is now an error, as the YAML specification says.
+- `*name:` is now an alias named `name:`. Write `*name :` with a space when an alias is a key.
+- An alias inside the collection that it names is now an error when its value is read.
+
 ## Mechanical and Advisory Checks
 
 Ste100Mark reports these official mechanical checks:
@@ -333,6 +344,24 @@ Configuration fields:
 - `dictionary` - project dictionary file plus inline allow/disallow/ignore/allow-in-phrase
   lists, and a project glossary (`glossary`, `glossary-file`, `deprecated-file`,
   `glossary-mode`); see "Project Glossary" below
+
+### YAML Reading Rules
+
+The configuration file, the project dictionary files, and the glossary and deprecated-terms files are read with the same
+rules:
+
+- Only the first YAML document is read. A second document (a `---` line after the content) is an error that gives its
+  line and column.
+- A flag is `true` or `false`, and also `yes`, `no`, `on`, `off`, `y`, or `n`, in any case. A whole number can be
+  written in decimal, in binary (`0b101`), in octal (a leading `0`, so `010` is eight), or in hexadecimal (`0x1F`), and
+  can contain underscores.
+- A key that is not part of the schema is ignored. A key that is repeated gives its last value. A merge key (`<<`) is an
+  ordinary key that nothing reads.
+- A file can be nested at most 64 levels deep, and its aliases can expand to at most 100,000 nodes. A larger file is an
+  error that gives its line and column.
+- An error gives the reason, then the line and the column, counted from 1, for example `(line 3, column 5)`. A value of
+  the wrong type also gives the YAML line that holds it.
+- A control character (for example U+0001) is an error, and a tab cannot indent a line.
 
 ## Profiles
 

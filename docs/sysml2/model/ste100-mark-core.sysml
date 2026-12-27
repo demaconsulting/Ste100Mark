@@ -23,7 +23,7 @@ package Ste100MarkCore {
 
         part linting : LintingSubsystem;
         part help : HelpSubsystem;
-        part yamlDotNet : YamlDotNet;
+        part sharpYaml : SharpYaml;
         part partOfSpeech : PartOfSpeech;
         part fileScope : FileScope;
         part helpCards : HelpCards;

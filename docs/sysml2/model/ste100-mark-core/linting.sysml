@@ -4,6 +4,7 @@ package Ste100MarkCore_LintingSubsystem {
     public import Ste100MarkCore_LintConfig::*;
     public import Ste100MarkCore_LintDictionary::*;
     public import Ste100MarkCore_LintGlossary::*;
+    public import Ste100MarkCore_YamlLoader::*;
     public import Ste100MarkCore_PhraseIndex::*;
     public import Ste100MarkCore_WordFormInflector::*;
     public import Ste100MarkCore_PartOfSpeechResolver::*;
@@ -34,6 +35,7 @@ package Ste100MarkCore_LintingSubsystem {
         part lintConfig : LintConfig;
         part lintDictionary : LintDictionary;
         part lintGlossary : LintGlossary;
+        part yamlLoader : YamlLoader;
         part phraseIndex : PhraseIndex;
         part wordFormInflector : WordFormInflector;
         part partOfSpeechResolver : PartOfSpeechResolver;

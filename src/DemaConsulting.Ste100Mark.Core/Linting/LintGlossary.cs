@@ -21,8 +21,7 @@
 using System.Text.RegularExpressions;
 using DemaConsulting.FileScope;
 using DemaConsulting.PartOfSpeech;
-using YamlDotNet.Core;
-using YamlDotNet.Serialization;
+using SharpYaml;
 using PackageGlossary = DemaConsulting.PartOfSpeech.Glossary;
 using PackageGlossaryEntry = DemaConsulting.PartOfSpeech.GlossaryEntry;
 
@@ -417,16 +416,16 @@ internal sealed partial class LintGlossary
 
         try
         {
-            return new DeserializerBuilder().Build().Deserialize<Dictionary<string, object?>>(yaml) ?? [];
+            return YamlLoader.Read(yaml, root => YamlBinder.ReadMap(root, YamlBinder.ReadObjectValue)) ?? [];
         }
         catch (Exception ex) when (ex is not LintConfigurationException)
         {
-            var position = ex as YamlException ?? ex.InnerException as YamlException;
+            var position = ex is YamlException yamlFailure ? YamlLoader.PositionOf(yamlFailure.Start) : ((int Line, int Column)?)null;
             throw new LintConfigurationException(
-                $"Failed to parse glossary file '{path}': {ex.Message}",
+                $"Failed to parse glossary file '{path}': {YamlLoader.Describe(ex)}",
                 path,
-                position is null ? null : (int)position.Start.Line,
-                position is null ? null : (int)position.Start.Column,
+                position?.Line,
+                position?.Column,
                 ex);
         }
     }

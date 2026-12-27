@@ -18,9 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-using YamlDotNet.Core;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
+using SharpYaml;
 
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
@@ -257,16 +255,11 @@ public sealed class LintConfig
         string? yaml = null;
         try
         {
-            var deserializer = new DeserializerBuilder()
-                .WithNamingConvention(HyphenatedNamingConvention.Instance)
-                .IgnoreUnmatchedProperties()
-                .Build();
-
             yaml = readYaml();
 
-            // An empty or comment-only document deserializes to null; treat it as all-defaults
+            // An empty or comment-only document reads as null; treat it as all-defaults
             // rather than a null-reference failure downstream.
-            var document = deserializer.Deserialize<LintConfigYaml>(yaml) ?? new LintConfigYaml();
+            var document = YamlLoader.Read(yaml, LintConfigYaml.Read) ?? new LintConfigYaml();
             var config = document.ToModel(sourcePath);
             config.SourcePath = sourcePath;
             config.CompileProfiles(subject);
@@ -274,15 +267,17 @@ public sealed class LintConfig
         }
         catch (Exception ex) when (ex is not LintConfigurationException)
         {
-            // YamlDotNet throws its own exception hierarchy (YamlException and friends) for parse
-            // errors; wrapping gives the host a single exception type to catch for all expected
-            // configuration failures, with the position when the parser knows it.
-            var position = ex as YamlException ?? ex.InnerException as YamlException;
+            // SharpYaml throws its own exception (YamlException and its subclasses) for parse errors, and
+            // the binding of a value throws a YamlBindingException; wrapping gives the host a single
+            // exception type to catch for all expected configuration failures, with the position when the
+            // parser knows it.
+            var position = ex as YamlException;
+            (int Line, int Column)? where = position is null ? null : YamlLoader.PositionOf(position.Start);
             throw new LintConfigurationException(
-                $"Failed to parse {subject}: {DescribeFailure(ex, position, yaml)}",
+                $"Failed to parse {subject}: {DescribeFailure(ex, where, yaml)}",
                 sourcePath,
-                position is null ? null : (int)position.Start.Line,
-                position is null ? null : (int)position.Start.Column,
+                where?.Line,
+                where?.Column,
                 ex);
         }
     }
@@ -291,36 +286,33 @@ public sealed class LintConfig
     ///     Describes why configuration YAML failed to load, in a form that names the offending key and value.
     /// </summary>
     /// <remarks>
-    ///     YamlDotNet reports a value of the wrong type (an unknown enum name such as
-    ///     <c>glossary-mode: strict</c>, text where a number is expected) with the generic message
-    ///     "Exception during deserialization" and the real cause one level down. The real cause names the
-    ///     value, and the line of the YAML at the reported position names the key, so both go into the message.
-    ///     Plain YAML syntax errors already carry their position in the YamlDotNet message and are not changed.
+    ///     A value of the wrong type (an unknown enum name such as <c>glossary-mode: strict</c>, text where a
+    ///     number is expected) is reported with the reason that the conversion gave, and the line of the YAML at
+    ///     the reported position names the key, so both go into the message. Plain YAML syntax errors carry
+    ///     their position after the reason and are not changed.
     /// </remarks>
     /// <param name="failure">The exception that stopped the load.</param>
-    /// <param name="position">The YAML position of the failure, or <see langword="null"/> when it has none.</param>
+    /// <param name="position">The one-based YAML position of the failure, or <see langword="null"/> when it has none.</param>
     /// <param name="yaml">The YAML text, or <see langword="null"/> when it could not be read.</param>
     /// <returns>The description of the failure.</returns>
-    private static string DescribeFailure(Exception failure, YamlException? position, string? yaml)
+    private static string DescribeFailure(Exception failure, (int Line, int Column)? position, string? yaml)
     {
-        if (failure is not YamlException { InnerException: { } cause } || position is null)
+        if (failure is not YamlBindingException binding || position is not { } at)
         {
-            return failure.Message;
+            return YamlLoader.Describe(failure);
         }
 
-        var line = (int)position.Start.Line;
-        var column = (int)position.Start.Column;
-        var where = $"line {line}, column {column}";
+        var where = $"line {at.Line}, column {at.Column}";
 
         // Quote the line of the bad value (trimmed and bounded) so that the key is named too
         var lines = yaml?.Split('\n');
-        if (lines is not null && line >= 1 && line <= lines.Length)
+        if (lines is not null && at.Line >= 1 && at.Line <= lines.Length)
         {
-            var text = lines[line - 1].Trim();
+            var text = lines[at.Line - 1].Trim();
             where += $": '{(text.Length > MaxQuotedLineLength ? text[..MaxQuotedLineLength] + "..." : text)}'";
         }
 
-        return $"{cause.Message} ({where})";
+        return $"{binding.Reason} ({where})";
     }
 
     /// <summary>

@@ -43,13 +43,13 @@ returns true — writes `"Error: {message}"` to stderr and returns 1. Catches an
   `LintConfigurationException` (the library error for configuration, dictionary, glossary, and
   file-pattern problems), `IOException`
   (and its subclasses, such as `FileNotFoundException`), `UnauthorizedAccessException`,
-  `FormatException`, `InvalidDataException`, and YamlDotNet's `YamlException`; false otherwise.
+  `FormatException`, `InvalidDataException`, and SharpYaml's `YamlException`; false otherwise.
 - *Preconditions*: None.
 - *Postconditions*: None; the method has no side effects.
 
 The listed failures are caused by what the user supplied (arguments, files, or data), so they
 are reported as a plain error rather than as a defect. The tool parses YAML configuration and
-dictionary files with YamlDotNet, so `YamlException` is in the list; it has no network code, so
+dictionary files with SharpYaml, so `YamlException` is in the list; it has no network code, so
 no HTTP exception is listed. A new parser or network dependency adds its exceptions to this
 single list.
 

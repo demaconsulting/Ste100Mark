@@ -159,8 +159,8 @@ configuration references.
 
 ## Dependencies
 
-- **YamlDotNet**: deserializes the lint configuration, dictionary, and glossary files. See
-  *YamlDotNet*.
+- **SharpYaml**: parses the lint configuration, dictionary, and glossary files, through the `YamlLoader` unit. See
+  *SharpYaml*.
 - **DemaConsulting.PartOfSpeech**: provides the part-of-speech tagger that resolves the role of a
   dictionary term in its sentence. See *PartOfSpeech*.
 - **FileScope**: selects the files of a pattern list, matches profile globs, resolves paths against
@@ -217,8 +217,8 @@ N/A - not a safety-classified software item.
 - Thread safety: a `Linter` is immutable after it is created, and the result, option, diagnostic,
   and help types are read-only, so one instance can serve several threads. A `LintConfig` is plain
   mutable data and is not thread-safe while it is being edited.
-- Configuration format: the configuration, dictionary, and glossary files use YAML parsed through
-  the hyphenated naming convention of YamlDotNet.
+- Configuration format: the configuration, dictionary, and glossary files use YAML that the `YamlLoader` unit reads with
+  SharpYaml and binds with the kebab-case keys and the scalar rules that the files have always had.
 - File selection semantics: include, exclude, and override pattern matching uses the glob syntax
   of FileScope (`*`, `**`, `?`, and `[...]` classes, names compared ignoring case, and `!` entries
   that exclude), relative to the base directory of the call or the configuration directory. A

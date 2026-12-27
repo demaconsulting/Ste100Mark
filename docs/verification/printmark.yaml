@@ -30,7 +30,7 @@ parts:
       - ots/file-scope.md
       - ots/part-of-speech.md
       - ots/test-results.md
-      - ots/yamldotnet.md
+      - ots/sharpyaml.md
       - ots/tools/apimark.md
       - ots/tools/buildmark.md
       - ots/tools/canvasnet.md

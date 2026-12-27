@@ -13,13 +13,12 @@ provide the lint workflow that every host runs through the public API: the `ste1
 
 ### Overview
 
-The subsystem contains one orchestration unit (`Linter`), one reporting unit
-(`DiagnosticReporter`), one error unit (`LintConfigurationException`), four analysis units
-(`MarkdownProseExtractor`, `SentenceAnalyzer`, `StructuralRules`, and `DictionaryChecker`), three
-configuration/data units (`LintConfig`, `LintDictionary`, and `LintGlossary`), two part-of-speech units
-(`PartOfSpeechResolver` and `PartOfSpeechGuesser`), two rule metadata units (`RuleCodes` and
-`RuleCatalog`), and supporting value types (`Diagnostic`, `FindingDetail`, and `Severity`). Together
-they convert raw Markdown input into deterministic lint findings aligned with the tool's official
+The subsystem contains one orchestration unit (`Linter`), one reporting unit (`DiagnosticReporter`), one error unit
+(`LintConfigurationException`), four analysis units (`MarkdownProseExtractor`, `SentenceAnalyzer`, `StructuralRules`,
+and `DictionaryChecker`), three configuration/data units (`LintConfig`, `LintDictionary`, and `LintGlossary`), one YAML
+reading unit (`YamlLoader`), two part-of-speech units (`PartOfSpeechResolver` and `PartOfSpeechGuesser`), two rule
+metadata units (`RuleCodes` and `RuleCatalog`), and supporting value types (`Diagnostic`, `FindingDetail`, and
+`Severity`). Together they convert raw Markdown input into deterministic lint findings aligned with the tool's official
 STE100 rule checks and advisory heuristics.
 
 The public API of the subsystem is the part of these units that a host uses: `Linter` with
@@ -49,6 +48,9 @@ binding shapes, and the `DictionaryEvidence` and `EvidenceSuggestion` records ar
   speech) and deprecated terms, which builds the tagger glossary and the allowed-term set. The unit
   is internal; the `GlossaryEntry` type that holds an inline entry is part of the configuration
   model.
+- `YamlLoader` - the only unit that calls the SharpYaml parser: it reads the YAML text of a configuration, dictionary,
+  or glossary file into a tree of nodes under fixed limits, and its `YamlBinder` binds the nodes with the rules that
+  the files have always followed. The unit is internal.
 - `PhraseIndex` - token index over approved phrases (glossary and `allow-in-phrase`) that tells
     `DictionaryChecker`
   whether a dictionary hit lies inside an approved phrase, without a regex per phrase.
@@ -132,7 +134,7 @@ this folder: *Diagnostic Design*, *DiagnosticReporter Design*, *DictionaryChecke
 *LintConfig Design*, *LintConfigurationException Design*, *LintDictionary Design*, *LintGlossary Design*,
 *Linter Design*, *MarkdownProseExtractor Design*, *PartOfSpeechGuesser Design*, *PartOfSpeechResolver Design*,
 *PhraseIndex Design*, *RuleCatalog Design*, *RuleCodes Design*, *SentenceAnalyzer Design*, *Severity Design*,
-*StructuralRules Design*, and *WordFormInflector Design*.
+*StructuralRules Design*, *WordFormInflector Design*, and *YamlLoader Design*.
 
 > **Dictionary notice:** The embedded default dictionary in
 > `src/DemaConsulting.Ste100Mark.Core/Linting/DefaultDictionary.yaml` is a small,
@@ -157,6 +159,9 @@ flowchart TD
     LintGlossary --> LintConfigurationException
     LintGlossary --> LintDictionary
     LintGlossary --> PartOfSpeechResolver
+    LintConfig --> YamlLoader
+    LintDictionary --> YamlLoader
+    LintGlossary --> YamlLoader
     Linter --> MarkdownProseExtractor
     MarkdownProseExtractor --> SentenceAnalyzer
     MarkdownProseExtractor --> DictionaryChecker
@@ -268,7 +273,7 @@ sequence of the construction phase, which runs once for each linter, is:
 
 1. `LintConfig.Snapshot` makes a deep copy of the configuration and compiles every profile glob, so
    an invalid glob is reported when the linter is created. The caller keeps no way to change the copy.
-   `LintConfig.FromFile` and `LintConfig.FromYaml` have already deserialized the YAML into the
+   `LintConfig.FromFile` and `LintConfig.FromYaml` have already read the YAML into the
    internal YAML binding shapes and mapped them to the public model, so that the YAML and the code
    routes meet in one model.
 2. When `dictionary.enabled` is not `false`, `LintGlossary.Load` reads the project glossary and the

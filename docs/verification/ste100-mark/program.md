@@ -90,7 +90,7 @@ handled without re-throwing. This scenario is tested by
 with an `ArgumentException`, `InvalidOperationException`, the `LintConfigurationException` of the
 library, `IOException`,
 `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`,
-`FormatException`, `InvalidDataException`, and YamlDotNet's `YamlException`; it returns true for
+`FormatException`, `InvalidDataException`, and SharpYaml's `YamlException`; it returns true for
 each. This verifies only the classification: these types take the expected-error catch of
 `Program.Main`, whose report and exit code are verified end to end by the two `Program_Main_*`
 error scenarios. This scenario is tested by

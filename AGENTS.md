@@ -10,7 +10,7 @@
   engine is the separate `DemaConsulting.Ste100Mark.Core` library, which the tool references and which is also a
   public, documented NuGet package for callers that lint Markdown in process.
 - **languages**: C#
-- **technologies**: .NET 10/11, YamlDotNet, DemaConsulting.PartOfSpeech,
+- **technologies**: .NET 10/11, SharpYaml, DemaConsulting.PartOfSpeech,
   DemaConsulting.FileScope, xUnit, PrintMark, SbomMark
 - **packages**: `DemaConsulting.Ste100Mark` → `ste100mark` (the tool) and `DemaConsulting.Ste100Mark.Core` (the lint
   engine as a public library, with the API reference that ApiMark generates packed under `api/`). Both packages are

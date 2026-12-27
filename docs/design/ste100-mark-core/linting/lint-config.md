@@ -143,12 +143,12 @@ files it matches.
 - `SourcePath`: `string?` - internal; the path or name that the configuration was loaded from, used in
   messages and to label inline glossary entries; `null` when it was built in code.
 
-**YAML binding shapes**: the internal classes `LintConfigYaml`, `ProfileYaml`,
-`DictionaryOverrideYaml`, `DictionaryConfigYaml`, and `DictionarySenseYaml` in `LintConfigYaml.cs`.
-YamlDotNet fills them by reflection, and `ToModel` and `CopyTo` map them into the public model. They
-are separate from the public model so that the public types have typed members and documented
-defaults, while the YAML keys stay as they were. `DictionarySenseYaml` is also the binding shape of
-the dictionary files that `LintDictionary` reads.
+**YAML binding shapes**: the internal classes `LintConfigYaml`, `ProfileYaml`, `DictionaryOverrideYaml`,
+`DictionaryConfigYaml`, and `DictionarySenseYaml` in `LintConfigYaml.cs`. Each has a `Read` method that binds its keys
+from the nodes of the `YamlLoader` unit through `YamlBinder`, and `ToModel` and `CopyTo` map them into the public model.
+They are separate from the public model so that the public types have typed members and documented defaults, while the
+YAML keys stay as they were. `DictionarySenseYaml` is also the binding shape of the dictionary files that
+`LintDictionary` reads.
 
 #### Key Methods
 
@@ -169,12 +169,12 @@ the dictionary files that `LintDictionary` reads.
 - *Preconditions*: `yaml` is not null.
 - *Postconditions*: An empty string gives the defaults. No file is read.
 
-`Load` is the internal common path: it treats a `null` path as "no configuration file resolved" and
-returns the defaults, throws when the file does not exist, and otherwise calls the parser. The parser
-uses YamlDotNet with the hyphenated naming convention and `IgnoreUnmatchedProperties`, deserializes into
-`LintConfigYaml`, maps it into the public model with `ToModel`, and then compiles every profile glob, so
-that a malformed, empty, or rooted glob is reported when the configuration is loaded with the source
-named, and is not a profile that silently never matches.
+`Load` is the internal common path: it treats a `null` path as "no configuration file resolved" and returns the
+defaults, throws when the file does not exist, and otherwise calls the parser. The parser reads the text with
+`YamlLoader.Read` into `LintConfigYaml` (kebab-case keys, a key that no property has is ignored, and the scalar rules of
+the *YamlLoader* unit), maps it into the public model with `ToModel`, and then compiles every profile glob, so that a
+malformed, empty, or rooted glob is reported when the configuration is loaded with the source named, and is not a
+profile that silently never matches.
 
 **Snapshot**: Creates a deep, independent copy of the configuration, internal.
 
@@ -249,22 +249,22 @@ profile, so each glob is evaluated independently.
 
 `FromFile` and `FromYaml` raise `LintConfigurationException` when the file does not exist, cannot be read, is not valid
 YAML, has a value of the wrong type (including a glossary key of the wrong shape when the dictionary check is enabled),
-or has an invalid profile glob. The parser wraps every YamlDotNet failure, so a host has one exception type to catch. A
-YAML parse error carries the path or source name, the line, and the column in `FilePath`, `Line`, and `Column`; the
-message names the file or the source. A value of the wrong type (an unknown enum name such as `glossary-mode: strict`,
-or text where a number is expected) is reported by YamlDotNet with only the generic text "Exception during
-deserialization"; the parser replaces that text with the real cause, which names the value, and adds the line and column
-and the trimmed text of that YAML line, which names the key. The message keeps the prefix
-`Failed to parse lint configuration` and the source. `FromFile` and `FromYaml` reject a null or empty argument with
-`ArgumentNullException` or `ArgumentException`. The `Resolve*` methods and `Matches` raise the same
-`LintConfigurationException` for an invalid profile glob when a configuration was never snapshotted, and
-`ArgumentNullException` propagates for a null path. A `LintConfig` is plain mutable data and is not thread-safe while it
-is edited.
+or has an invalid profile glob. The parser wraps every YAML failure, so a host has one exception type to catch. A YAML
+parse error carries the path or source name, the line, and the column in `FilePath`, `Line`, and `Column`; the message
+names the file or the source. A value of the wrong type (an unknown enum name such as `glossary-mode: strict`, or text
+where a number is expected) is reported with the reason that the conversion gives, which names the value, followed by
+the line and column and the trimmed text of that YAML line, which names the key. A syntax error, a second YAML document,
+a nesting deeper than 64 levels, and aliases that expand to more than 100,000 nodes are reported with their reason
+followed by `(line L, column C)`. The message keeps the prefix `Failed to parse lint configuration` and the source.
+`FromFile` and `FromYaml` reject a null or empty argument with `ArgumentNullException` or `ArgumentException`. The
+`Resolve*` methods and `Matches` raise the same `LintConfigurationException` for an invalid profile glob when a
+configuration was never snapshotted, and `ArgumentNullException` propagates for a null path. A `LintConfig` is plain
+mutable data and is not thread-safe while it is edited.
 
 #### Dependencies
 
 - **LintConfigurationException** - the exception type for every configuration problem.
-- **YamlDotNet** - `DeserializerBuilder`, `HyphenatedNamingConvention`, and YAML binding.
+- **YamlLoader** - reads the YAML text into nodes and binds them, and gives the failures their one-based position.
 - **FileScope** (OTS) - `GlobPattern` for the profile glob match, and `FsPath.Classify` to refuse a
   rooted glob; see *FileScope*.
 - **LintGlossary** - parses the inline glossary entries of the YAML into the public entry form.

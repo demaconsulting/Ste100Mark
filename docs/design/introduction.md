@@ -29,7 +29,7 @@ Local items:
 Runtime OTS items (integration and usage design):
 
 - **FileScope**, **HelpCards**, **PartOfSpeech**, **TestResults**, and
-  **YamlDotNet**.
+  **SharpYaml**.
 
 OTS tools (integration and usage design):
 
@@ -54,8 +54,8 @@ precedence. The model has two systems: Ste100Mark, the command-line tool, and St
 lint engine library that the tool uses in process and that is also published as its own package. The
 model captures the shipped runtime
 composition, including the runtime OTS items. `docs/sysml2/model/ots.sysml` holds the OTS part
-definitions (YamlDotNet, PartOfSpeech, FileScope, HelpCards, and TestResults), and the system model
-files hold the part usages: in `ste100-mark-core.sysml`, YamlDotNet, PartOfSpeech, FileScope, and
+definitions (SharpYaml, PartOfSpeech, FileScope, HelpCards, and TestResults), and the system model
+files hold the part usages: in `ste100-mark-core.sysml`, SharpYaml, PartOfSpeech, FileScope, and
 HelpCards (its help source) are parts of Ste100MarkCore, and in `ste100-mark.sysml`, HelpCards (its
 help command) and TestResults are parts of Ste100Mark. The OTS tools that build,
 test, and document the tool and the library never ship; they are parts of the `Toolchain` in
@@ -73,7 +73,7 @@ the help cards that the tool composes with its own cards for the `help` command.
 ![Ste100Mark architecture: the ste100mark Program entry point runs the Cli subsystem, the Linting
 subsystem (configuration, prose extraction, rules, and reporting) turns Markdown files and an optional
 .ste100mark.yaml into text or JSON findings, an exit code, and the rule catalog, SelfTest writes TRX or
-JUnit results, and Utilities supports them, built on YamlDotNet, PartOfSpeech, and
+JUnit results, and Utilities supports them, built on SharpYaml, PartOfSpeech, and
 FileScope](architecture.svg)
 
 ## Folder Layout
@@ -89,7 +89,8 @@ FileScope](architecture.svg)
     NuGet package
     - **Linting/** - Markdown linting subsystem and the public API, with the embedded default dictionary:
       `Linter.cs`, `LinterOptions.cs`, `LintResult.cs`, `LintConfig.cs`, `LintConfigSections.cs`,
-      `LintConfigYaml.cs` (the internal YAML model), `LintConfigurationException.cs`, `DiagnosticReporter.cs`,
+      `LintConfigYaml.cs` (the internal YAML model), `YamlLoader.cs` and `YamlBinder.cs` (the YAML reader),
+      `LintConfigurationException.cs`, `DiagnosticReporter.cs`,
       `ReportOptions.cs`, `OutputFormat.cs`, `RuleCatalog.cs`, `RuleCodes.cs`, the engine units, and
       `NamespaceDoc.cs` (the text of the namespace page of the API reference)
     - **Help/** - help subsystem: `Ste100MarkHelp.cs`, `HelpTags.cs`, `NamespaceDoc.cs`, and the library help

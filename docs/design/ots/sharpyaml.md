@@ -1,0 +1,38 @@
+## SharpYaml
+
+This document describes the integration and usage design for the `SharpYaml` OTS software item.
+
+### Purpose
+
+SharpYaml is chosen as the YAML parsing library for the project. It parses `.ste100mark.yaml` lint configuration
+files and project dictionary and glossary files, and the embedded default dictionary, for the `Linting` subsystem.
+
+### Features Used
+
+- `Parser.CreateParser(TextReader, int maxDepth)` - the parser of a YAML text, with the nesting limit given
+  explicitly (the `YamlLoader` constant of 64 levels, not the default of the library)
+- The parsing events `DocumentStart`, `Scalar` (text, style, tag, anchor), `SequenceStart`, `SequenceEnd`,
+  `MappingStart`, `MappingEnd`, and `AnchorAlias`, each with a zero-based start `Mark`. `AnchorAlias` is not a
+  `NodeEvent`, so the loader handles it on its own.
+- `YamlException` and its subclasses, with `Reason`, `Start`, and `End`, for syntax errors and for the failures
+  that the loader and the binders raise themselves
+
+### Integration Pattern
+
+SharpYaml is consumed as a NuGet package reference in the Ste100MarkCore library project, with an exact version
+pin, so it is also a dependency of the library package, although no SharpYaml type is part of the public API of
+the library. The tool project reaches `YamlException` through the project reference to the library.
+
+Only the `YamlLoader` unit calls the parser. It reads the events of the first document into its own tree of scalar,
+sequence, and mapping nodes, with the raw text of every scalar, and `YamlBinder` turns the nodes into the values of
+the configuration, so the rules for flags, numbers, names, null spellings, repeated keys, merge keys, and tags are
+the rules that the configuration has always had and do not depend on the library version. The typed deserializer
+of SharpYaml is not used, because its YAML 1.2 rules differ from those rules. The library is used for one-shot
+parsing of a string; no global initialization, shared state, or disposal is required. SharpYaml counts lines and
+columns from zero; `YamlLoader.PositionOf` converts a position to the one-based line and column of a diagnostic in
+one place. Failures are caught locally and wrapped in `LintConfigurationException`, with the file and the line and
+column when they are known, so a host sees one documented exception type for configuration problems.
+
+The reference is an exact pin, because SharpYaml 3.x changes behavior between minor releases (the nesting limit,
+merge keys, flow indentation). A change of the version is a deliberate change that updates this document, the OTS
+requirements, and the verification evidence together.

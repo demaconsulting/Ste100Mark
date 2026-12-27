@@ -89,7 +89,7 @@ and it does not fail a later lint call. A glossary is not loaded when `dictionar
 - **LintConfig** (`DictionaryConfig`) - the configuration values.
 - **LintConfigurationException** - the exception type for every glossary problem.
 - **LintDictionary** - the effective dictionary for conflict checks.
-- **YamlDotNet** (OTS) - parses glossary files.
+- **YamlLoader** - reads glossary files.
 - **FileScope** (OTS) - resolves globs and literal paths; see *FileScope*.
 - **PartOfSpeech** (OTS) - the `Glossary` type.
 

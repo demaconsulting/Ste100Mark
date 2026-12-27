@@ -20,7 +20,7 @@ package Ste100MarkCore_LintConfig {
 
     // LintConfig binds YAML into configuration, resolves profile globs, configures advisory rule
     // severity, and raises LintConfigurationException for an invalid file or glob.
-    dependency LintConfig to OtsDependencies::YamlDotNet;
+    dependency LintConfig to OtsDependencies::SharpYaml;
     dependency LintConfig to OtsDependencies::FileScope;
     dependency LintConfig to Severity;
     dependency LintConfig to LintConfigurationException;

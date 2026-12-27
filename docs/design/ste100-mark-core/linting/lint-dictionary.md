@@ -123,7 +123,7 @@ path). `LintGlossary.ValidateAgainst` uses it to name the conflicting source.
 when a configured project dictionary file does not exist, when the dictionary file path is not
 valid (FileScope throws a `PathException`, which `Load` reports as a `LintConfigurationException`
 that names the path), when a sense uses the resolver-only part of speech `Determiner`, or when
-YamlDotNet cannot parse a dictionary source. `TryGetEntry` delegates to the underlying dictionary and
+the YAML of a dictionary source cannot be read. `TryGetEntry` delegates to the underlying dictionary and
 propagates `ArgumentNullException` for a null key. The class performs file and resource I/O only during
 loading; once constructed, lookups are in-memory only and the dictionary is immutable, so one instance
 can serve several threads.
@@ -132,7 +132,7 @@ can serve several threads.
 
 - **LintConfig** - supplies `DictionaryConfig` settings.
 - **LintConfigurationException** - the exception type for every load problem.
-- **YamlDotNet** - deserializes the dictionary YAML schema.
+- **YamlLoader** - reads the dictionary YAML schema.
 - **FileScope** (OTS) - `FsPath.Resolve` resolves the project dictionary file path; see *FileScope*.
 - **.NET BCL** - uses `File`, `Path`, `StreamReader`, and assembly manifest-resource APIs.
 - **DictionaryChecker** - consumes the merged entries during lint evaluation.

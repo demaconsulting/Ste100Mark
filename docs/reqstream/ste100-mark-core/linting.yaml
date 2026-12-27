@@ -655,7 +655,11 @@ sections:
               severity, and vocabulary policy without recompiling the tool. YAML configuration
               provides a human-editable, repository-local contract for those settings.
             children:
-              - Ste100Mark-OTS-YamlDotNet
+              - Ste100Mark-OTS-SharpYaml
+              - Ste100MarkCore-YamlLoader-Tree
+              - Ste100MarkCore-YamlLoader-Binding
+              - Ste100MarkCore-YamlLoader-Limits
+              - Ste100MarkCore-YamlLoader-Failures
             tests:
               - Load_NullPath_ReturnsDefaultConfiguration
               - Load_NonExistentPath_ThrowsLintConfigurationException

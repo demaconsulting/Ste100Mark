@@ -697,4 +697,143 @@ public class LintConfigTests
         // Act / Assert
         Assert.Throws<LintConfigurationException>(() => DictionaryConfig.NormalizePathList(mapping, "glossary-file"));
     }
+
+    /// <summary>
+    ///     Test that the spellings that the configuration has always accepted for flags and numbers still are:
+    ///     yes, no, on, and off, an octal number with a leading zero, a hexadecimal and a binary number, and
+    ///     underscores.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_LegacyScalarSpellings_AreAccepted()
+    {
+        // Act
+        var config = LintConfig.FromYaml(
+            "rules:\n  allow-semicolons: yes\n  allow-contractions: Off\n  max-words-procedure: 010\n" +
+            "  max-words-descriptive: 0x1F\n  max-sentences-paragraph: 1_0\ndictionary:\n  enabled: no\n  use-embedded: on\n");
+
+        // Assert
+        Assert.True(config.Rules.AllowSemicolons);
+        Assert.False(config.Rules.AllowContractions);
+        Assert.Equal(8, config.Rules.MaxWordsProcedure);
+        Assert.Equal(31, config.Rules.MaxWordsDescriptive);
+        Assert.Equal(10, config.Rules.MaxSentencesParagraph);
+        Assert.False(config.Dictionary.Enabled);
+        Assert.True(config.Dictionary.UseEmbedded);
+    }
+
+    /// <summary>
+    ///     Test that a key that is repeated gives the last value, and a merge key is not applied.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_RepeatedKeyAndMergeKey_LastValueWinsAndNothingIsMerged()
+    {
+        // Act
+        var config = LintConfig.FromYaml(
+            "shared: &s\n  max-words-procedure: 5\nrules:\n  <<: *s\n  max-words-descriptive: 30\n  max-words-descriptive: 31\n");
+
+        // Assert: the repeated key gives the last value and the merge key adds nothing
+        Assert.Equal(31, config.Rules.MaxWordsDescriptive);
+        Assert.Equal(20, config.Rules.MaxWordsProcedure);
+    }
+
+    /// <summary>
+    ///     Test that a key that the configuration does not know is ignored, even when its value is an alias with no
+    ///     anchor.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_UnknownKey_IsIgnored()
+    {
+        // Act
+        var config = LintConfig.FromYaml("future-key: *nothing\ninclude: [a.md]\n");
+
+        // Assert
+        Assert.Equal(["a.md"], config.Include);
+    }
+
+    /// <summary>
+    ///     Test that a configuration of more than one YAML document is refused, with the position of the second.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_SecondDocument_ThrowsWithPosition()
+    {
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() =>
+            LintConfig.FromYaml("include: [a.md]\n---\ninclude: [b.md]\n", "docs.yaml"));
+
+        // Assert
+        Assert.Equal(2, ex.Line);
+        Assert.Equal(1, ex.Column);
+        Assert.Contains("more than one document", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a syntax error gives the reason and the one-based position in the message and in the exception.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_SyntaxError_MessageHasReasonAndOneBasedPosition()
+    {
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.FromYaml("include: [a.md\nexclude: x\n"));
+
+        // Assert: the message ends with the line and column that the exception carries
+        Assert.NotNull(ex.Line);
+        Assert.NotNull(ex.Column);
+        Assert.StartsWith("Failed to parse lint configuration YAML text: ", ex.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"(line {ex.Line}, column {ex.Column})", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a value of the wrong type is reported before a syntax error that comes later in the text.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_BadValueBeforeSyntaxError_ReportsTheBadValue()
+    {
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() =>
+            LintConfig.FromYaml("rules:\n  max-words-procedure: many\n  passive-voice: [\n"));
+
+        // Assert
+        Assert.Equal(2, ex.Line);
+        Assert.Contains("max-words-procedure: many", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a configuration nested deeper than the fixed limit is refused with a position and does not
+    ///     end the process.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_TooDeeplyNested_ThrowsWithPosition()
+    {
+        // Arrange: a hostile depth that would overflow the stack of a recursive reader
+        var yaml = "include: " + new string('[', 100_000) + new string(']', 100_000);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.FromYaml(yaml));
+
+        // Assert
+        Assert.NotNull(ex.Line);
+        Assert.NotNull(ex.Column);
+    }
+
+    /// <summary>
+    ///     Test that aliases that expand to more nodes than the fixed limit are refused with a position.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_AliasBomb_ThrowsWithPosition()
+    {
+        // Arrange: each list holds ten references to the list before it
+        var yaml = new System.Text.StringBuilder("a0: &a0 [x]\n");
+        for (var level = 1; level <= 7; level++)
+        {
+            var references = string.Join(", ", Enumerable.Repeat($"*a{level - 1}", 10));
+            yaml.Append(System.Globalization.CultureInfo.InvariantCulture, $"a{level}: &a{level} [{references}]\n");
+        }
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.FromYaml(yaml.ToString()));
+
+        // Assert
+        Assert.NotNull(ex.Line);
+        Assert.Contains("expand to more than 100,000 nodes", ex.Message, StringComparison.Ordinal);
+    }
 }

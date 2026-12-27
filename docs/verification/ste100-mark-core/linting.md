@@ -4,7 +4,7 @@
 
 The `Linting` subsystem is verified by a combination of unit tests and system-level tests of the
 library. The unit tests exercise `MarkdownProseExtractor`, `SentenceAnalyzer`, `StructuralRules`,
-`LintConfig`, `LintDictionary`, `LintGlossary`, `WordFormInflector`, `PartOfSpeechResolver`,
+`LintConfig`, `LintDictionary`, `LintGlossary`, `YamlLoader`, `WordFormInflector`, `PartOfSpeechResolver`,
 `PartOfSpeechGuesser`, `PhraseIndex`, `DictionaryChecker`, `DiagnosticReporter`, `LintResult`, and
 `Linter` directly with controlled inputs. The engine units are `internal`, and the test assembly
 reaches them through `InternalsVisibleTo`; the public classes are tested through their public members.
@@ -950,3 +950,64 @@ only and do not time the calls. This scenario is tested by
 `Linter_Options_ReflectsEffectiveOptionsAndIsNotTheCallersInstance`,
 `Linter_Lint_SharedAcrossThreads_GivesSameResultsAsSequentialRun`, and
 `Linter_LintFiles_SharedAcrossThreads_GivesSameResultsAsSequentialRun`.
+
+**Ste100MarkCore-YamlLoader-Tree**: The `YamlLoader` unit reads the first document of a text into a tree. An empty
+text and a comment-only text have no root, a marker with no content is an empty plain scalar that reads as null, and
+a null text is refused. A mapping keeps its pairs in order, with the raw text of each scalar and its start position,
+and the position is turned into a one-based line and column in one place. A key that is repeated stays in the
+mapping and the last value wins when it is bound, a merge key is an ordinary key that nothing reads, and an alias
+shares the node of its anchor. An alias with no anchor before it, and an alias inside the collection it names, fail
+when a reader uses them, and are no error in a key that nothing reads. The same rules are checked through
+`LintConfig`. This scenario is tested by `Load_EmptyText_HasNoRootAndNoFailure`,
+`Load_CommentOnlyText_HasNoRoot`, `Load_MarkerOnly_IsEmptyPlainScalarThatReadsAsNull`,
+`Load_NullText_ThrowsArgumentNullException`, `Load_Mapping_KeepsPairsInOrderWithMarks`,
+`PositionOf_ZeroBasedMark_GivesOneBasedLineAndColumn`, `Load_RepeatedKey_KeepsBothPairsAndTheLastValueWins`,
+`Load_MergeKey_IsAnOrdinaryKey`, `Load_AnchorAndAlias_ShareTheAnchoredNode`,
+`Load_AliasWithoutAnchor_FailsWhenAReaderUsesIt`, `Load_AliasWithoutAnchorInIgnoredKey_IsNotAnError`,
+`Load_AliasInsideItsOwnCollection_FailsWhenAReaderUsesIt`,
+`LintConfig_FromYaml_RepeatedKeyAndMergeKey_LastValueWinsAndNothingIsMerged`, and
+`LintConfig_FromYaml_UnknownKey_IsIgnored`.
+
+**Ste100MarkCore-YamlLoader-Binding**: The binders apply the rules that the configuration files have always had. A
+plain empty, tilde, or null scalar is null, and a quoted scalar is not. A flag is true, false, yes, no, on, off, y, or
+n in either case, and a flag that is tagged as text is strict. A number may have a sign, underscores, or a binary,
+octal, hexadecimal, or sexagesimal notation, and a text that is not a number fails with the message of the
+conversion at the position of the value. The name of an enumeration member is read without regard to case. A null or
+a mapping where a flag, a number, or a name belongs gives the default. A text keeps the text of every scalar, a key
+that is a sequence fails, and a key that is a null spelling keeps its text. A value of no known type keeps its
+scalars as text, unless its tag says that it is a number, a flag, or a time, and a tag that is not accepted fails at
+the value, where the type is known or not, except that a mapping of no known type may be tagged as a map. A
+configuration that uses the older spellings (yes, no, on, off, a leading zero, a hexadecimal number, and
+underscores) loads. This scenario is tested by `IsNull_NullSpellings_AreNull`,
+`IsNull_QuotedOrOtherSpelling_IsNotNull`, `ReadBool_Spelling_GivesTheFlag`, `ReadBool_QuotedText_IsReadLikeUnquoted`,
+`ReadBool_NotAFlag_FailsAtTheValue`, `ReadBool_TaggedAsText_IsStrict`,
+`ReadValueTypes_NullOrMapping_GiveTheDefault`, `ReadInt_Spelling_GivesTheNumber`,
+`ReadInt_NotAWholeNumber_FailsAtTheValue`, `ReadInt_TaggedNull_GivesZero`,
+`ReadIntOrNull_NullAndNumber_GiveNullAndNumber`, `ReadEnum_Name_GivesTheMember`,
+`ReadEnum_UnknownName_FailsAtTheValue`, `ReadString_ScalarsOfEveryStyle_KeepTheirText`,
+`ReadString_SequenceOrMapping_FailsAtTheValue`, `ReadObject_UnknownAndRepeatedKeys_AreIgnoredAndTheLastValueWins`,
+`ReadMap_KeyIsASequence_FailsAtTheKey`, `ReadMap_NullSpellingKey_KeepsItsText`,
+`ReadStringList_NullItem_StaysNullAndScalarFails`, `ReadObjectValue_NoKnownType_KeepsScalarsAsText`,
+`ReadObjectValue_TaggedScalars_AreReadAsTheirType`, `Read_UnacceptedTag_FailsAtTheValue`,
+`Read_MapTag_IsAcceptedOnlyWhereTheTypeIsNotKnown`, and `LintConfig_FromYaml_LegacyScalarSpellings_AreAccepted`.
+
+**Ste100MarkCore-YamlLoader-Limits**: A text nested to 64 levels loads, and a text nested one hundred thousand levels
+deep is a failure with a position and does not end the process. A text whose aliases expand to millions of nodes is a
+failure at the alias that crosses 100,000 nodes, and a text with a few small aliases loads. The same limits apply to
+a configuration that is loaded through `LintConfig`. This scenario is tested by
+`Load_NestingOfSixtyFourLevels_Loads`, `Load_NestingBeyondSixtyFourLevels_FailsWithPosition`,
+`Load_AliasExpansionBeyondTheLimit_FailsWithPosition`, `Load_AliasExpansionWithinTheLimit_Loads`,
+`LintConfig_FromYaml_TooDeeplyNested_ThrowsWithPosition`, and `LintConfig_FromYaml_AliasBomb_ThrowsWithPosition`.
+
+**Ste100MarkCore-YamlLoader-Failures**: A second document is a failure at the start of the second document, after the
+first document is read, and a value of the first document that cannot be bound is reported before it. A syntax error
+carries its position, a value that cannot be bound and that comes before a syntax error is reported before it, and a
+syntax error inside a list is raised after the items before it are bound. A failure is described by its reason and its
+one-based line and column, and another exception by its message. A configuration with a syntax error gives a message
+that ends with the line and the column that the exception carries. This scenario is tested by
+`Load_SecondDocument_IsAFailureAtTheSecondDocument`, `Read_BadValueBeforeSecondDocument_RaisesTheBadValueFirst`,
+`Load_SyntaxError_FailureCarriesPosition`, `Read_BadValueBeforeSyntaxError_RaisesTheBadValueFirst`,
+`Read_SyntaxErrorInsideList_RaisedAfterTheItemsBeforeIt`, `Describe_YamlException_GivesReasonAndOneBasedPosition`,
+`Describe_OtherException_GivesTheMessage`, `LintConfig_FromYaml_SecondDocument_ThrowsWithPosition`,
+`LintConfig_FromYaml_SyntaxError_MessageHasReasonAndOneBasedPosition`, and
+`LintConfig_FromYaml_BadValueBeforeSyntaxError_ReportsTheBadValue`.

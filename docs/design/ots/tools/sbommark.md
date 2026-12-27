@@ -7,7 +7,7 @@ packages of the repository, the tool package and the Core library package, their
 (SBOM): a CycloneDX 1.6 and an SPDX 2.3 document that describe the package, the components it contains, and the
 files it ships. Consumers of a package can use them to inventory its dependencies and match them against
 vulnerability data. The library package ships the packages it references (FileScope, HelpCards, PartOfSpeech with
-its embedded data sets, and YamlDotNet); the tool package ships the same through its project reference to the
+its embedded data sets, and SharpYaml); the tool package ships the same through its project reference to the
 library, plus TestResults. The build-time packages are listed only as components that do not ship.
 
 ### Features Used

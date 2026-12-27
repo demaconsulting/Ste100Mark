@@ -22,6 +22,6 @@ package Ste100MarkCore_LintDictionary {
     // YAML dictionary files it deserializes, and resolves the dictionary file path with FileScope.
     dependency LintDictionary to LintConfig;
     dependency LintDictionary to LintConfigurationException;
-    dependency LintDictionary to OtsDependencies::YamlDotNet;
+    dependency LintDictionary to OtsDependencies::SharpYaml;
     dependency LintDictionary to OtsDependencies::FileScope;
 }
