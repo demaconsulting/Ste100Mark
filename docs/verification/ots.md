@@ -21,7 +21,7 @@ Internal OTS design is out of scope; only integration and usage evidence is docu
 - HelpCards (*help-cards.md*) — help library for the tool and the library
 - PartOfSpeech (*part-of-speech.md*) — part-of-speech tagging library
 - TestResults (*test-results.md*) — test results library
-- YamlDotNet (*yamldotnet.md*) — YAML parsing library
+- SharpYaml (*sharpyaml.md*) — YAML parsing library
 
 ## OTS Tools
 

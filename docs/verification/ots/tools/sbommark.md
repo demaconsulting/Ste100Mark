@@ -75,7 +75,7 @@ dependency report generated with `--build-dependencies` lists the build-time com
 
 **Expected**: Each package contains one `_manifest/cyclonedx_1.6/manifest.cdx.json` entry that names CycloneDX
 and the packages the package ships (for the tool, the Core library, HelpCards, TestResults, FileScope, PartOfSpeech,
-and YamlDotNet; for the library, FileScope, HelpCards, PartOfSpeech, and YamlDotNet), and one
+and SharpYaml; for the library, FileScope, HelpCards, PartOfSpeech, and SharpYaml), and one
 `_manifest/spdx_2.3/manifest.spdx.json` entry that names SPDX-2.3.
 
 **Requirement coverage**: `Ste100Mark-OTS-SbomMark`.

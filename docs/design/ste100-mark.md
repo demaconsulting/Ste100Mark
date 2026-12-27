@@ -205,9 +205,9 @@ the tool.
 - **Ste100MarkCore** (system): the lint engine library. `Program` calls its `Linter`,
   `DiagnosticReporter`, and `RuleCatalog` units, `Context` uses its `OutputFormat` enum, and
   `HelpCommand` composes its `Ste100MarkHelp` help source. The tool uses only the public API of the
-  library. The library brings the runtime OTS items YamlDotNet, PartOfSpeech, FileScope, and
+  library. The library brings the runtime OTS items SharpYaml, PartOfSpeech, FileScope, and
   HelpCards; the tool references only the `YamlException` type of
-  YamlDotNet, in `Program.IsExpectedError`, through the package reference that the library
+  SharpYaml, in `Program.IsExpectedError`, through the package reference that the library
   provides. See *Ste100MarkCore*.
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
   accumulating self-validation results, and `TrxSerializer` and `JUnitSerializer`
@@ -273,8 +273,8 @@ N/A - not a safety-classified software item.
 - Output folders: every output file path (log file and results file) is passed to
   `PathHelpers.CreateParentDirectory` before the file is written, so a missing folder is created
   the same way for every output.
-- Configuration format: lint configuration and project dictionary files use YAML parsed through
-  YamlDotNet's hyphenated naming convention.
+- Configuration format: lint configuration and project dictionary files use YAML read by the library with SharpYaml,
+  with kebab-case keys.
 - File selection semantics: include, exclude, and override pattern matching uses the glob syntax
   of FileScope, relative to the current working directory or configuration directory, as
   applicable; the tool passes the glob arguments to the library unchanged.

@@ -68,7 +68,10 @@
          Its FileScopeBannedApis analyzer option is intentionally not enabled, because this library uses System.IO widely. -->
     <PackageReference Include="DemaConsulting.FileScope" Version="[0.2.1,0.3.0)" />
     <PackageReference Include="DemaConsulting.PartOfSpeech" Version="0.1.1" />
-    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+    <!-- SharpYaml 3.x changes behavior between minor releases (nesting limit, merge keys, flow indentation): the
+         reference is an exact pin and is bumped deliberately, in the same change as its OTS requirements, design,
+         and verification evidence. -->
+    <PackageReference Include="SharpYaml" Version="[3.19.1]" />
   </ItemGroup>
 
   <!-- Embedded Resources -->

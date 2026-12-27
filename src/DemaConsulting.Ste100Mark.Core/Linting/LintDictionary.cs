@@ -19,9 +19,7 @@
 // SOFTWARE.
 
 using DemaConsulting.FileScope;
-using YamlDotNet.Core;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
+using SharpYaml;
 
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
@@ -410,13 +408,7 @@ internal sealed class LintDictionary
     {
         try
         {
-            var deserializer = new DeserializerBuilder()
-                .WithNamingConvention(HyphenatedNamingConvention.Instance)
-                .IgnoreUnmatchedProperties()
-                .Build();
-
-            var raw = deserializer.Deserialize<Dictionary<string, List<DictionarySenseYaml>>>(yaml)
-                      ?? [];
+            var raw = YamlLoader.Read(yaml, root => YamlBinder.ReadMap(root, DictionarySenseYaml.ReadList)) ?? [];
 
             return raw
                 .Select(kv => new DictionaryEntry(
@@ -433,12 +425,12 @@ internal sealed class LintDictionary
         }
         catch (Exception ex) when (ex is not LintConfigurationException)
         {
-            var position = ex as YamlException ?? ex.InnerException as YamlException;
+            var position = ex is YamlException yamlFailure ? YamlLoader.PositionOf(yamlFailure.Start) : ((int Line, int Column)?)null;
             throw new LintConfigurationException(
-                $"Failed to parse dictionary file '{source}': {ex.Message}",
+                $"Failed to parse dictionary file '{source}': {YamlLoader.Describe(ex)}",
                 source,
-                position is null ? null : (int)position.Start.Line,
-                position is null ? null : (int)position.Start.Column,
+                position?.Line,
+                position?.Column,
                 ex);
         }
     }

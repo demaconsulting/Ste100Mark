@@ -25,7 +25,7 @@ package Ste100MarkCore_LintGlossary {
     dependency LintGlossary to LintConfig;
     dependency LintGlossary to LintDictionary;
     dependency LintGlossary to LintConfigurationException;
-    dependency LintGlossary to OtsDependencies::YamlDotNet;
+    dependency LintGlossary to OtsDependencies::SharpYaml;
     dependency LintGlossary to OtsDependencies::PartOfSpeech;
     dependency LintGlossary to OtsDependencies::FileScope;
     dependency LintGlossary to Ste100MarkCore_Linter::Linter;

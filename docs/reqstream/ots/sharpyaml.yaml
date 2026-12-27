@@ -1,0 +1,43 @@
+---
+# SharpYaml OTS Software Requirements
+#
+# Requirements for the SharpYaml YAML parsing library functionality used by the Linting subsystem: the parser
+# that reads lint configuration, dictionary, and glossary files, the positions that it reports, and the nesting
+# and alias limits that make a file that the tool does not control safe to read. The reference is an exact pin;
+# the scenarios below are verified by transitive evidence from the Linting tests and by the pin test of the
+# YamlLoader unit, so a library upgrade fails them first.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: SharpYaml Requirements
+        requirements:
+          - id: Ste100Mark-OTS-SharpYaml
+            title: >-
+              SharpYaml shall parse YAML text into parsing events that carry the text and style of each scalar, its
+              tag, anchors and aliases, and the zero-based start position of each event, shall report malformed text as
+              an exception with a reason and a position, and shall refuse a text that is nested deeper than a given
+              limit.
+            justification: |
+              SharpYaml is the YAML parsing library used by the Linting subsystem to read `.ste100mark.yaml` lint
+              configuration files and project dictionary and glossary files. The YamlLoader unit builds its own tree
+              from the parsing events, so the text of every scalar and the position of every node stay exactly as the
+              author wrote them, and a file that is nested too deeply fails with a position instead of overflowing
+              the stack of the process. Passing tests that read valid, malformed, and missing configuration and
+              dictionary files, and the tests of the YamlLoader unit, confirm that the library parses, rejects, and
+              reports on YAML content, and the pin test confirms that the reviewed version is the one in use.
+            tags: [ots]
+            tests:
+              - YamlLoader_SharpYamlAssembly_IsTheReviewedVersion
+              - Load_FullConfigurationFile_ParsesAllSections
+              - Load_MalformedYaml_ThrowsLintConfigurationException
+              - Load_NullPath_ReturnsDefaultConfiguration
+              - Load_NonExistentPath_ThrowsLintConfigurationException
+              - Load_DefaultConfig_IncludesEmbeddedEntries
+              - Load_ProjectDictionaryFile_MergedOverEmbedded
+              - Load_MissingProjectDictionaryFile_ThrowsLintConfigurationException
+              - Load_InlineDisallowEntry_AddedToMergedDictionary
+              - Load_Mapping_KeepsPairsInOrderWithMarks
+              - Load_SyntaxError_FailureCarriesPosition
+              - Load_NestingBeyondSixtyFourLevels_FailsWithPosition
+              - Load_AliasExpansionBeyondTheLimit_FailsWithPosition

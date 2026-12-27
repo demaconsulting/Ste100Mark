@@ -27,7 +27,7 @@ known.
 
 **Message** and **InnerException**: the inherited members. The message is a complete,
 human-readable sentence that a host can show to the user unchanged; the command-line tool does exactly
-that. The inner exception holds the lower-level cause, such as the YamlDotNet parse exception or the
+that. The inner exception holds the lower-level cause, such as the SharpYaml parse exception or the
 FileScope `PathException`, when there is one.
 
 All members are get-only, so an instance is immutable after construction and can be shared across
@@ -63,7 +63,7 @@ The class performs no validation and no I/O. The library raises it for these pro
   read, an `exclude` entry that starts with `!`, and a base directory that is not valid, from the
   file methods of `Linter`.
 
-The wrapping of a YamlDotNet failure keeps that exception as the inner exception and copies its
+The wrapping of a SharpYaml failure keeps that exception as the inner exception and copies its
 position into `Line` and `Column`. The library does not use this type for other failures: a null
 argument raises `ArgumentNullException`, an invalid argument raises `ArgumentException`, a canceled run
 raises `OperationCanceledException`, and a linted file that cannot be read raises `IOException` or

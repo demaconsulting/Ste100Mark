@@ -14,7 +14,7 @@ scope; only how this project integrates and uses each item is documented.
 Runtime OTS items are linked into the tool and the library and ship with them. They are parts of the system that
 uses them in `docs/sysml2/model/ots.sysml`, and each unit that uses one declares a dependency on
 it. HelpCards and TestResults belong to the Ste100Mark system, and HelpCards also belongs to the Ste100MarkCore
-system, because the library embeds its own help cards; FileScope, PartOfSpeech, and YamlDotNet belong to
+system, because the library embeds its own help cards; FileScope, PartOfSpeech, and SharpYaml belong to
 the Ste100MarkCore system, and reach the tool through the Ste100MarkCore assembly:
 
 - FileScope (*file-scope.md*) — file selection and path resolution library, used by `Linter`, `LintConfig`,
@@ -23,7 +23,8 @@ the Ste100MarkCore system, and reach the tool through the Ste100MarkCore assembl
 - PartOfSpeech (*part-of-speech.md*) — part-of-speech tagging library, used by `LintGlossary`, `PartOfSpeechResolver`,
   and `WordFormInflector`
 - TestResults (*test-results.md*) — test results library, used by `Validation`
-- YamlDotNet (*yamldotnet.md*) — YAML parsing library, used by `LintConfig`, `LintDictionary`, and `LintGlossary`
+- SharpYaml (*sharpyaml.md*) — YAML parsing library, used by `YamlLoader` for `LintConfig`, `LintDictionary`, and
+  `LintGlossary`
 
 ## OTS Tools
 

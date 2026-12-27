@@ -39,7 +39,7 @@ tests:
                 - contains: "pkg:nuget/DemaConsulting.TestResults@"
                 - contains: "pkg:nuget/DemaConsulting.FileScope@"
                 - contains: "pkg:nuget/DemaConsulting.PartOfSpeech@"
-                - contains: "pkg:nuget/YamlDotNet@"
+                - contains: "pkg:nuget/SharpYaml@"
             - pattern: "_manifest/spdx_2.3/manifest.spdx.json"
               count: 1
               text:
@@ -55,7 +55,7 @@ tests:
                 - contains: "pkg:nuget/DemaConsulting.FileScope@"
                 - contains: "pkg:nuget/DemaConsulting.HelpCards@"
                 - contains: "pkg:nuget/DemaConsulting.PartOfSpeech@"
-                - contains: "pkg:nuget/YamlDotNet@"
+                - contains: "pkg:nuget/SharpYaml@"
             - pattern: "_manifest/spdx_2.3/manifest.spdx.json"
               count: 1
               text:

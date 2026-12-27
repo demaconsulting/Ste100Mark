@@ -1,0 +1,123 @@
+---
+# Software Unit Requirements for the YamlLoader Class
+#
+# The YamlLoader unit (the YamlLoader and YamlBinder classes) reads the YAML text of the lint configuration, the
+# dictionary files, and the glossary files with the SharpYaml parser, under fixed limits, and binds it with the rules
+# that those files have always followed, so a file means the same as it did before the YAML library was changed.
+
+sections:
+  - title: Ste100MarkCore Requirements
+    sections:
+      - title: Linting Subsystem Requirements
+        sections:
+          - title: YamlLoader Unit Requirements
+            requirements:
+              - id: Ste100MarkCore-YamlLoader-Tree
+                title: >-
+                  The YamlLoader unit shall read the first document of a YAML text into a tree that keeps the raw
+                  text, the style, the tag, and the position of every scalar and the order of every key, keeps a key
+                  that is repeated, applies no merge key, shares the node of an anchor with its aliases, and reports
+                  an alias that has no anchor before it, or that is inside the collection it names, only when a value
+                  is read from it.
+                justification: |
+                  The configuration files have always been read as the text that the author wrote: a repeated key
+                  gives the last value, a merge key is an ordinary key that nothing reads, and a part of a file that
+                  nothing reads is never judged. Keeping the raw text and the order lets the binders apply those
+                  rules, and a lazy failure for an alias keeps a file valid that was valid before.
+                tests:
+                  - Load_EmptyText_HasNoRootAndNoFailure
+                  - Load_CommentOnlyText_HasNoRoot
+                  - Load_MarkerOnly_IsEmptyPlainScalarThatReadsAsNull
+                  - Load_NullText_ThrowsArgumentNullException
+                  - Load_Mapping_KeepsPairsInOrderWithMarks
+                  - PositionOf_ZeroBasedMark_GivesOneBasedLineAndColumn
+                  - Load_RepeatedKey_KeepsBothPairsAndTheLastValueWins
+                  - Load_MergeKey_IsAnOrdinaryKey
+                  - Load_AnchorAndAlias_ShareTheAnchoredNode
+                  - Load_AliasWithoutAnchor_FailsWhenAReaderUsesIt
+                  - Load_AliasWithoutAnchorInIgnoredKey_IsNotAnError
+                  - Load_AliasInsideItsOwnCollection_FailsWhenAReaderUsesIt
+                  - LintConfig_FromYaml_RepeatedKeyAndMergeKey_LastValueWinsAndNothingIsMerged
+                  - LintConfig_FromYaml_UnknownKey_IsIgnored
+
+              - id: Ste100MarkCore-YamlLoader-Binding
+                title: >-
+                  The YamlLoader unit shall bind a scalar with the rules of the configuration files: a plain empty,
+                  tilde, or null value is null; a flag is true, false, yes, no, on, off, y, or n in either case; a
+                  whole number may have a sign, underscores, or a binary, octal, hexadecimal, or sexagesimal
+                  notation; the name of an enumeration member is read without regard to case; an unknown key is
+                  ignored; a value of no known type keeps every scalar as its text, unless its tag says what it is;
+                  and a tag that is not accepted, a value of the wrong shape, or a text that cannot be converted is
+                  a failure at the position of the value.
+                justification: |
+                  Projects already keep `.ste100mark.yaml`, dictionary, and glossary files in these notations, so a
+                  change of the YAML library must not change what a file means: the YAML 1.2 rules that the new
+                  library applies to its own typed deserializer (yes is text, 010 is ten) would silently change a
+                  configuration, or reject one that was accepted.
+                tests:
+                  - IsNull_NullSpellings_AreNull
+                  - IsNull_QuotedOrOtherSpelling_IsNotNull
+                  - ReadBool_Spelling_GivesTheFlag
+                  - ReadBool_QuotedText_IsReadLikeUnquoted
+                  - ReadBool_NotAFlag_FailsAtTheValue
+                  - ReadBool_TaggedAsText_IsStrict
+                  - ReadValueTypes_NullOrMapping_GiveTheDefault
+                  - ReadInt_Spelling_GivesTheNumber
+                  - ReadInt_NotAWholeNumber_FailsAtTheValue
+                  - ReadInt_TaggedNull_GivesZero
+                  - ReadIntOrNull_NullAndNumber_GiveNullAndNumber
+                  - ReadEnum_Name_GivesTheMember
+                  - ReadEnum_UnknownName_FailsAtTheValue
+                  - ReadString_ScalarsOfEveryStyle_KeepTheirText
+                  - ReadString_SequenceOrMapping_FailsAtTheValue
+                  - ReadObject_UnknownAndRepeatedKeys_AreIgnoredAndTheLastValueWins
+                  - ReadMap_KeyIsASequence_FailsAtTheKey
+                  - ReadMap_NullSpellingKey_KeepsItsText
+                  - ReadStringList_NullItem_StaysNullAndScalarFails
+                  - ReadObjectValue_NoKnownType_KeepsScalarsAsText
+                  - ReadObjectValue_TaggedScalars_AreReadAsTheirType
+                  - Read_UnacceptedTag_FailsAtTheValue
+                  - Read_MapTag_IsAcceptedOnlyWhereTheTypeIsNotKnown
+                  - LintConfig_FromYaml_LegacyScalarSpellings_AreAccepted
+
+              - id: Ste100MarkCore-YamlLoader-Limits
+                title: >-
+                  The YamlLoader unit shall refuse a YAML text that is nested deeper than 64 levels, and a text whose
+                  aliases expand to more than 100,000 nodes, with a failure at a position, and shall not end the
+                  process for any text.
+                justification: |
+                  A configuration, dictionary, or glossary file can come from a repository that the user does not
+                  control. A text nested a hundred thousand levels deep overflows the stack of a recursive reader,
+                  which ends the process and cannot be caught, and an alias bomb of a few hundred bytes expands to
+                  millions of nodes. Both must be an ordinary configuration error. The limits are fixed constants and
+                  not the defaults of the library, so that they survive a change of those defaults.
+                tests:
+                  - Load_NestingOfSixtyFourLevels_Loads
+                  - Load_NestingBeyondSixtyFourLevels_FailsWithPosition
+                  - Load_AliasExpansionBeyondTheLimit_FailsWithPosition
+                  - Load_AliasExpansionWithinTheLimit_Loads
+                  - LintConfig_FromYaml_TooDeeplyNested_ThrowsWithPosition
+                  - LintConfig_FromYaml_AliasBomb_ThrowsWithPosition
+
+              - id: Ste100MarkCore-YamlLoader-Failures
+                title: >-
+                  The YamlLoader unit shall report a syntax error, a second document, and a value that cannot be
+                  bound as a failure with a one-based line and column, in the order of the text, so that a value that
+                  cannot be bound is reported before a syntax error that comes later, and shall describe a failure by
+                  its reason and its position without the zero-based position that the library puts in its message.
+                justification: |
+                  The line and the column of a diagnostic are what a user uses to find the problem, and they have
+                  always counted from one. A reader that works on the events of the stream met the first problem of
+                  the text first; keeping that order keeps the same problem at the same position for a file that has
+                  more than one.
+                tests:
+                  - Load_SecondDocument_IsAFailureAtTheSecondDocument
+                  - Read_BadValueBeforeSecondDocument_RaisesTheBadValueFirst
+                  - Load_SyntaxError_FailureCarriesPosition
+                  - Read_BadValueBeforeSyntaxError_RaisesTheBadValueFirst
+                  - Read_SyntaxErrorInsideList_RaisedAfterTheItemsBeforeIt
+                  - Describe_YamlException_GivesReasonAndOneBasedPosition
+                  - Describe_OtherException_GivesTheMessage
+                  - LintConfig_FromYaml_SecondDocument_ThrowsWithPosition
+                  - LintConfig_FromYaml_SyntaxError_MessageHasReasonAndOneBasedPosition
+                  - LintConfig_FromYaml_BadValueBeforeSyntaxError_ReportsTheBadValue

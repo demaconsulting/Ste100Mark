@@ -113,13 +113,13 @@ internal static class Program
     ///     (<see cref="LintConfigurationException"/>), file-system errors
     ///     (<see cref="IOException"/> and its subclasses, <see cref="UnauthorizedAccessException"/>),
     ///     bad-data errors (<see cref="FormatException"/>, <see cref="InvalidDataException"/>), and YAML
-    ///     parse errors (<see cref="YamlDotNet.Core.YamlException"/>); otherwise <see langword="false"/>.
+    ///     parse errors (<see cref="SharpYaml.YamlException"/>); otherwise <see langword="false"/>.
     /// </returns>
     /// <remarks>
     ///     These failures come from what the user supplied (arguments, files, data), so a one-line
     ///     <c>Error:</c> message and exit code 1 serve the user better than a stack trace and a runtime
-    ///     crash code. The tool parses YAML configuration and dictionary files with YamlDotNet, so its
-    ///     <see cref="YamlDotNet.Core.YamlException"/> is listed; the tool makes no network calls, so no
+    ///     crash code. The tool parses YAML configuration and dictionary files with SharpYaml, so its
+    ///     <see cref="SharpYaml.YamlException"/> is listed; the tool makes no network calls, so no
     ///     HTTP exception is listed. Stateless and thread-safe.
     /// </remarks>
     internal static bool IsExpectedError(Exception ex) =>
@@ -130,7 +130,7 @@ internal static class Program
             or UnauthorizedAccessException
             or FormatException
             or InvalidDataException
-            or YamlDotNet.Core.YamlException;
+            or SharpYaml.YamlException;
 
     /// <summary>
     ///     Runs the program logic based on the provided context.

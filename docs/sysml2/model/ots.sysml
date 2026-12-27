@@ -3,13 +3,13 @@ package OtsDependencies {
 
     doc /* Off-the-shelf (OTS) runtime dependencies that ship with Ste100Mark. */
 
-    part def YamlDotNet {
-        doc /* YAML deserialization library used to parse lint configuration and dictionary files. */
+    part def SharpYaml {
+        doc /* YAML parsing library used to parse lint configuration, dictionary, and glossary files. */
 
         metadata info : SoftwareInfo {
-            designFiles = ("docs/design/ots/yamldotnet.md");
-            verificationFiles = ("docs/verification/ots/yamldotnet.md");
-            requirementFiles = ("docs/reqstream/ots/yamldotnet.yaml");
+            designFiles = ("docs/design/ots/sharpyaml.md");
+            verificationFiles = ("docs/verification/ots/sharpyaml.md");
+            requirementFiles = ("docs/reqstream/ots/sharpyaml.yaml");
         }
     }
 

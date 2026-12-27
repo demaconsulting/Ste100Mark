@@ -22,18 +22,139 @@ using DemaConsulting.PartOfSpeech;
 
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
-// The classes below are the YAML binding shapes of the configuration file. YamlDotNet populates
-// their properties through reflection, so static analysis cannot see the assignments; the
-// suppression covers that. They are separate from the public configuration model so the public
-// types can have typed, get-only collections and documented defaults, while the YAML keys stay
-// exactly as they always were.
-#pragma warning disable S3459, S1144, S2094
-
+// The classes below are the YAML binding shapes of the configuration file. Each one reads its keys from the
+// nodes that YamlLoader builds, through YamlBinder, which applies the rules the configuration has always used
+// (kebab-case keys, keys that no property has are ignored, the last of a repeated key wins). They are separate
+// from the public configuration model so the public types can have typed, get-only collections and documented
+// defaults, while the YAML keys stay exactly as they always were.
 /// <summary>
 ///     YAML binding shape for the root of <c>.ste100mark.yaml</c>.
 /// </summary>
 internal sealed class LintConfigYaml
 {
+    /// <summary>
+    ///     Reads the rules section from a YAML node.
+    /// </summary>
+    /// <param name="node">The node of the <c>rules</c> value.</param>
+    /// <returns>The rules; <see langword="null"/> for a null node.</returns>
+    /// <exception cref="YamlBindingException">The node or a value in it cannot be bound.</exception>
+    internal static RulesConfig? ReadRules(YamlNode node)
+    {
+        var rules = new RulesConfig();
+        return YamlBinder.ReadObject(node, (key, value) =>
+        {
+            switch (key)
+            {
+                case "max-words-procedure":
+                    rules.MaxWordsProcedure = YamlBinder.ReadInt(value);
+                    break;
+                case "max-words-descriptive":
+                    rules.MaxWordsDescriptive = YamlBinder.ReadInt(value);
+                    break;
+                case "allow-semicolons":
+                    rules.AllowSemicolons = YamlBinder.ReadBool(value);
+                    break;
+                case "allow-contractions":
+                    rules.AllowContractions = YamlBinder.ReadBool(value);
+                    break;
+                case "max-sentences-paragraph":
+                    rules.MaxSentencesParagraph = YamlBinder.ReadInt(value);
+                    break;
+                case "passive-voice":
+                    rules.PassiveVoice = YamlBinder.ReadEnum<Severity>(value);
+                    break;
+                case "complex-verb":
+                    rules.ComplexVerb = YamlBinder.ReadEnum<Severity>(value);
+                    break;
+                case "ing-form":
+                    rules.IngForm = YamlBinder.ReadEnum<Severity>(value);
+                    break;
+            }
+        })
+            ? rules
+            : null;
+    }
+
+    /// <summary>
+    ///     Reads the rule deltas of a profile from a YAML node.
+    /// </summary>
+    /// <param name="node">The node of the profile's <c>rules</c> value.</param>
+    /// <returns>The deltas; <see langword="null"/> for a null node.</returns>
+    /// <exception cref="YamlBindingException">The node or a value in it cannot be bound.</exception>
+    internal static RulesOverride? ReadRulesOverride(YamlNode node)
+    {
+        var rules = new RulesOverride();
+        return YamlBinder.ReadObject(node, (key, value) =>
+        {
+            switch (key)
+            {
+                case "max-words-procedure":
+                    rules.MaxWordsProcedure = YamlBinder.ReadIntOrNull(value);
+                    break;
+                case "max-words-descriptive":
+                    rules.MaxWordsDescriptive = YamlBinder.ReadIntOrNull(value);
+                    break;
+                case "allow-semicolons":
+                    rules.AllowSemicolons = YamlBinder.ReadBoolOrNull(value);
+                    break;
+                case "allow-contractions":
+                    rules.AllowContractions = YamlBinder.ReadBoolOrNull(value);
+                    break;
+                case "max-sentences-paragraph":
+                    rules.MaxSentencesParagraph = YamlBinder.ReadIntOrNull(value);
+                    break;
+                case "passive-voice":
+                    rules.PassiveVoice = YamlBinder.ReadEnumOrNull<Severity>(value);
+                    break;
+                case "complex-verb":
+                    rules.ComplexVerb = YamlBinder.ReadEnumOrNull<Severity>(value);
+                    break;
+                case "ing-form":
+                    rules.IngForm = YamlBinder.ReadEnumOrNull<Severity>(value);
+                    break;
+            }
+        })
+            ? rules
+            : null;
+    }
+
+    /// <summary>
+    ///     Reads the configuration from the root node of a YAML document.
+    /// </summary>
+    /// <param name="node">The root node.</param>
+    /// <returns>The bound configuration; <see langword="null"/> for a null node.</returns>
+    /// <exception cref="YamlBindingException">The node or a value in it cannot be bound.</exception>
+    internal static LintConfigYaml? Read(YamlNode node)
+    {
+        var config = new LintConfigYaml();
+        return YamlBinder.ReadObject(node, (key, value) =>
+        {
+            switch (key)
+            {
+                case "include":
+                    config.Include = YamlBinder.ReadStringList(value);
+                    break;
+                case "exclude":
+                    config.Exclude = YamlBinder.ReadStringList(value);
+                    break;
+                case "default-mode":
+                    config.DefaultMode = YamlBinder.ReadEnum<LintMode>(value);
+                    break;
+                case "profiles":
+                    config.Profiles = YamlBinder.ReadList(value, ProfileYaml.Read)!;
+                    break;
+                case "rules":
+                    config.Rules = ReadRules(value);
+                    break;
+                case "dictionary":
+                    config.Dictionary = DictionaryConfigYaml.Read(value);
+                    break;
+            }
+        })
+            ? config
+            : null;
+    }
+
     /// <summary>Gets or sets the <c>include</c> patterns.</summary>
     public List<string>? Include { get; set; }
 
@@ -90,6 +211,38 @@ internal sealed class LintConfigYaml
 /// </summary>
 internal sealed class ProfileYaml
 {
+    /// <summary>
+    ///     Reads a profile from a YAML node.
+    /// </summary>
+    /// <param name="node">The node of one entry of <c>profiles</c>.</param>
+    /// <returns>The bound profile; <see langword="null"/> for a null node.</returns>
+    /// <exception cref="YamlBindingException">The node or a value in it cannot be bound.</exception>
+    internal static ProfileYaml? Read(YamlNode node)
+    {
+        var profile = new ProfileYaml();
+        return YamlBinder.ReadObject(node, (key, value) =>
+        {
+            switch (key)
+            {
+                case "glob":
+                    // An empty value is a null glob, which the profile compilation reports as an empty glob
+                    profile.Glob = YamlBinder.ReadString(value)!;
+                    break;
+                case "mode":
+                    profile.Mode = YamlBinder.ReadEnumOrNull<LintMode>(value);
+                    break;
+                case "rules":
+                    profile.Rules = LintConfigYaml.ReadRulesOverride(value);
+                    break;
+                case "dictionary":
+                    profile.Dictionary = DictionaryOverrideYaml.Read(value);
+                    break;
+            }
+        })
+            ? profile
+            : null;
+    }
+
     /// <summary>Gets or sets the <c>glob</c> pattern.</summary>
     public string Glob { get; set; } = string.Empty;
 
@@ -139,6 +292,34 @@ internal sealed class ProfileYaml
 /// </summary>
 internal sealed class DictionaryOverrideYaml
 {
+    /// <summary>
+    ///     Reads the dictionary deltas of a profile from a YAML node.
+    /// </summary>
+    /// <param name="node">The node of the profile's <c>dictionary</c> value.</param>
+    /// <returns>The bound deltas; <see langword="null"/> for a null node.</returns>
+    /// <exception cref="YamlBindingException">The node or a value in it cannot be bound.</exception>
+    internal static DictionaryOverrideYaml? Read(YamlNode node)
+    {
+        var delta = new DictionaryOverrideYaml();
+        return YamlBinder.ReadObject(node, (key, value) =>
+        {
+            switch (key)
+            {
+                case "allow":
+                    delta.Allow = YamlBinder.ReadStringList(value);
+                    break;
+                case "ignore":
+                    delta.Ignore = YamlBinder.ReadStringList(value);
+                    break;
+                case "allow-in-phrase":
+                    delta.AllowInPhrase = YamlBinder.ReadStringList(value);
+                    break;
+            }
+        })
+            ? delta
+            : null;
+    }
+
     /// <summary>Gets or sets the <c>allow</c> terms.</summary>
     public List<string>? Allow { get; set; }
 
@@ -154,6 +335,61 @@ internal sealed class DictionaryOverrideYaml
 /// </summary>
 internal sealed class DictionaryConfigYaml
 {
+    /// <summary>
+    ///     Reads the dictionary section from a YAML node.
+    /// </summary>
+    /// <param name="node">The node of the <c>dictionary</c> value.</param>
+    /// <returns>The bound section; <see langword="null"/> for a null node.</returns>
+    /// <exception cref="YamlBindingException">The node or a value in it cannot be bound.</exception>
+    internal static DictionaryConfigYaml? Read(YamlNode node)
+    {
+        var section = new DictionaryConfigYaml();
+        return YamlBinder.ReadObject(node, (key, value) =>
+        {
+            switch (key)
+            {
+                case "enabled":
+                    section.Enabled = YamlBinder.ReadBool(value);
+                    break;
+                case "file":
+                    section.File = YamlBinder.ReadString(value);
+                    break;
+                case "disallow":
+                    section.Disallow = YamlBinder.ReadMap(value, DictionarySenseYaml.ReadList)!;
+                    break;
+                case "allow":
+                    section.Allow = YamlBinder.ReadStringList(value);
+                    break;
+                case "ignore":
+                    section.Ignore = YamlBinder.ReadStringList(value);
+                    break;
+                case "allow-in-phrase":
+                    section.AllowInPhrase = YamlBinder.ReadStringList(value);
+                    break;
+                case "use-embedded":
+                    section.UseEmbedded = YamlBinder.ReadBool(value);
+                    break;
+                case "match-word-forms":
+                    section.MatchWordForms = YamlBinder.ReadBool(value);
+                    break;
+                case "glossary-file":
+                    section.GlossaryFile = YamlBinder.ReadObjectValue(value);
+                    break;
+                case "deprecated-file":
+                    section.DeprecatedFile = YamlBinder.ReadObjectValue(value);
+                    break;
+                case "glossary-mode":
+                    section.GlossaryMode = YamlBinder.ReadEnum<GlossaryModeSetting>(value);
+                    break;
+                case "glossary":
+                    section.Glossary = YamlBinder.ReadMap(value, YamlBinder.ReadObjectValue);
+                    break;
+            }
+        })
+            ? section
+            : null;
+    }
+
     /// <summary>Gets or sets the <c>enabled</c> switch.</summary>
     public bool Enabled { get; set; } = true;
 
@@ -308,6 +544,46 @@ internal sealed class DictionaryConfigYaml
 internal sealed class DictionarySenseYaml
 {
     /// <summary>
+    ///     Reads one sense from a YAML node.
+    /// </summary>
+    /// <param name="node">The node of one item of a sense list.</param>
+    /// <returns>The bound sense; <see langword="null"/> for a null node.</returns>
+    /// <exception cref="YamlBindingException">The node or a value in it cannot be bound.</exception>
+    internal static DictionarySenseYaml? Read(YamlNode node)
+    {
+        var sense = new DictionarySenseYaml();
+        return YamlBinder.ReadObject(node, (key, value) =>
+        {
+            switch (key)
+            {
+                case "pos":
+                    sense.Pos = YamlBinder.ReadEnum<PartOfSpeech>(value);
+                    break;
+                case "alternatives":
+                    sense.Alternatives = YamlBinder.ReadStringList(value);
+                    break;
+                case "note":
+                    sense.Note = YamlBinder.ReadString(value);
+                    break;
+            }
+        })
+            ? sense
+            : null;
+    }
+
+    /// <summary>
+    ///     Reads the sense list of one dictionary term from a YAML node.
+    /// </summary>
+    /// <remarks>
+    ///     An item that is null stays <see langword="null"/>, so the loader that uses the list fails on it as it
+    ///     always has.
+    /// </remarks>
+    /// <param name="node">The node of the sense list.</param>
+    /// <returns>The senses; <see langword="null"/> for a null node.</returns>
+    /// <exception cref="YamlBindingException">The node or a value in it cannot be bound.</exception>
+    internal static List<DictionarySenseYaml>? ReadList(YamlNode node) => YamlBinder.ReadList(node, Read)!;
+
+    /// <summary>
     ///     Gets or sets the grammatical role this sense applies to. Default <see cref="PartOfSpeech.Any"/>.
     /// </summary>
     public PartOfSpeech Pos { get; set; } = PartOfSpeech.Any;
@@ -322,5 +598,3 @@ internal sealed class DictionarySenseYaml
     /// </summary>
     public string? Note { get; set; }
 }
-
-#pragma warning restore S3459, S1144, S2094

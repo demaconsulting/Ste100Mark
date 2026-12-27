@@ -328,6 +328,21 @@ reviews:
       - "src/**/Linting/LintGlossary.cs"
       - "test/**/Linting/LintGlossaryTests.cs"
 
+  - id: Ste100MarkCore-Linting-YamlLoader
+    title: Review of Ste100MarkCore YamlLoader unit implementation
+    context:
+      - docs/design/ste100-mark-core.md
+      - docs/reqstream/ste100-mark-core.yaml
+      - docs/design/ste100-mark-core/linting.md
+      - docs/reqstream/ste100-mark-core/linting.yaml
+      - docs/verification/ste100-mark-core/linting.md
+    paths:
+      - "docs/reqstream/ste100-mark-core/linting/yaml-loader.yaml"
+      - "docs/design/ste100-mark-core/linting/yaml-loader.md"
+      - "src/**/Linting/YamlLoader.cs"
+      - "src/**/Linting/YamlBinder.cs"
+      - "test/**/Linting/YamlLoaderTests.cs"
+
   - id: Ste100MarkCore-Linting-PhraseIndex
     title: Review of Ste100MarkCore PhraseIndex unit implementation
     context:
@@ -659,12 +674,12 @@ reviews:
       - "docs/design/ots/tools/xunit.md"
       - "docs/verification/ots/tools/xunit.md"
 
-  - id: OTS-YamlDotNet
-    title: Review of YamlDotNet OTS verification evidence
+  - id: OTS-SharpYaml
+    title: Review of SharpYaml OTS verification evidence
     paths:
-      - "docs/reqstream/ots/yamldotnet.yaml"
-      - "docs/design/ots/yamldotnet.md"
-      - "docs/verification/ots/yamldotnet.md"
+      - "docs/reqstream/ots/sharpyaml.yaml"
+      - "docs/design/ots/sharpyaml.md"
+      - "docs/verification/ots/sharpyaml.md"
 
   - id: OTS-CanvasNet
     title: Review of CanvasNet OTS verification evidence

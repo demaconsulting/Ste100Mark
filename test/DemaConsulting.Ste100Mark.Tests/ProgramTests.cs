@@ -486,7 +486,7 @@ public class ProgramTests
             new UnauthorizedAccessException("message"),
             new FormatException("message"),
             new InvalidDataException("message"),
-            new YamlDotNet.Core.YamlException("message")
+            new SharpYaml.YamlException("message")
         ];
 
         // Act & Assert: each is classed as an expected error

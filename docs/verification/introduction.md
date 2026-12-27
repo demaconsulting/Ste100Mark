@@ -39,7 +39,7 @@ This document covers the verification design for the following software items:
 - **HelpCards** — built-in help library
 - **PartOfSpeech** — part-of-speech tagging library
 - **TestResults** — test results library
-- **YamlDotNet** — YAML parsing library
+- **SharpYaml** — YAML parsing library
 
 **OTS tools:**
 
