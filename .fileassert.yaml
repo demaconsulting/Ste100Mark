@@ -1,10 +1,14 @@
 ---
 # FileAssert document validation tests for Ste100Mark.
 # Tests are tagged by document group to allow per-group execution during the build pipeline.
-# Tags: package, sonarscanner, build-notes, code-quality, code-review, design, verification, user-guide, requirements.
+# Tags: package, sbommark, sonarscanner, build-notes, code-quality, code-review, design, verification, user-guide, requirements.
 #
 # NOTE: the package tests inspect the Core library package that `dotnet pack` writes below
 # src/DemaConsulting.Ste100Mark.Core/bin/Release, so they run after the pack step of the build job.
+#
+# NOTE: the sbommark tests run in the build job after 'dotnet pack' and 'sbommark extract' and provide the OTS
+# evidence that SbomMark embedded the CycloneDX and SPDX SBOMs in each package and extracted them as standalone files
+# (the SbomMark self-validation covers the rest of its functionality). The Build Notes assertion covers its report.
 #
 # NOTE: build-notes through user-guide tests provide OTS evidence for PrintMark
 # and run before ReqStream. The requirements tests (Requirements and Trace Matrix) run in the
@@ -13,6 +17,87 @@
 # run validates the final documents.
 
 tests:
+
+  # --- SBOMS EMBEDDED IN THE PACKAGES ---
+  # SbomMark reads the restore graph of each packed project, so the SBOM of the tool lists the Core library that it
+  # ships through its project reference and the packages that library brings in, not only the direct references.
+
+  - name: SbomMark_PackageSboms
+    description: "SbomMark embedded a CycloneDX 1.6 and an SPDX 2.3 SBOM in the tool package and in the library package"
+    tags: [sbommark]
+    files:
+      - pattern: "src/DemaConsulting.Ste100Mark/bin/Release/DemaConsulting.Ste100Mark.*.nupkg"
+        count: 1
+        zip:
+          files:
+            - pattern: "_manifest/cyclonedx_1.6/manifest.cdx.json"
+              count: 1
+              text:
+                - contains: "CycloneDX"
+                - contains: "pkg:generic/DemaConsulting.Ste100Mark.Core@"
+                - contains: "pkg:nuget/DemaConsulting.HelpCards@"
+                - contains: "pkg:nuget/DemaConsulting.TestResults@"
+                - contains: "pkg:nuget/DemaConsulting.FileScope@"
+                - contains: "pkg:nuget/YamlDotNet@"
+            - pattern: "_manifest/spdx_2.3/manifest.spdx.json"
+              count: 1
+              text:
+                - contains: "SPDX-2.3"
+      - pattern: "src/DemaConsulting.Ste100Mark.Core/bin/Release/DemaConsulting.Ste100Mark.Core.*.nupkg"
+        count: 1
+        zip:
+          files:
+            - pattern: "_manifest/cyclonedx_1.6/manifest.cdx.json"
+              count: 1
+              text:
+                - contains: "CycloneDX"
+                - contains: "pkg:nuget/DemaConsulting.FileScope@"
+                - contains: "pkg:nuget/DemaConsulting.PartOfSpeech@"
+                - contains: "pkg:nuget/YamlDotNet@"
+            - pattern: "_manifest/spdx_2.3/manifest.spdx.json"
+              count: 1
+              text:
+                - contains: "SPDX-2.3"
+
+  - name: SbomMark_ExtractedSboms
+    description: "SbomMark extracted one standalone CycloneDX and one SPDX SBOM named after each package"
+    tags: [sbommark]
+    files:
+      - pattern: "src/DemaConsulting.Ste100Mark/bin/Release/DemaConsulting.Ste100Mark.*.cdx.json"
+        count: 1
+        text:
+          - contains: "CycloneDX"
+          - contains: "pkg:nuget/demaconsulting.ste100mark@"
+      - pattern: "src/DemaConsulting.Ste100Mark/bin/Release/DemaConsulting.Ste100Mark.*.spdx.json"
+        count: 1
+        text:
+          - contains: "SPDX-2.3"
+          - contains: "DemaConsulting.Ste100Mark"
+      - pattern: "src/DemaConsulting.Ste100Mark.Core/bin/Release/DemaConsulting.Ste100Mark.Core.*.cdx.json"
+        count: 1
+        text:
+          - contains: "CycloneDX"
+          - contains: "pkg:nuget/demaconsulting.ste100mark.core@"
+      - pattern: "src/DemaConsulting.Ste100Mark.Core/bin/Release/DemaConsulting.Ste100Mark.Core.*.spdx.json"
+        count: 1
+        text:
+          - contains: "SPDX-2.3"
+          - contains: "DemaConsulting.Ste100Mark.Core"
+
+  # --- SBOM DEPENDENCY REPORT ---
+  # The Build Notes include the SbomMark dependency report of the released tool package, with its build-time components.
+
+  - name: SbomMark_ReportBuildDependencies
+    description: "The SbomMark dependency report lists the shipped and the build-time components of the tool package"
+    tags: [build-notes]
+    files:
+      - pattern: "docs/build_notes/generated/sbom.md"
+        count: 1
+        text:
+          - contains: "Dependency Report"
+          - contains: "Shipped Components"
+          - contains: "Build-Time and Development Dependencies"
+          - contains: "Microsoft.SourceLink.GitHub"
 
   # --- LIBRARY PACKAGE ---
   # The Core library is published as the NuGet package DemaConsulting.Ste100Mark.Core. The package must carry the README,
@@ -137,6 +222,8 @@ tests:
             min: 1
           text:
             - contains: "Build Notes"
+            - contains: "Dependency Report"
+            - contains: "Shipped Components"
 
   # --- CODE QUALITY ---
 

@@ -51,6 +51,7 @@ This document covers the verification design for the following software items:
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
+- **SbomMark** — package SBOM generation and checking tool
 - **SonarMark** — SonarCloud quality report tool
 - **SonarScanner** — SonarCloud static analysis submission tool
 - **SysML2Tools** — architecture model validation and diagram rendering tool

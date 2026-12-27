@@ -149,7 +149,7 @@ jobs:
           JOB_ID="build-${OS_SHORT}"
           dotnet versionmark --capture --job-id "${JOB_ID}" \
             --output "artifacts/versionmark-${JOB_ID}.json" -- \
-            dotnet git dotnet-sonarscanner versionmark fileassert apimark-msbuild
+            dotnet git dotnet-sonarscanner versionmark fileassert apimark-msbuild sbommark
           echo "✓ Tool versions captured"
 
       # === CAPTURE OTS SELF-VALIDATION RESULTS ===
@@ -162,6 +162,14 @@ jobs:
           dotnet versionmark
           --validate
           --results artifacts/versionmark-self-validation-${{ matrix.os }}.trx
+
+      # SbomMark embeds the package SBOMs during the pack below and verifies and checks them after it, so its
+      # self-validation is co-located with the job that exercises it.
+      - name: Run SbomMark self-validation
+        run: >
+          dotnet sbommark
+          --validate
+          --results artifacts/sbommark-self-validation-${{ matrix.os }}.trx
 
       # === BUILD AND TEST ===
       # This section builds and tests the project.
@@ -242,6 +250,49 @@ jobs:
           --results artifacts/fileassert-package-${{ matrix.os }}.trx
           package
 
+      # SbomMark embedded a CycloneDX 1.6 and an SPDX 2.3 SBOM in each package during 'dotnet pack' (the tool SBOM
+      # follows the project reference into the library). 'verify' checks that they still describe every file of the
+      # package and that the SPDX and CycloneDX SBOMs agree. 'check' evaluates the NTIA 2021 minimum elements of the
+      # embedded CycloneDX SBOM, and of the SPDX SBOM after 'extract' writes both as standalone files next to the
+      # packages (adding only the package hash and a new document namespace). Any of them fails the build on a
+      # finding. Symbol packages (.snupkg) carry no SBOM and are not matched.
+      - name: Verify and check package SBOMs with SbomMark
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for dir in src/DemaConsulting.Ste100Mark/bin/Release src/DemaConsulting.Ste100Mark.Core/bin/Release; do
+            packages=("$dir"/*.nupkg)
+            if [ "${#packages[@]}" -ne 1 ]; then
+              echo "Expected exactly one .nupkg in $dir, found ${#packages[@]}"; exit 1
+            fi
+            package="${packages[0]}"
+            dotnet sbommark verify "$package"
+            dotnet sbommark check "$package" --profile ntia-2021
+            dotnet sbommark extract "$package" --output "$dir"
+            for sbom in "$dir"/*.spdx.json; do
+              dotnet sbommark check "$sbom" --profile ntia-2021
+            done
+          done
+
+      # Informational: BSI TR-03183-2 status of the package SBOMs; never fails the job.
+      - name: Report BSI TR-03183-2 status of package SBOMs with SbomMark
+        shell: bash
+        continue-on-error: true
+        run: |
+          for package in src/DemaConsulting.Ste100Mark/bin/Release/*.nupkg \
+                         src/DemaConsulting.Ste100Mark.Core/bin/Release/*.nupkg; do
+            dotnet sbommark check "$package" --profile bsi-tr-03183-2 || true
+          done
+
+      # FileAssert asserts that each package carries both SBOM formats, that the SBOMs were extracted as standalone
+      # files, and that the tool SBOM lists the components that the tool ships through its project reference
+      # (OTS evidence for SbomMark).
+      - name: Assert package SBOMs with FileAssert
+        run: >
+          dotnet fileassert
+          --results artifacts/fileassert-sbommark-${{ matrix.os }}.trx
+          sbommark
+
       # The tool package and the library package come from two projects, so they are collected into one folder:
       # uploading from two different folders would keep their common parent folder in the artifact paths, and the
       # integration test and the release jobs expect the packages at the root of the artifact.
@@ -251,8 +302,12 @@ jobs:
           mkdir -p packages
           cp src/DemaConsulting.Ste100Mark/bin/Release/*.nupkg \
             src/DemaConsulting.Ste100Mark/bin/Release/*.snupkg \
+            src/DemaConsulting.Ste100Mark/bin/Release/*.cdx.json \
+            src/DemaConsulting.Ste100Mark/bin/Release/*.spdx.json \
             src/DemaConsulting.Ste100Mark.Core/bin/Release/*.nupkg \
             src/DemaConsulting.Ste100Mark.Core/bin/Release/*.snupkg \
+            src/DemaConsulting.Ste100Mark.Core/bin/Release/*.cdx.json \
+            src/DemaConsulting.Ste100Mark.Core/bin/Release/*.spdx.json \
             packages/
           ls -l packages
 
@@ -273,6 +328,8 @@ jobs:
           path: |
             packages/*.nupkg
             packages/*.snupkg
+            packages/*.cdx.json
+            packages/*.spdx.json
 
   # Runs CodeQL security and quality analysis, gathering results to include
   # in the code quality report.
@@ -529,7 +586,7 @@ jobs:
           dotnet versionmark --capture --job-id "build-docs" \
             --output "artifacts/versionmark-build-docs.json" -- \
             dotnet git printmark sarifmark sonarmark reqstream \
-            buildmark versionmark reviewmark fileassert sysml2tools canvasnet textlint
+            buildmark versionmark reviewmark fileassert sysml2tools canvasnet textlint sbommark
           echo "✓ Tool versions captured"
 
       # === PREPARE DOCUMENT OUTPUT ===
@@ -598,6 +655,33 @@ jobs:
         run: |
           echo "=== Build Notes Report ==="
           cat docs/build_notes/generated/build_notes.md
+
+      # SbomMark reports the SBOM embedded in this run's tool package (the windows build, matching this job's
+      # OS). The tool package ships the Core library and its dependencies, so its SBOM lists every shipped
+      # component, and --build-dependencies adds the build-time tools recorded in it.
+      - name: Download packages for SBOM report
+        uses: actions/download-artifact@v8
+        with:
+          name: packages-windows-latest
+          path: sbom-packages
+
+      - name: Generate SBOM Report with SbomMark
+        shell: bash
+        run: |
+          shopt -s nullglob
+          packages=(sbom-packages/DemaConsulting.Ste100Mark.[0-9]*.nupkg)
+          if [ "${#packages[@]}" -ne 1 ]; then
+            echo "Expected exactly one DemaConsulting.Ste100Mark .nupkg, found ${#packages[@]}"; exit 1
+          fi
+          dotnet sbommark report "${packages[0]}" \
+            --build-dependencies \
+            --output docs/build_notes/generated/sbom.md
+
+      - name: Display SBOM Report
+        shell: bash
+        run: |
+          echo "=== SBOM Report ==="
+          cat docs/build_notes/generated/sbom.md
 
       - name: Publish Tool Versions
         shell: bash

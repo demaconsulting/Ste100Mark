@@ -17,9 +17,16 @@
       "rollForward": false
     },
     "demaconsulting.sarifmark": {
-      "version": "2.0.1",
+      "version": "2.0.2",
       "commands": [
         "sarifmark"
+      ],
+      "rollForward": false
+    },
+    "demaconsulting.sbommark.tool": {
+      "version": "0.2.0",
+      "commands": [
+        "sbommark"
       ],
       "rollForward": false
     },

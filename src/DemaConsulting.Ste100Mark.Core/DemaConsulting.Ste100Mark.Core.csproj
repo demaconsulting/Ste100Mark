@@ -40,11 +40,9 @@
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
 
-    <!-- SBOM Configuration -->
-    <GenerateSBOM>true</GenerateSBOM>
-    <SBOMPackageName>$(PackageId)</SBOMPackageName>
-    <SBOMPackageVersion>$(Version)</SBOMPackageVersion>
-    <SBOMPackageSupplier>Organization: $(Company)</SBOMPackageSupplier>
+    <!-- SBOM Configuration: SbomMark embeds a CycloneDX 1.6 and an SPDX 2.3 SBOM in the package on 'dotnet pack';
+         the shared settings (NTIA 2021 conformance and the random SBOM identity) are in ..\Directory.Build.props,
+         which both packages use. -->
 
     <!-- API Documentation Configuration: ApiMark writes the API reference to the api folder of the project on every build,
          packs it into the package under api/, and fails the build for any public item without a documentation comment.
@@ -62,14 +60,14 @@
     <!-- DemaConsulting.HelpCards is part of the public API (Ste100MarkHelp exposes its HelpSource and HelpCatalog), so it is a
          normal dependency of the package. Its build targets embed the help cards (see HelpCardsDirectory below); they apply
          only to a project with a direct reference. -->
-    <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.0" />
+    <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.1" />
     <!-- FileScope is pre-1.0: its API may change in any minor release, so the reference is a patch-compatible range
          ([0.2.1,0.3.0)), not a minimum and not an exact pin: a library package with an exact pin would force every consumer onto
          exactly one version. The range is bumped deliberately to the next minor release, in the same change as its OTS
          requirements, design, and verification evidence.
          Its FileScopeBannedApis analyzer option is intentionally not enabled, because this library uses System.IO widely. -->
     <PackageReference Include="DemaConsulting.FileScope" Version="[0.2.1,0.3.0)" />
-    <PackageReference Include="DemaConsulting.PartOfSpeech" Version="0.1.0" />
+    <PackageReference Include="DemaConsulting.PartOfSpeech" Version="0.1.1" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
@@ -89,7 +87,7 @@
   <!-- Build Tool Dependencies -->
   <ItemGroup>
     <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.8.0" PrivateAssets="All" />
-    <PackageReference Include="Microsoft.Sbom.Targets" Version="4.1.13" PrivateAssets="All" />
+    <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.2.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403" PrivateAssets="All" />
   </ItemGroup>
 
