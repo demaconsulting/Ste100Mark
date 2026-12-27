@@ -40,17 +40,15 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
 
-    <!-- SBOM Configuration -->
-    <GenerateSBOM>true</GenerateSBOM>
-    <SBOMPackageName>$(PackageId)</SBOMPackageName>
-    <SBOMPackageVersion>$(Version)</SBOMPackageVersion>
-    <SBOMPackageSupplier>Organization: $(Company)</SBOMPackageSupplier>
+    <!-- SBOM Configuration: SbomMark embeds a CycloneDX 1.6 and an SPDX 2.3 SBOM in the package on 'dotnet pack';
+         the shared settings (NTIA 2021 conformance and the random SBOM identity) are in ..\Directory.Build.props,
+         which both packages use. -->
   </PropertyGroup>
 
   <!-- Runtime Dependencies: the linting library and its dependencies come from the Core project reference. -->
   <ItemGroup>
-    <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.0" />
-    <PackageReference Include="DemaConsulting.TestResults" Version="1.10.0" />
+    <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.1" />
+    <PackageReference Include="DemaConsulting.TestResults" Version="1.11.1" />
   </ItemGroup>
 
   <!-- Project References -->
@@ -60,7 +58,7 @@
 
   <!-- Build Tool Dependencies -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.Sbom.Targets" Version="4.1.13" PrivateAssets="All" />
+    <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.2.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403" PrivateAssets="All" />
     <PackageReference Include="Polyfill" Version="11.4.5" PrivateAssets="All" />
   </ItemGroup>
