@@ -347,16 +347,23 @@ Configuration fields:
 
 ### YAML Reading Rules
 
-The configuration file, the project dictionary files, and the glossary and deprecated-terms files are read with the same
-rules:
+The configuration file, the project dictionary files, and the glossary and deprecated-terms files are read as strict
+YAML 1.2 with the Core schema, and no relaxed input is accepted. These rules apply to all of them:
 
-- Only the first YAML document is read. A second document (a `---` line after the content) is an error that gives its
-  line and column.
-- A flag is `true` or `false`, and also `yes`, `no`, `on`, `off`, `y`, or `n`, in any case. A whole number can be
-  written in decimal, in binary (`0b101`), in octal (a leading `0`, so `010` is eight), or in hexadecimal (`0x1F`), and
-  can contain underscores.
-- A key that is not part of the schema is ignored. A key that is repeated gives its last value. A merge key (`<<`) is an
-  ordinary key that nothing reads.
+- Only one YAML document is allowed. A second document (a `---` line after the content) is an error that gives its line
+  and column.
+- A flag is a plain `true`, `True`, `TRUE`, `false`, `False`, or `FALSE`. The YAML 1.1 spellings `yes`, `no`, `on`,
+  `off`, `y`, and `n`, other cases such as `tRuE`, and a quoted flag (`"true"`) are errors. A whole number is a plain
+  decimal integer with an optional sign. `0x1F`, `0b101`, `0o17`, `1_000`, `1:30`, and a quoted number are errors, and a
+  leading zero is a decimal number (`010` is ten).
+- A severity or a mode is a name, not a flag. `passive-voice: off`, `ing-form: off`, `warn`, and `error` are names,
+  written without regard to case, and `off` is plain text in YAML 1.2, so they keep working.
+- A key that is not part of the schema is ignored. A key that is repeated in a mapping is an error (`Duplicate key`),
+  and so is a merge key (`<<`).
+- A tag never converts a value, and only the Core tags are allowed: `!!null`, `!!bool`, `!!int`, `!!float`, `!!str`,
+  `!!seq`, and `!!map`. A tag outside them (`!foo`, `!!timestamp`) is an error, and so is a Core tag on a value that is
+  not of that type (`!!int abc`, `!!bool yes`). A glossary term or a dictionary word keeps its text, so `yes`, `no`,
+  `on`, and `off` are plain text keys.
 - A file can be nested at most 64 levels deep, and its aliases can expand to at most 100,000 nodes. A larger file is an
   error that gives its line and column.
 - An error gives the reason, then the line and the column, counted from 1, for example `(line 3, column 5)`. A value of

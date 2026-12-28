@@ -480,7 +480,8 @@ internal sealed partial class LintGlossary
             visible = visibleValue switch
             {
                 bool flag => flag,
-                string text when bool.TryParse(text, out var parsed) => parsed,
+                string text when text is "true" or "True" or "TRUE" => true,
+                string text when text is "false" or "False" or "FALSE" => false,
                 _ => throw FieldError(term, source, "visible", "must be true or false")
             };
         }

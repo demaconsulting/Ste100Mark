@@ -23,8 +23,8 @@ using DemaConsulting.PartOfSpeech;
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
 // The classes below are the YAML binding shapes of the configuration file. Each one reads its keys from the
-// nodes that YamlLoader builds, through YamlBinder, which applies the rules the configuration has always used
-// (kebab-case keys, keys that no property has are ignored, the last of a repeated key wins). They are separate
+// nodes that YamlLoader builds, through YamlBinder, which applies strict YAML 1.2 with the Core schema
+// (kebab-case keys, keys that no property has are ignored, a repeated key is an error). They are separate
 // from the public configuration model so the public types can have typed, get-only collections and documented
 // defaults, while the YAML keys stay exactly as they always were.
 /// <summary>

@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Text.RegularExpressions;
 using SharpYaml;
 using SharpYaml.Events;
 
@@ -94,7 +95,7 @@ internal sealed class YamlSequence(Mark start, string? tag) : YamlNode(start, ta
 }
 
 /// <summary>
-///     A mapping node: its key and value pairs in document order. A key that is repeated stays in the list.
+///     A mapping node: its key and value pairs in document order. A key is never repeated.
 /// </summary>
 /// <param name="start">The position where the mapping starts.</param>
 /// <param name="tag">The explicit tag, or <see langword="null"/>.</param>
@@ -192,24 +193,23 @@ internal sealed class YamlBindingException(Mark start, string reason, Exception?
 ///     <para>
 ///     The tree keeps what the configuration readers need and no more: the raw text of every scalar, its tag, its
 ///     style, and the position of every node. The readers (<see cref="YamlBinder"/>) turn the text into numbers,
-///     flags, and names with the rules that the lint configuration has always used, so a file has the same meaning
-///     as before the YAML library was changed.
+///     flags, and names.
 ///     </para>
 ///     <para>
-///     Only the first document is read; a second document, a syntax error, a nesting deeper than
+///     The text is read as strict YAML 1.2 with the Core schema and is never relaxed or pre-processed. A second
+///     document, a syntax error, a key that a mapping holds twice, a merge key (a plain <c>&lt;&lt;</c> key), a tag
+///     outside the Core schema, a Core tag that does not match the node it is on, a nesting deeper than
 ///     <see cref="MaxNestingDepth"/> levels, and aliases that expand to more than
 ///     <see cref="MaxAliasExpansion"/> nodes are all failures with a position. An alias with no anchor before it,
 ///     or inside the collection it names, becomes a <see cref="YamlUnresolvedAlias"/>, which fails when a reader
-///     uses it. A key that is repeated in a
-///     mapping is kept: the reader that binds the mapping lets the last one win. Merge keys are not applied;
-///     <c>&lt;&lt;</c> is an ordinary key.
+///     uses it. A tag never converts a value: the text of a scalar is always kept as written.
 ///     </para>
 ///     <para>
 ///     SharpYaml counts lines and columns from zero. <see cref="PositionOf(Mark)"/> is the one place that turns a
 ///     position into the one-based line and column of a diagnostic.
 ///     </para>
 /// </remarks>
-internal static class YamlLoader
+internal static partial class YamlLoader
 {
     /// <summary>
     ///     The fixed limit on the nesting of mappings and sequences.
@@ -230,6 +230,82 @@ internal static class YamlLoader
     private const int MaxQuotedNameLength = 64;
 
     /// <summary>
+    ///     The prefix of the tags of the YAML Core schema.
+    /// </summary>
+    private const string CoreTagPrefix = "tag:yaml.org,2002:";
+
+    /// <summary>
+    ///     The Core tag of a null.
+    /// </summary>
+    internal const string NullTag = CoreTagPrefix + "null";
+
+    /// <summary>
+    ///     The Core tag of a text.
+    /// </summary>
+    internal const string StringTag = CoreTagPrefix + "str";
+
+    /// <summary>
+    ///     The Core tag of a whole number.
+    /// </summary>
+    internal const string IntegerTag = CoreTagPrefix + "int";
+
+    /// <summary>
+    ///     The Core tag of a flag.
+    /// </summary>
+    internal const string BooleanTag = CoreTagPrefix + "bool";
+
+    /// <summary>
+    ///     The Core tag of a floating-point number.
+    /// </summary>
+    private const string FloatTag = CoreTagPrefix + "float";
+
+    /// <summary>
+    ///     The Core tag of a sequence.
+    /// </summary>
+    private const string SequenceTag = CoreTagPrefix + "seq";
+
+    /// <summary>
+    ///     The Core tag of a mapping.
+    /// </summary>
+    private const string MapTag = CoreTagPrefix + "map";
+
+    /// <summary>
+    ///     The reason given for a key that a mapping holds twice.
+    /// </summary>
+    private const string DuplicateKeyReason = "Duplicate key";
+
+    /// <summary>
+    ///     The reason given for a merge key, which YAML 1.2 does not define.
+    /// </summary>
+    private const string MergeKeyReason = "The merge key '<<' is not supported";
+
+    /// <summary>
+    ///     The text of a null in the Core schema.
+    /// </summary>
+    [GeneratedRegex(@"\A(|~|null|Null|NULL)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CoreNull();
+
+    /// <summary>
+    ///     The text of a flag in the Core schema.
+    /// </summary>
+    [GeneratedRegex(@"\A(true|True|TRUE|false|False|FALSE)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CoreBool();
+
+    /// <summary>
+    ///     The text of a whole number in the Core schema: decimal, octal (<c>0o</c>), or hexadecimal (<c>0x</c>).
+    /// </summary>
+    [GeneratedRegex(@"\A([-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CoreInt();
+
+    /// <summary>
+    ///     The text of a floating-point number in the Core schema, including infinity and not-a-number.
+    /// </summary>
+    [GeneratedRegex(
+        @"\A([-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))\z",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex CoreFloat();
+
+    /// <summary>
     ///     Reads the first document of the text.
     /// </summary>
     /// <param name="yaml">The YAML text.</param>
@@ -237,8 +313,9 @@ internal static class YamlLoader
     ///     The tree of the first document as far as it could be read, and the failure that stopped the reading,
     ///     if any. A text with no content has no root; a document that holds only a marker (<c>---</c>) is an
     ///     empty plain scalar. A failure is a <see cref="YamlException"/>: the text is not valid YAML, holds more
-    ///     than one document, is nested deeper than <see cref="MaxNestingDepth"/> levels, expands aliases to more
-    ///     than <see cref="MaxAliasExpansion"/> nodes.
+    ///     than one document, repeats a key in a mapping, has a merge key, has a tag outside the Core schema or a
+    ///     Core tag that does not match its node, is nested deeper than <see cref="MaxNestingDepth"/> levels, or
+    ///     expands aliases to more than <see cref="MaxAliasExpansion"/> nodes.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="yaml"/> is <see langword="null"/>.</exception>
     internal static YamlDocument Load(string yaml)
@@ -327,6 +404,9 @@ internal static class YamlLoader
         /// <summary>For each open collection, the key that waits for its value; null when none does.</summary>
         private readonly Stack<YamlNode?> _pendingKeys = new();
 
+        /// <summary>For each open collection, the texts of the keys read so far; null for a sequence.</summary>
+        private readonly Stack<HashSet<string>?> _keyTexts = new();
+
         /// <summary>The root node of the document.</summary>
         private YamlNode? _root;
 
@@ -340,7 +420,10 @@ internal static class YamlLoader
         ///     Adds one parsing event to the tree.
         /// </summary>
         /// <param name="current">The event.</param>
-        /// <exception cref="YamlException">The event is a second document, or an alias that cannot be used.</exception>
+        /// <exception cref="YamlException">
+        ///     The event is a second document, a key that is repeated, a merge key, a tag that is not allowed on its
+        ///     node, or an alias that expands to too many nodes.
+        /// </exception>
         public void Add(ParsingEvent? current)
         {
             switch (current)
@@ -356,17 +439,20 @@ internal static class YamlLoader
                     break;
 
                 case Scalar scalar:
+                    CheckTag(scalar.Tag, scalar);
                     var scalarNode = new YamlScalar(
                         scalar.Start, NormalizeTag(scalar.Tag), scalar.Value, scalar.Style == ScalarStyle.Plain);
                     Register(scalar.Anchor, scalarNode);
-                    Attach(scalarNode);
+                    Attach(scalarNode, scalar.Start);
                     break;
 
                 case SequenceStart sequenceStart:
+                    CheckTag(sequenceStart.Tag, sequenceStart);
                     Open(sequenceStart.Anchor, new YamlSequence(sequenceStart.Start, NormalizeTag(sequenceStart.Tag)));
                     break;
 
                 case MappingStart mappingStart:
+                    CheckTag(mappingStart.Tag, mappingStart);
                     Open(mappingStart.Anchor, new YamlMapping(mappingStart.Start, NormalizeTag(mappingStart.Tag)));
                     break;
 
@@ -394,6 +480,7 @@ internal static class YamlLoader
             {
                 var node = _open.Pop();
                 _pendingKeys.Pop();
+                _keyTexts.Pop();
                 switch (node)
                 {
                     case YamlSequence sequence:
@@ -440,6 +527,7 @@ internal static class YamlLoader
             Register(anchor, node);
             _open.Push(node);
             _pendingKeys.Push(null);
+            _keyTexts.Push(node is YamlMapping ? new HashSet<string>(StringComparer.Ordinal) : null);
         }
 
         /// <summary>
@@ -449,6 +537,7 @@ internal static class YamlLoader
         {
             var finished = _open.Pop();
             _pendingKeys.Pop();
+            _keyTexts.Pop();
             switch (finished)
             {
                 case YamlSequence sequence:
@@ -496,14 +585,19 @@ internal static class YamlLoader
                     $"The aliases of the YAML text expand to more than {MaxAliasExpansion:N0} nodes");
             }
 
-            Attach(target);
+            Attach(target, alias.Start);
         }
 
         /// <summary>
         ///     Adds a finished node to the collection that is open, or makes it the root of the document.
         /// </summary>
         /// <param name="node">The node.</param>
-        private void Attach(YamlNode node)
+        /// <param name="at">
+        ///     Where the node is written, which is not where it starts when it is an alias; the position that a
+        ///     repeated key is reported at.
+        /// </param>
+        /// <exception cref="YamlException">The node is a key that the mapping already holds, or a merge key.</exception>
+        private void Attach(YamlNode node, Mark? at = null)
         {
             if (_open.Count == 0)
             {
@@ -525,6 +619,7 @@ internal static class YamlLoader
             if (key is null)
             {
                 _pendingKeys.Push(node);
+                CheckKey(node, at ?? node.Start);
             }
             else
             {
@@ -532,5 +627,91 @@ internal static class YamlLoader
                 _pendingKeys.Push(null);
             }
         }
+
+        /// <summary>
+        ///     Checks a key of the open mapping: it is not a merge key, and the mapping does not hold it already.
+        /// </summary>
+        /// <remarks>
+        ///     A key that is an alias stands for the scalar it names, and a key that is not a scalar has no text
+        ///     to compare. The texts are compared as written, whatever the style or the tag, as the readers keep
+        ///     the text of a key and no more.
+        /// </remarks>
+        /// <param name="key">The key.</param>
+        /// <param name="at">Where the key is written.</param>
+        /// <exception cref="YamlException">The key is a merge key, or the mapping holds it already.</exception>
+        private void CheckKey(YamlNode key, Mark at)
+        {
+            if (key is not YamlScalar scalar)
+            {
+                return;
+            }
+
+            if (scalar is { IsPlain: true, Tag: null, Value: "<<" })
+            {
+                throw new YamlException(at, at, MergeKeyReason);
+            }
+
+            if (!_keyTexts.Peek()!.Add(scalar.Value))
+            {
+                throw new YamlException(at, at, DuplicateKeyReason);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Checks that the tag of a node is in the YAML Core schema and fits the node.
+    /// </summary>
+    /// <remarks>
+    ///     A tag never converts a value: <c>!!null</c>, <c>!!bool</c>, <c>!!int</c>, and <c>!!float</c> are accepted
+    ///     only on a scalar whose text the Core schema reads as that type, <c>!!seq</c> only on a sequence,
+    ///     <c>!!map</c> only on a mapping, and <c>!!str</c> on any scalar. Any other tag, including
+    ///     <c>!!timestamp</c>, is refused.
+    /// </remarks>
+    /// <param name="tag">The tag of the event; null or empty when it has none.</param>
+    /// <param name="node">The event that carries the tag.</param>
+    /// <exception cref="YamlException">The tag is not allowed on the node.</exception>
+    private static void CheckTag(string? tag, NodeEvent node)
+    {
+        if (string.IsNullOrEmpty(tag))
+        {
+            return;
+        }
+
+        if (tag is not (NullTag or StringTag or IntegerTag or BooleanTag or FloatTag or SequenceTag or MapTag))
+        {
+            throw new YamlException(node.Start, node.End, $"Encountered an unresolved tag '{tag}'");
+        }
+
+        var fits = node switch
+        {
+            Scalar scalar => ScalarFitsTag(tag, scalar.Value),
+            SequenceStart => tag == SequenceTag,
+            _ => tag == MapTag
+        };
+
+        if (!fits)
+        {
+            throw new YamlException(node.Start, node.End, $"The tag '{tag}' does not match the value");
+        }
+    }
+
+    /// <summary>
+    ///     Tells whether the text of a scalar is a value of the type that a Core tag names.
+    /// </summary>
+    /// <param name="tag">The Core tag.</param>
+    /// <param name="text">The text of the scalar.</param>
+    /// <returns><see langword="true"/> when the tag fits the text.</returns>
+    private static bool ScalarFitsTag(string tag, string? text)
+    {
+        text ??= string.Empty;
+        return tag switch
+        {
+            StringTag => true,
+            NullTag => CoreNull().IsMatch(text),
+            BooleanTag => CoreBool().IsMatch(text),
+            IntegerTag => CoreInt().IsMatch(text),
+            FloatTag => CoreFloat().IsMatch(text),
+            _ => false
+        };
     }
 }

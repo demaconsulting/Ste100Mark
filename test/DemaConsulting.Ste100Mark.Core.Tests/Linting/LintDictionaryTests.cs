@@ -357,6 +357,77 @@ public class LintDictionaryTests
     }
 
     /// <summary>
+    ///     Test that a dictionary file is read as strict YAML 1.2: a second document, a repeated key, a merge key, and
+    ///     a tag outside the Core schema or not matching its value are errors with the position.
+    /// </summary>
+    /// <param name="content">The content of the dictionary file.</param>
+    /// <param name="reason">The reason in the message.</param>
+    /// <param name="line">The line of the problem.</param>
+    [Theory]
+    [InlineData("any:\n  - pos: adjective\n    alternatives: [some]\n---\nother: []\n", "The YAML text holds more than one document", 4)]
+    [InlineData("any:\n  - pos: adjective\n    alternatives: [some]\nany:\n  - pos: adjective\n    alternatives: [all]\n", "Duplicate key", 4)]
+    [InlineData("base: &b\n  - pos: adjective\n    alternatives: [some]\n<<: *b\n", "The merge key '<<' is not supported", 4)]
+    [InlineData("any:\n  - pos: !!timestamp 2001-12-14\n    alternatives: [some]\n", "Encountered an unresolved tag 'tag:yaml.org,2002:timestamp'", 2)]
+    [InlineData("any:\n  - pos: adjective\n    alternatives: !!int abc\n", "The tag 'tag:yaml.org,2002:int' does not match the value", 3)]
+    public void Load_ProjectDictionaryFileNotStrictYaml12_ThrowsWithPosition(string content, string reason, int line)
+    {
+        // Arrange
+        var tempDir = Directory.CreateTempSubdirectory("ste100mark-dictionary-test-");
+        try
+        {
+            var path = Path.Combine(tempDir.FullName, "bad-dictionary.yaml");
+            File.WriteAllText(path, content);
+            var config = new LintConfig
+            {
+                Dictionary = new DictionaryConfig { File = "bad-dictionary.yaml" }
+            };
+
+            // Act
+            var exception = Assert.Throws<LintConfigurationException>(() => LintDictionary.Load(config, tempDir.FullName));
+
+            // Assert
+            Assert.Equal(path, exception.FilePath);
+            Assert.Equal(line, exception.Line);
+            Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            tempDir.Delete(true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a dictionary entry that is a YAML 1.1 flag word is a plain text key.
+    /// </summary>
+    [Fact]
+    public void Load_ProjectDictionaryFileWithFlagWordKeys_ReadsThemAsWords()
+    {
+        // Arrange
+        var tempDir = Directory.CreateTempSubdirectory("ste100mark-dictionary-test-");
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(tempDir.FullName, "words.yaml"),
+                "yes:\n  - pos: adverb\n    alternatives: [affirmative]\nno:\n  - pos: adverb\n    alternatives: [negative]\n");
+            var config = new LintConfig
+            {
+                Dictionary = new DictionaryConfig { File = "words.yaml" }
+            };
+
+            // Act
+            var dictionary = LintDictionary.Load(config, tempDir.FullName);
+
+            // Assert
+            Assert.True(dictionary.TryGetEntry("yes", out _));
+            Assert.True(dictionary.TryGetEntry("no", out _));
+        }
+        finally
+        {
+            tempDir.Delete(true);
+        }
+    }
+
+    /// <summary>
     ///     Test that TryGetEntry lookup is case-insensitive.
     /// </summary>
     [Fact]

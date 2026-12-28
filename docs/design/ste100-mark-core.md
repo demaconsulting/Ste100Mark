@@ -218,7 +218,8 @@ N/A - not a safety-classified software item.
   and help types are read-only, so one instance can serve several threads. A `LintConfig` is plain
   mutable data and is not thread-safe while it is being edited.
 - Configuration format: the configuration, dictionary, and glossary files use YAML that the `YamlLoader` unit reads with
-  SharpYaml and binds with the kebab-case keys and the scalar rules that the files have always had.
+  SharpYaml as strict YAML 1.2 with the Core schema (no second document, repeated key, merge key, tag that converts
+  a value, YAML 1.1 flag, or non-decimal number) and binds with the kebab-case keys and the Core scalar rules.
 - File selection semantics: include, exclude, and override pattern matching uses the glob syntax
   of FileScope (`*`, `**`, `?`, and `[...]` classes, names compared ignoring case, and `!` entries
   that exclude), relative to the base directory of the call or the configuration directory. A
