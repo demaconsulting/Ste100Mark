@@ -416,7 +416,7 @@ internal sealed partial class LintGlossary
 
         try
         {
-            return YamlLoader.Read(yaml, root => YamlBinder.ReadMap(root, YamlBinder.ReadObjectValue)) ?? [];
+            return YamlLoader.Read(yaml, root => YamlBinder.ReadMap(root, YamlBinder.ReadTermEntry)) ?? [];
         }
         catch (Exception ex) when (ex is not LintConfigurationException)
         {
@@ -480,7 +480,6 @@ internal sealed partial class LintGlossary
             visible = visibleValue switch
             {
                 bool flag => flag,
-                string text when bool.TryParse(text, out var parsed) => parsed,
                 _ => throw FieldError(term, source, "visible", "must be true or false")
             };
         }

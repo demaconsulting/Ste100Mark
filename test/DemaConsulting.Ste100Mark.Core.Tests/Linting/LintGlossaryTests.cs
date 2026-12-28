@@ -557,6 +557,116 @@ public sealed class LintGlossaryTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that the visible flag is read as one of the six Core schema spellings, written plain, in an inline
+    ///     entry; <c>bool.TryParse</c> spellings such as <c>tRuE</c>, a padded, quoted, or text-tagged flag, and the YAML
+    ///     1.1 spellings are refused.
+    /// </summary>
+    /// <param name="spelling">The text of the flag.</param>
+    /// <param name="accepted">Whether the flag is read.</param>
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("True", true)]
+    [InlineData("TRUE", true)]
+    [InlineData("false", true)]
+    [InlineData("False", true)]
+    [InlineData("FALSE", true)]
+    [InlineData("tRuE", false)]
+    [InlineData("fALSE", false)]
+    [InlineData("yes", false)]
+    [InlineData("no", false)]
+    [InlineData("on", false)]
+    [InlineData("off", false)]
+    [InlineData("\" true\"", false)]
+    [InlineData("\"true\"", false)]
+    [InlineData("'false'", false)]
+    [InlineData("!!str true", false)]
+    [InlineData("!!bool \"true\"", false)]
+    public void Load_VisibleFlag_IsACoreBoolean(string spelling, bool accepted)
+    {
+        // Act
+        var body = $"  glossary:\n    Zorbix:\n      definition: A made-up term.\n      visible: {spelling}\n";
+
+        // Assert
+        if (accepted)
+        {
+            Assert.Contains("Zorbix", Load(body).GetAllowedTerms());
+        }
+        else
+        {
+            var ex = Assert.Throws<LintConfigurationException>(() => Load(body));
+            Assert.Contains("is not a valid YAML Boolean", ex.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the visible flag of an entry in a glossary file is a plain Core boolean too.
+    /// </summary>
+    /// <param name="spelling">The text of the flag.</param>
+    [Theory]
+    [InlineData("\"true\"")]
+    [InlineData("!!str false")]
+    [InlineData("yes")]
+    public void Load_VisibleFlagInGlossaryFile_IsACoreBoolean(string spelling)
+    {
+        // Arrange
+        var path = Write("terms.yaml", $"Zorbix:\n  definition: A made-up term.\n  visible: {spelling}\n");
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: terms.yaml\n"));
+
+        // Assert
+        Assert.Equal(path, ex.FilePath);
+        Assert.Equal(3, ex.Line);
+        Assert.Contains("is not a valid YAML Boolean", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a glossary file is read as strict YAML 1.2: a second document, a repeated key, a merge key, and
+    ///     a tag outside the Core schema or not matching its value are errors with the position, and a term that is
+    ///     a YAML 1.1 flag word is a plain text key.
+    /// </summary>
+    /// <param name="content">The content of the glossary file.</param>
+    /// <param name="reason">The reason in the message.</param>
+    /// <param name="line">The line of the problem.</param>
+    [Theory]
+    [InlineData("Zorbix: One.\n---\nAcme Hub: Two.\n", "The YAML text holds more than one document", 2)]
+    [InlineData("Zorbix: One.\nZorbix: Two.\n", "Duplicate key", 2)]
+    [InlineData("base: &b One.\n<<: *b\n", "The merge key '<<' is not supported", 2)]
+    [InlineData("Zorbix: !!timestamp 2001-12-14\n", "Encountered an unresolved tag 'tag:yaml.org,2002:timestamp'", 1)]
+    [InlineData("Zorbix: !!int abc\n", "The tag 'tag:yaml.org,2002:int' does not match the value", 1)]
+    public void Load_GlossaryFileNotStrictYaml12_ThrowsWithPosition(string content, string reason, int line)
+    {
+        // Arrange
+        var path = Write("terms.yaml", content);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: terms.yaml\n"));
+
+        // Assert
+        Assert.Equal(path, ex.FilePath);
+        Assert.Equal(line, ex.Line);
+        Assert.Contains(reason, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that terms that are YAML 1.1 flag words are plain text keys, and a tag that matches its value keeps
+    ///     the text of the value.
+    /// </summary>
+    [Fact]
+    public void Load_TermsThatAreYaml11FlagWords_ArePlainTextKeys()
+    {
+        // Arrange
+        Write("terms.yaml", "on: A switch position.\noff: Another switch position.\ny: A letter.\nZorbix: !!str 123\n");
+
+        // Act
+        var glossary = Load("  glossary-file: terms.yaml\n");
+
+        // Assert
+        Assert.Equal(["Zorbix", "off", "on", "y"], glossary.Terms.Select(t => t.Term).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal("123", glossary.Terms.Single(t => t.Term == "Zorbix").Definition);
+    }
+
+    /// <summary>
     ///     Test that an invisible term is still tagged and allowed.
     /// </summary>
     [Fact]

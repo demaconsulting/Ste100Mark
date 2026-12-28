@@ -657,6 +657,7 @@ sections:
             children:
               - Ste100Mark-OTS-SharpYaml
               - Ste100MarkCore-YamlLoader-Tree
+              - Ste100MarkCore-YamlLoader-StrictYaml
               - Ste100MarkCore-YamlLoader-Binding
               - Ste100MarkCore-YamlLoader-Limits
               - Ste100MarkCore-YamlLoader-Failures

@@ -36,3 +36,32 @@ This document is intended for:
 - Users evaluating what has changed in this release
 - Project stakeholders tracking progress
 - Contributors understanding recent changes
+
+## Behavior Changes
+
+Ste100Mark reads `.ste100mark.yaml`, the dictionary files, and the glossary and deprecated-terms files as strict YAML
+1.2 with the Core schema. The following input, which was accepted before, is now an error that is reported with its
+file, line, and column. No real configuration, dictionary, or glossary file known to DEMA Consulting uses any of it.
+
+- **A flag that is not a Core boolean** (YAML 1.2 section 10.3.2: a boolean is `true`, `True`, `TRUE`, `false`, `False`,
+  or `FALSE`), such as `yes`, `no`, `on`, `off`, `y`, `n`, `tRuE`, or a quoted `"true"`. It used to be read as a flag.
+  `passive-voice: off`, `ing-form: off`, and the other severities are not flags but names, and keep working.
+- **A number that is not a decimal integer** (section 10.3.2: only decimal, `0o`, and `0x` integers are in the Core
+  schema, and a number of the configuration is decimal), such as `0x1F`, `0b101`, `1_000`, `1:30`, or a quoted `"5"`. It
+  used to be read as a number. A leading zero is now a decimal number: `010` is ten, not eight.
+- **A second YAML document** (section 9.2: a stream may hold several documents, but these files are defined as one). It
+  was already refused where it starts, and still is, with `The YAML text holds more than one document`.
+- **A key that a mapping holds twice** (section 3.2.1.3: keys are unique). The last one used to win. It is refused at
+  the second key with `Duplicate key`.
+- **A key that is a sequence or a mapping**, which is refused at the key with `Expected a scalar key`, wherever it is in
+  the file, because two equal collection keys could not be compared.
+- **A merge key** `<<` (not defined by YAML 1.2). It used to be an ordinary key that nothing read. It is refused with
+  `The merge key '<<' is not supported`.
+- **A tag outside the Core schema** (section 10.3: the Core schema defines only `!!null`, `!!bool`, `!!int`, `!!float`,
+  `!!str`, `!!seq`, and `!!map`), such as `!foo` or `!!timestamp`. It used to be accepted on a value that was read. It
+  is refused with `Encountered an unresolved tag`, wherever it is in the file.
+- **A Core tag that does not match its value** (section 10.3.2), such as `!!int abc`, `!!bool yes`, or `!!int 1_000`.
+  A tag never converts a value, so `!!int`, `!!bool`, and `!!float` no longer turn text into a number or a flag. It is
+  refused with `The tag ... does not match the value`.
+- **The `visible` flag of a glossary term** is matched against the six Core spellings, not with `bool.TryParse`, so
+  `tRuE` and a quoted, padded, or text-tagged value are refused.

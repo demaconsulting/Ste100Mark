@@ -16,8 +16,9 @@ sections:
             title: >-
               SharpYaml shall parse YAML text into parsing events that carry the text and style of each scalar, its
               tag, anchors and aliases, and the zero-based start position of each event, shall report malformed text as
-              an exception with a reason and a position, and shall refuse a text that is nested deeper than a given
-              limit.
+              an exception with a reason and a position, shall refuse a text that is nested deeper than a given
+              limit, and shall report each document of a stream and the resolved tag of each node as events, so that
+              a second document and a tag outside the Core schema can be refused.
             justification: |
               SharpYaml is the YAML parsing library used by the Linting subsystem to read `.ste100mark.yaml` lint
               configuration files and project dictionary and glossary files. The YamlLoader unit builds its own tree
@@ -41,3 +42,6 @@ sections:
               - Load_SyntaxError_FailureCarriesPosition
               - Load_NestingBeyondSixtyFourLevels_FailsWithPosition
               - Load_AliasExpansionBeyondTheLimit_FailsWithPosition
+              - Load_SecondDocument_FailsWhereItStarts
+              - Load_TagOutsideCoreSchema_FailsAtTheNode
+              - Load_CoreTagNotMatchingValue_FailsAtTheValue

@@ -18,35 +18,35 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-using System.ComponentModel;
 using System.Globalization;
-using System.Text;
+using System.Text.RegularExpressions;
 using SharpYaml;
 
 namespace DemaConsulting.Ste100Mark.Core.Linting;
 
 /// <summary>
 ///     Turns the nodes that <see cref="YamlLoader"/> reads into the values the lint configuration, the dictionary
-///     files, and the glossary files expect, with the rules that those files have always followed.
+///     files, and the glossary files expect.
 /// </summary>
 /// <remarks>
 ///     <para>
-///     The rules are the ones the configuration has had since its first release: a plain <c>~</c>, <c>null</c>
-///     (in any of its three spellings), or empty value is null (the default for a number, a flag, or a name); a
-///     flag is <c>true</c>, <c>false</c>, <c>yes</c>, <c>no</c>, <c>on</c>, <c>off</c>, <c>y</c>, or <c>n</c> in
-///     either case; a number may be written in binary (<c>0b</c>), octal (a leading <c>0</c>), or hexadecimal
-///     (<c>0x</c>), and may contain underscores; a name is matched without regard to case; a key that no property
-///     has is ignored; and a key that is repeated gives the last value. A value that is untyped (a glossary entry, or
-///     a path or a list of paths) keeps every scalar as its text, unless its tag (<c>!!int</c>, <c>!!bool</c>, or
-///     <c>!!float</c>) says what it is. A tag other than <c>!!str</c>, <c>!!int</c>, <c>!!bool</c>, and
-///     <c>!!float</c> is refused on every value that is read.
+///     The text has been read as strict YAML 1.2 with the Core schema (see <see cref="YamlLoader"/>), so a tag
+///     never converts a value and these readers do not look at it, except to honor it: a plain <c>~</c>,
+///     <c>null</c> (in any of its three spellings), or empty value is null (the default for a number, a flag, or a
+///     name) unless it is tagged as text; a flag is a plain <c>true</c>, <c>false</c>, <c>True</c>,
+///     <c>False</c>, <c>TRUE</c>, or <c>FALSE</c>, and a number is a plain decimal integer, each with no tag or its
+///     own tag (a quoted or padded value, a tag for text, <c>yes</c>, <c>on</c>, <c>010</c> as octal, <c>0x14</c>,
+///     and <c>1_000</c> are not one); a name of an enumeration member is matched without regard to case, so
+///     <c>passive-voice: off</c> is a name, as <c>off</c> is plain text in YAML 1.2; and a key that no property
+///     has is ignored. A value that is untyped (a glossary entry, or a path or a list of paths) keeps every scalar
+///     as its text.
 ///     </para>
 ///     <para>
 ///     A value of the wrong shape or of text that cannot be converted is a <see cref="YamlBindingException"/> at
 ///     the position of the value.
 ///     </para>
 /// </remarks>
-internal static class YamlBinder
+internal static partial class YamlBinder
 {
     /// <summary>
     ///     Longest scalar text that a message quotes.
@@ -54,57 +54,20 @@ internal static class YamlBinder
     private const int MaxQuotedTextLength = 40;
 
     /// <summary>
-    ///     The prefix of the tags of the YAML core schema.
-    /// </summary>
-    private const string CoreTagPrefix = "tag:yaml.org,2002:";
-
-    /// <summary>
-    ///     The tag that marks a scalar as text.
-    /// </summary>
-    private const string StringTag = CoreTagPrefix + "str";
-
-    /// <summary>
-    ///     The tag that marks a scalar as a whole number.
-    /// </summary>
-    private const string IntegerTag = CoreTagPrefix + "int";
-
-    /// <summary>
-    ///     The tag that marks a scalar as a flag.
-    /// </summary>
-    private const string BooleanTag = CoreTagPrefix + "bool";
-
-    /// <summary>
-    ///     The tag that marks a scalar as a floating-point number.
-    /// </summary>
-    private const string FloatTag = CoreTagPrefix + "float";
-
-    /// <summary>
-    ///     The tag that marks a scalar as a date and time.
-    /// </summary>
-    private const string TimestampTag = CoreTagPrefix + "timestamp";
-
-    /// <summary>
-    ///     The tag that marks a mapping as a mapping.
-    /// </summary>
-    private const string MapTag = CoreTagPrefix + "map";
-
-    /// <summary>
     ///     Tells whether a node is a null: a plain scalar that is empty, <c>~</c>, <c>null</c>, <c>Null</c>, or
-    ///     <c>NULL</c>.
+    ///     <c>NULL</c>, with no tag or the tag for null.
     /// </summary>
     /// <remarks>
-    ///     Every reader asks this first, so it is where an alias with no anchor before it, and a tag that is not
-    ///     accepted, fail.
+    ///     Every reader asks this first, so it is where an alias with no anchor before it fails.
     /// </remarks>
     /// <param name="node">The node.</param>
     /// <returns><see langword="true"/> when the node is a null.</returns>
-    /// <exception cref="YamlBindingException">
-    ///     The node is an alias with no anchor before it, or has a tag that is not accepted.
-    /// </exception>
+    /// <exception cref="YamlBindingException">The node is an alias with no anchor before it.</exception>
     internal static bool IsNull(YamlNode node)
     {
         Require(node);
-        return node is YamlScalar { IsPlain: true } scalar && scalar.Value is "" or "~" or "null" or "Null" or "NULL";
+        return node is YamlScalar { IsPlain: true, Tag: null or YamlLoader.NullTag } scalar
+               && scalar.Value is "" or "~" or "null" or "Null" or "NULL";
     }
 
     /// <summary>
@@ -127,29 +90,20 @@ internal static class YamlBinder
     ///     Enumerates the pairs of a mapping whose key is a scalar, in order, with the key as text.
     /// </summary>
     /// <remarks>
-    ///     A key that repeats is listed each time, so a reader that assigns as it goes keeps the last value.
+    ///     The loader refuses a key that a mapping holds twice, so no key is listed more than once.
     /// </remarks>
     /// <param name="mapping">The mapping.</param>
-    /// <param name="checkKeyTags">
-    ///     Whether a tag on a key is refused like a tag on a value. The name of a property is read without its
-    ///     tag, as it always has been, and the key of a dictionary is not.
-    /// </param>
     /// <returns>The key text and the value of each pair.</returns>
     /// <exception cref="YamlBindingException">
-    ///     A key is a sequence or a mapping, or an alias that cannot be resolved, or (when
-    ///     <paramref name="checkKeyTags"/> is set) has a tag that is not accepted.
+    ///     A key is an alias that cannot be resolved.
     /// </exception>
-    internal static IEnumerable<(string Key, YamlNode Value)> Pairs(YamlMapping mapping, bool checkKeyTags)
+    internal static IEnumerable<(string Key, YamlNode Value)> Pairs(YamlMapping mapping)
     {
         foreach (var pair in mapping.Pairs)
         {
-            Require(pair.Key, checkTag: checkKeyTags);
-            if (pair.Key is not YamlScalar key)
-            {
-                throw Error(pair.Key, $"Expected a scalar key but found {Describe(pair.Key)}");
-            }
-
-            yield return (key.Value, pair.Value);
+            // The loader has refused a key that is a collection, and Require an alias that cannot be resolved
+            Require(pair.Key);
+            yield return (((YamlScalar)pair.Key).Value, pair.Value);
         }
 
         // The YAML ended inside the mapping: every pair that was read has been bound, so the failure is next
@@ -160,8 +114,8 @@ internal static class YamlBinder
     }
 
     /// <summary>
-    ///     Reads a mapping of a fixed shape: each key that the reader names is bound, every other key is ignored,
-    ///     and a repeated key is bound again, so the last value wins.
+    ///     Reads a mapping of a fixed shape: each key that the reader names is bound and every other key is
+    ///     ignored.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="read">Binds the value of one key; it is given the key and the value.</param>
@@ -175,7 +129,7 @@ internal static class YamlBinder
             return false;
         }
 
-        foreach (var (key, value) in Pairs(mapping, checkKeyTags: false))
+        foreach (var (key, value) in Pairs(mapping))
         {
             read(key, value);
         }
@@ -189,7 +143,7 @@ internal static class YamlBinder
     /// <typeparam name="TValue">The type of the values.</typeparam>
     /// <param name="node">The node.</param>
     /// <param name="readValue">Reads the value of one key.</param>
-    /// <returns>The dictionary; <see langword="null"/> for a null node. A repeated key gives the last value.</returns>
+    /// <returns>The dictionary; <see langword="null"/> for a null node.</returns>
     /// <exception cref="YamlBindingException">The node is not a mapping or a null, or a key is not a scalar.</exception>
     internal static Dictionary<string, TValue>? ReadMap<TValue>(YamlNode node, Func<YamlNode, TValue> readValue)
     {
@@ -200,7 +154,7 @@ internal static class YamlBinder
         }
 
         var result = new Dictionary<string, TValue>();
-        foreach (var (key, value) in Pairs(mapping, checkKeyTags: true))
+        foreach (var (key, value) in Pairs(mapping))
         {
             result[key] = readValue(value);
         }
@@ -275,7 +229,7 @@ internal static class YamlBinder
     /// <param name="node">The node.</param>
     /// <returns>The number; 0 for a null node or a mapping.</returns>
     /// <exception cref="YamlBindingException">The node is a sequence, or its text is not a number.</exception>
-    internal static int ReadInt(YamlNode node) => ReadValue(node, scalar => ParseInt(scalar.Value), default);
+    internal static int ReadInt(YamlNode node) => ReadValue(node, ParseInt, default);
 
     /// <summary>
     ///     Reads a whole number that may be absent.
@@ -330,15 +284,15 @@ internal static class YamlBinder
     /// <param name="node">The node.</param>
     /// <returns>The value.</returns>
     /// <exception cref="YamlBindingException">
-    ///     A key is not a scalar, or a node has a tag other than <c>!!str</c>.
+    ///     A key is not a scalar, or an alias cannot be resolved.
     /// </exception>
     internal static object? ReadObjectValue(YamlNode node)
     {
-        Require(node, allowMap: true);
+        Require(node);
         switch (node)
         {
             case YamlScalar scalar:
-                return IsNull(scalar) ? null : ReadTaggedScalar(scalar);
+                return IsNull(scalar) ? null : scalar.Value;
 
             case YamlSequence sequence:
                 var list = new List<object?>(sequence.Items.Count);
@@ -356,13 +310,45 @@ internal static class YamlBinder
 
             default:
                 var map = new Dictionary<object, object?>();
-                foreach (var (key, value) in Pairs((YamlMapping)node, checkKeyTags: true))
+                foreach (var (key, value) in Pairs((YamlMapping)node))
                 {
                     map[key] = ReadObjectValue(value);
                 }
 
                 return map;
         }
+    }
+
+    /// <summary>
+    ///     Reads the entry of a glossary or deprecated-terms file: a value of no known type, except that the
+    ///     <c>visible</c> flag of an entry that is a mapping is read as a flag, so it must be a plain Core boolean.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="ReadObjectValue"/> keeps only the text of a scalar, so the style and the tag of the flag would
+    ///     be lost and a quoted or tagged "true" would be accepted.
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <returns>The value; the flag of <c>visible</c> is a <see cref="bool"/>.</returns>
+    /// <exception cref="YamlBindingException">
+    ///     A key is not a scalar, an alias cannot be resolved, or <c>visible</c> is a scalar that is not a flag.
+    /// </exception>
+    internal static object? ReadTermEntry(YamlNode node)
+    {
+        Require(node);
+        if (node is not YamlMapping mapping)
+        {
+            return ReadObjectValue(node);
+        }
+
+        var entry = new Dictionary<object, object?>();
+        foreach (var (key, value) in Pairs(mapping))
+        {
+            entry[key] = key == "visible" && value is YamlScalar && !IsNull(value)
+                ? ReadBool(value)
+                : ReadObjectValue(value);
+        }
+
+        return entry;
     }
 
     /// <summary>
@@ -374,22 +360,6 @@ internal static class YamlBinder
     /// <returns>The failure.</returns>
     internal static YamlBindingException Error(YamlNode node, string reason, Exception? cause = null) =>
         new(node.Start, reason, cause);
-
-    /// <summary>
-    ///     Reads a scalar of no known type: its text, or the number or flag that its tag says it is.
-    /// </summary>
-    /// <param name="scalar">The scalar.</param>
-    /// <returns>The value.</returns>
-    /// <exception cref="YamlBindingException">The text is not valid for its tag.</exception>
-    private static object ReadTaggedScalar(YamlScalar scalar) =>
-        scalar.Tag switch
-        {
-            IntegerTag => ReadValue(scalar, s => ParseInt(s.Value), 0),
-            BooleanTag => ReadValue(scalar, ParseBool, false),
-            FloatTag => ReadValue(scalar, s => ParseFloat(s.Value), 0.0),
-            TimestampTag => ReadValue(scalar, s => DateTime.Parse(s.Value, CultureInfo.InvariantCulture), default(DateTime)),
-            _ => scalar.Value
-        };
 
     /// <summary>
     ///     Reads a value of a value type from a scalar.
@@ -430,154 +400,81 @@ internal static class YamlBinder
     }
 
     /// <summary>
-    ///     Converts a scalar to a flag. A scalar that is tagged as text is a flag only when it is
-    ///     <c>true</c> or <c>false</c>.
+    ///     Tells whether a scalar is written as a typed value of the Core schema: plain, with no tag or with the tag
+    ///     of the type.
+    /// </summary>
+    /// <remarks>
+    ///     A quoted scalar is text, even when it carries the tag of the type, and a scalar that is tagged as text is
+    ///     text, so neither is a flag or a number.
+    /// </remarks>
+    /// <param name="scalar">The scalar.</param>
+    /// <param name="typeTag">The tag of the type.</param>
+    /// <returns><see langword="true"/> when the scalar may be read as the type.</returns>
+    private static bool IsWrittenAs(YamlScalar scalar, string typeTag) =>
+        scalar.IsPlain && (scalar.Tag is null || scalar.Tag == typeTag);
+
+    /// <summary>
+    ///     Converts a scalar to a flag: one of the six spellings of the Core schema, written plain.
     /// </summary>
     /// <param name="scalar">The scalar.</param>
     /// <returns>The flag.</returns>
-    /// <exception cref="FormatException">The text is not a flag.</exception>
+    /// <exception cref="FormatException">The scalar is not a flag.</exception>
     private static bool ParseBool(YamlScalar scalar)
     {
-        if (scalar.Tag == StringTag)
+        if (IsWrittenAs(scalar, YamlLoader.BooleanTag))
         {
-            return (bool)TypeDescriptor.GetConverter(typeof(bool)).ConvertFromInvariantString(scalar.Value)!;
+            switch (scalar.Value)
+            {
+                case "true" or "True" or "TRUE":
+                    return true;
+                case "false" or "False" or "FALSE":
+                    return false;
+            }
         }
 
-        return scalar.Value.ToLowerInvariant() switch
-        {
-            "true" or "y" or "yes" or "on" => true,
-            "false" or "n" or "no" or "off" => false,
-            _ => throw new FormatException($"The value \"{scalar.Value}\" is not a valid YAML Boolean")
-        };
+        throw new FormatException(
+            $"The value \"{scalar.Value}\" is not a valid YAML Boolean; write true or false, with no quotes");
     }
 
     /// <summary>
-    ///     Converts the text of a whole number: an optional sign, then decimal digits, or <c>0b</c> and binary
-    ///     digits, <c>0x</c> and hexadecimal digits, or <c>0</c> and octal digits; underscores are ignored.
+    ///     Converts a scalar to a whole number: an optional sign and decimal digits, written plain.
     /// </summary>
-    /// <param name="text">The text.</param>
+    /// <param name="scalar">The scalar.</param>
     /// <returns>The number.</returns>
-    /// <exception cref="FormatException">The text is not a number.</exception>
+    /// <exception cref="FormatException">The scalar is not a decimal integer.</exception>
     /// <exception cref="OverflowException">The number does not fit in 32 bits.</exception>
-    private static int ParseInt(string text)
+    private static int ParseInt(YamlScalar scalar)
     {
-        var index = 0;
-        var negative = false;
-        if (text[0] == '-')
+        if (!IsWrittenAs(scalar, YamlLoader.IntegerTag) || !DecimalInt().IsMatch(scalar.Value))
         {
-            index++;
-            negative = true;
-        }
-        else if (text[0] == '+')
-        {
-            index++;
+            throw new FormatException(
+                $"The value \"{scalar.Value}\" is not a valid YAML integer; write decimal digits, with no quotes");
         }
 
-        var numberBase = 10;
-        if (index < text.Length && text[index] == '0' && index < text.Length - 1)
-        {
-            index++;
-            switch (text[index])
-            {
-                case 'b':
-                    numberBase = 2;
-                    index++;
-                    break;
-                case 'x':
-                    numberBase = 16;
-                    index++;
-                    break;
-                default:
-                    numberBase = 8;
-                    break;
-            }
-        }
-
-        var digits = new StringBuilder();
-        for (var i = index; i < text.Length; i++)
-        {
-            if (text[i] != '_')
-            {
-                digits.Append(text[i]);
-            }
-        }
-
-        var magnitude = numberBase switch
-        {
-            2 or 8 => Convert.ToUInt64(digits.ToString(), numberBase),
-            16 => ulong.Parse(digits.ToString(), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
-            _ => ParseDecimal(digits.ToString())
-        };
-
-        return checked((int)(negative ? -(long)magnitude : (long)magnitude));
+        return int.Parse(scalar.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
     }
 
     /// <summary>
-    ///     Fails for an alias that cannot be resolved, and for a tag that is not accepted.
+    ///     The text of a decimal integer in the Core schema.
     /// </summary>
+    [GeneratedRegex(@"\A[-+]?[0-9]+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DecimalInt();
+
+    /// <summary>
+    ///     Fails for an alias that cannot be resolved.
+    /// </summary>
+    /// <remarks>
+    ///     The tags have been checked by <see cref="YamlLoader"/> when the text was read.
+    /// </remarks>
     /// <param name="node">The node.</param>
-    /// <param name="allowMap">Whether a mapping may have the tag <c>!!map</c>, as on an untyped value.</param>
-    /// <param name="checkTag">Whether the tag of the node is checked; the alias always is.</param>
-    /// <exception cref="YamlBindingException">
-    ///     The node is an alias that cannot be resolved, or has a tag other than <c>!!str</c>, <c>!!int</c>,
-    ///     <c>!!bool</c>, <c>!!float</c>, <c>!!timestamp</c>, and (where <paramref name="allowMap"/> is set on a
-    ///     mapping) <c>!!map</c>.
-    /// </exception>
-    private static void Require(YamlNode node, bool allowMap = false, bool checkTag = true)
+    /// <exception cref="YamlBindingException">The node is an alias that cannot be resolved.</exception>
+    private static void Require(YamlNode node)
     {
         if (node is YamlUnresolvedAlias alias)
         {
             throw Error(node, alias.Reason);
         }
-
-        var accepted = node.Tag is null or StringTag or IntegerTag or BooleanTag or FloatTag or TimestampTag
-                       || (allowMap && node is YamlMapping && node.Tag == MapTag);
-        if (checkTag && !accepted)
-        {
-            throw Error(node, $"Encountered an unresolved tag '{node.Tag}'");
-        }
     }
-
-    /// <summary>
-    ///     Converts the text of a floating-point number: digits with an optional sign, fraction, exponent and
-    ///     underscores, or <c>.inf</c>, <c>-.inf</c>, or <c>.nan</c>.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <returns>The number.</returns>
-    /// <exception cref="FormatException">The text is not a number.</exception>
-    private static double ParseFloat(string text)
-    {
-        var plain = text.Replace("_", string.Empty, StringComparison.Ordinal);
-        return plain.ToLowerInvariant() switch
-        {
-            ".inf" or "+.inf" => double.PositiveInfinity,
-            "-.inf" => double.NegativeInfinity,
-            ".nan" => double.NaN,
-            _ => double.Parse(plain, NumberStyles.Float, CultureInfo.InvariantCulture)
-        };
-    }
-
-    /// <summary>
-    ///     Converts decimal digits, or sexagesimal digits (<c>1:30</c> is 90).
-    /// </summary>
-    /// <param name="digits">The digits, without sign or underscores.</param>
-    /// <returns>The number.</returns>
-    private static ulong ParseDecimal(string digits)
-    {
-        if (!digits.Contains(':'))
-        {
-            return ulong.Parse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture);
-        }
-
-        ulong result = 0;
-        foreach (var part in digits.Split(':'))
-        {
-            result = checked((result * 60) + ulong.Parse(part, NumberStyles.Integer, CultureInfo.InvariantCulture));
-        }
-
-        return result;
-    }
-
     /// <summary>
     ///     Describes a node for a message.
     /// </summary>

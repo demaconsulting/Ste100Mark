@@ -49,8 +49,8 @@ binding shapes, and the `DictionaryEvidence` and `EvidenceSuggestion` records ar
   is internal; the `GlossaryEntry` type that holds an inline entry is part of the configuration
   model.
 - `YamlLoader` - the only unit that calls the SharpYaml parser: it reads the YAML text of a configuration, dictionary,
-  or glossary file into a tree of nodes under fixed limits, and its `YamlBinder` binds the nodes with the rules that
-  the files have always followed. The unit is internal.
+  or glossary file into a tree of nodes under fixed limits, and its `YamlBinder` binds the nodes with the YAML 1.2 Core
+  schema rules. The text is read as strict YAML 1.2 and no relaxed input is accepted. The unit is internal.
 - `PhraseIndex` - token index over approved phrases (glossary and `allow-in-phrase`) that tells
     `DictionaryChecker`
   whether a dictionary hit lies inside an approved phrase, without a regex per phrase.

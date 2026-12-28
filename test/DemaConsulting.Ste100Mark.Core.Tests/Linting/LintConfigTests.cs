@@ -699,22 +699,21 @@ public class LintConfigTests
     }
 
     /// <summary>
-    ///     Test that the spellings that the configuration has always accepted for flags and numbers still are:
-    ///     yes, no, on, and off, an octal number with a leading zero, a hexadecimal and a binary number, and
-    ///     underscores.
+    ///     Test that the flags and numbers of the configuration follow the YAML 1.2 Core schema: the six spellings of
+    ///     a flag, and decimal numbers.
     /// </summary>
     [Fact]
-    public void LintConfig_FromYaml_LegacyScalarSpellings_AreAccepted()
+    public void LintConfig_FromYaml_CoreScalarSpellings_AreAccepted()
     {
         // Act
         var config = LintConfig.FromYaml(
-            "rules:\n  allow-semicolons: yes\n  allow-contractions: Off\n  max-words-procedure: 010\n" +
-            "  max-words-descriptive: 0x1F\n  max-sentences-paragraph: 1_0\ndictionary:\n  enabled: no\n  use-embedded: on\n");
+            "rules:\n  allow-semicolons: TRUE\n  allow-contractions: False\n  max-words-procedure: 010\n" +
+            "  max-words-descriptive: +31\n  max-sentences-paragraph: 10\ndictionary:\n  enabled: false\n  use-embedded: True\n");
 
-        // Assert
+        // Assert: a leading zero is a decimal number in YAML 1.2
         Assert.True(config.Rules.AllowSemicolons);
         Assert.False(config.Rules.AllowContractions);
-        Assert.Equal(8, config.Rules.MaxWordsProcedure);
+        Assert.Equal(10, config.Rules.MaxWordsProcedure);
         Assert.Equal(31, config.Rules.MaxWordsDescriptive);
         Assert.Equal(10, config.Rules.MaxSentencesParagraph);
         Assert.False(config.Dictionary.Enabled);
@@ -722,18 +721,96 @@ public class LintConfigTests
     }
 
     /// <summary>
-    ///     Test that a key that is repeated gives the last value, and a merge key is not applied.
+    ///     Test that <c>off</c> is the name of a severity, as it is plain text in YAML 1.2, in every spelling that the
+    ///     user guide uses: the rules, a profile override, and a quoted name.
     /// </summary>
     [Fact]
-    public void LintConfig_FromYaml_RepeatedKeyAndMergeKey_LastValueWinsAndNothingIsMerged()
+    public void LintConfig_FromYaml_OffSeverity_IsTheNameOff()
     {
         // Act
         var config = LintConfig.FromYaml(
-            "shared: &s\n  max-words-procedure: 5\nrules:\n  <<: *s\n  max-words-descriptive: 30\n  max-words-descriptive: 31\n");
+            "rules:\n  passive-voice: off\n  ing-form: off\n  complex-verb: error\n" +
+            "profiles:\n  - glob: 'docs/**'\n    rules:\n      passive-voice: warn\n      ing-form: Off\n" +
+            "  - glob: 'other/**'\n    rules:\n      complex-verb: \"off\"\n");
 
-        // Assert: the repeated key gives the last value and the merge key adds nothing
-        Assert.Equal(31, config.Rules.MaxWordsDescriptive);
-        Assert.Equal(20, config.Rules.MaxWordsProcedure);
+        // Assert
+        Assert.Equal(Severity.Off, config.Rules.PassiveVoice);
+        Assert.Equal(Severity.Off, config.Rules.IngForm);
+        Assert.Equal(Severity.Error, config.Rules.ComplexVerb);
+        Assert.Equal(Severity.Warn, config.Profiles[0].Rules!.PassiveVoice);
+        Assert.Equal(Severity.Off, config.Profiles[0].Rules!.IngForm);
+        Assert.Equal(Severity.Off, config.Profiles[1].Rules!.ComplexVerb);
+    }
+
+    /// <summary>
+    ///     Test that a key that is repeated in the configuration is an error at the second occurrence.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_RepeatedKey_ThrowsWithPosition()
+    {
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.FromYaml(
+            "rules:\n  max-words-descriptive: 30\n  max-words-descriptive: 31\n", "docs.yaml"));
+
+        // Assert
+        Assert.Equal(3, ex.Line);
+        Assert.Equal(3, ex.Column);
+        Assert.Contains("Duplicate key (line 3, column 3)", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a merge key is an error at the key, not an unknown key that is ignored.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_MergeKey_ThrowsWithPosition()
+    {
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.FromYaml(
+            "shared: &s\n  max-words-procedure: 5\nrules:\n  <<: *s\n  max-words-descriptive: 30\n", "docs.yaml"));
+
+        // Assert
+        Assert.Equal(4, ex.Line);
+        Assert.Equal(3, ex.Column);
+        Assert.Contains("The merge key '<<' is not supported (line 4, column 3)", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a tag outside the Core schema, and a Core tag that does not match its value, are errors in the
+    ///     configuration, at the tagged value.
+    /// </summary>
+    /// <param name="yaml">The configuration.</param>
+    /// <param name="message">The reason in the message.</param>
+    [Theory]
+    [InlineData("rules:\n  max-words-procedure: !!timestamp 2001-12-14\n", "Encountered an unresolved tag 'tag:yaml.org,2002:timestamp' (line 2, column 24)")]
+    [InlineData("rules:\n  max-words-procedure: !foo 5\n", "Encountered an unresolved tag '!foo' (line 2, column 24)")]
+    [InlineData("rules:\n  allow-semicolons: !!bool yes\n", "The tag 'tag:yaml.org,2002:bool' does not match the value (line 2, column 21)")]
+    [InlineData("rules:\n  max-words-procedure: !!int 1_000\n", "The tag 'tag:yaml.org,2002:int' does not match the value (line 2, column 24)")]
+    [InlineData("rules:\n  max-words-procedure: 5\n  future-key: !!int abc\n", "The tag 'tag:yaml.org,2002:int' does not match the value (line 3, column 15)")]
+    [InlineData("future-key: !!timestamp 2001-12-14\n", "Encountered an unresolved tag 'tag:yaml.org,2002:timestamp' (line 1, column 13)")]
+    public void LintConfig_FromYaml_BadTag_ThrowsWithPosition(string yaml, string message)
+    {
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.FromYaml(yaml, "docs.yaml"));
+
+        // Assert
+        Assert.Contains(message, ex.Message, StringComparison.Ordinal);
+        Assert.NotNull(ex.Line);
+    }
+
+    /// <summary>
+    ///     Test that a tag on a value that fits it is accepted in the configuration, and does not convert the value.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromYaml_MatchingCoreTags_AreAccepted()
+    {
+        // Act
+        var config = LintConfig.FromYaml(
+            "rules:\n  max-words-procedure: !!int 12\n  allow-semicolons: !!bool true\ninclude: !!seq\n  - !!str 123\n");
+
+        // Assert
+        Assert.Equal(12, config.Rules.MaxWordsProcedure);
+        Assert.True(config.Rules.AllowSemicolons);
+        Assert.Equal(["123"], config.Include);
     }
 
     /// <summary>

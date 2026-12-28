@@ -2,8 +2,8 @@
 # Software Unit Requirements for the YamlLoader Class
 #
 # The YamlLoader unit (the YamlLoader and YamlBinder classes) reads the YAML text of the lint configuration, the
-# dictionary files, and the glossary files with the SharpYaml parser, under fixed limits, and binds it with the rules
-# that those files have always followed, so a file means the same as it did before the YAML library was changed.
+# dictionary files, and the glossary files with the SharpYaml parser, under fixed limits, as strict YAML 1.2 with the
+# Core schema, and accepts no relaxed input.
 
 sections:
   - title: Ste100MarkCore Requirements
@@ -15,15 +15,13 @@ sections:
               - id: Ste100MarkCore-YamlLoader-Tree
                 title: >-
                   The YamlLoader unit shall read the first document of a YAML text into a tree that keeps the raw
-                  text, the style, the tag, and the position of every scalar and the order of every key, keeps a key
-                  that is repeated, applies no merge key, shares the node of an anchor with its aliases, and reports
-                  an alias that has no anchor before it, or that is inside the collection it names, only when a value
-                  is read from it.
+                  text, the style, the tag, and the position of every scalar and the order of every key, shares the
+                  node of an anchor with its aliases, and reports an alias that has no anchor before it, or that is
+                  inside the collection it names, only when a value is read from it.
                 justification: |
-                  The configuration files have always been read as the text that the author wrote: a repeated key
-                  gives the last value, a merge key is an ordinary key that nothing reads, and a part of a file that
-                  nothing reads is never judged. Keeping the raw text and the order lets the binders apply those
-                  rules, and a lazy failure for an alias keeps a file valid that was valid before.
+                  The configuration files are read as the text that the author wrote. Keeping the raw text and the
+                  order lets the binders apply the Core schema rules, and a lazy failure for an alias keeps a part
+                  of a file that nothing reads from being judged for its aliases.
                 tests:
                   - Load_EmptyText_HasNoRootAndNoFailure
                   - Load_CommentOnlyText_HasNoRoot
@@ -31,54 +29,92 @@ sections:
                   - Load_NullText_ThrowsArgumentNullException
                   - Load_Mapping_KeepsPairsInOrderWithMarks
                   - PositionOf_ZeroBasedMark_GivesOneBasedLineAndColumn
-                  - Load_RepeatedKey_KeepsBothPairsAndTheLastValueWins
-                  - Load_MergeKey_IsAnOrdinaryKey
                   - Load_AnchorAndAlias_ShareTheAnchoredNode
                   - Load_AliasWithoutAnchor_FailsWhenAReaderUsesIt
                   - Load_AliasWithoutAnchorInIgnoredKey_IsNotAnError
                   - Load_AliasInsideItsOwnCollection_FailsWhenAReaderUsesIt
-                  - LintConfig_FromYaml_RepeatedKeyAndMergeKey_LastValueWinsAndNothingIsMerged
+                  - Load_SameKeyInDifferentMappings_IsNotRepeated
                   - LintConfig_FromYaml_UnknownKey_IsIgnored
+
+              - id: Ste100MarkCore-YamlLoader-StrictYaml
+                title: >-
+                  The YamlLoader unit shall read a YAML text as strict YAML 1.2 with the Core schema, and report a
+                  failure at a position for a second document, a key that a mapping holds twice, a key that is a
+                  sequence or a mapping, a merge key (a plain `<<` key), a tag outside the Core schema, and a Core tag that does not match the node it is on.
+                justification: |
+                  DEMA Consulting tools accept no relaxed YAML input. A second document, a repeated key whose last
+                  value wins, a merge key that nothing reads, and a tag that converts a value (`!!int` on text, or
+                  `!!timestamp`) would otherwise be accepted and silently change or hide part of a configuration,
+                  dictionary, or glossary file. A tag never converts a value, so the text of a scalar is always
+                  kept as written. The checks are made on the parsing events, so they judge every part of the text,
+                  including a key or a value that nothing reads.
+                tests:
+                  - Load_RepeatedKey_IsAFailureAtTheSecondOccurrence
+                  - Read_RepeatedKey_IsRaisedAsAYamlFailure
+                  - Load_CollectionKey_IsAFailureAtTheKey
+                  - Read_CollectionKey_IsRaisedAsAYamlFailure
+                  - Load_MergeKey_IsAFailureAtTheKey
+                  - Read_MergeKey_IsNotSilentlyIgnored
+                  - Load_QuotedOrTaggedMergeText_IsAnOrdinaryKey
+                  - Load_SecondDocument_FailsWhereItStarts
+                  - Load_SingleDocument_Loads
+                  - Load_TagOutsideCoreSchema_FailsAtTheNode
+                  - Load_CoreTagNotMatchingValue_FailsAtTheValue
+                  - Load_CoreTagMatchingValue_Loads
+                  - Load_CoreTag_KeepsTheTextAsWritten
+                  - Read_RefusedTag_IsRaisedAsAYamlFailure
+                  - Read_RefusedTag_StopsTheReading
+                  - Read_BadValueBeforeRefusedTag_RaisesTheBadValueFirst
+                  - LintConfig_FromYaml_RepeatedKey_ThrowsWithPosition
+                  - LintConfig_FromYaml_MergeKey_ThrowsWithPosition
+                  - LintConfig_FromYaml_BadTag_ThrowsWithPosition
+                  - LintConfig_FromYaml_MatchingCoreTags_AreAccepted
+                  - Load_GlossaryFileNotStrictYaml12_ThrowsWithPosition
+                  - Load_ProjectDictionaryFileNotStrictYaml12_ThrowsWithPosition
 
               - id: Ste100MarkCore-YamlLoader-Binding
                 title: >-
-                  The YamlLoader unit shall bind a scalar with the rules of the configuration files: a plain empty,
-                  tilde, or null value is null; a flag is true, false, yes, no, on, off, y, or n in either case; a
-                  whole number may have a sign, underscores, or a binary, octal, hexadecimal, or sexagesimal
-                  notation; the name of an enumeration member is read without regard to case; an unknown key is
-                  ignored; a value of no known type keeps every scalar as its text, unless its tag says what it is;
-                  and a tag that is not accepted, a value of the wrong shape, or a text that cannot be converted is
-                  a failure at the position of the value.
+                  The YamlLoader unit shall bind a scalar with the Core schema: a plain empty, tilde, or null value
+                  is null; a flag is a plain true, True, TRUE, false, False, or FALSE; a whole number is a plain
+                  decimal integer with an optional sign; the name of an enumeration member (so `off` is the name
+                  `off`) is read without regard to case; an unknown key is ignored; a value of no known type keeps
+                  every scalar as its text; and a value of the wrong shape, or a text that is not a Core flag or
+                  decimal integer (`yes`, `on`, `tRuE`, `0x14`, `0b101`, `1_000`, `1:30`, a quoted or padded
+                  value, or a value tagged as text) is a failure at the position of the value.
                 justification: |
-                  Projects already keep `.ste100mark.yaml`, dictionary, and glossary files in these notations, so a
-                  change of the YAML library must not change what a file means: the YAML 1.2 rules that the new
-                  library applies to its own typed deserializer (yes is text, 010 is ten) would silently change a
-                  configuration, or reject one that was accepted.
+                  YAML 1.2 does not define `yes`, `no`, `on`, `off`, `y`, and `n` as flags, a leading `0` as octal,
+                  `0b` binary, an underscore separator, or a sexagesimal number. Accepting them would be relaxed
+                  input. `off` is plain text in YAML 1.2, which is the name of a severity that the user guide and the
+                  help cards use (`passive-voice: off`), so enumeration names keep working.
                 tests:
                   - IsNull_NullSpellings_AreNull
                   - IsNull_QuotedOrOtherSpelling_IsNotNull
-                  - ReadBool_Spelling_GivesTheFlag
-                  - ReadBool_QuotedText_IsReadLikeUnquoted
-                  - ReadBool_NotAFlag_FailsAtTheValue
-                  - ReadBool_TaggedAsText_IsStrict
+                  - IsNull_TaggedNullSpelling_HonorsTheTag
+                  - ReadBool_CoreSpelling_GivesTheFlag
+                  - ReadBool_NotACoreSpelling_FailsAtTheValue
+                  - LintConfig_FromYaml_Yaml11Flag_IsRefusedWithPosition
                   - ReadValueTypes_NullOrMapping_GiveTheDefault
-                  - ReadInt_Spelling_GivesTheNumber
+                  - ReadInt_DecimalSpelling_GivesTheNumber
+                  - ReadInt_NotADecimalNumber_FailsAtTheValue
                   - ReadInt_NotAWholeNumber_FailsAtTheValue
-                  - ReadInt_TaggedNull_GivesZero
+                  - LintConfig_FromYaml_NonDecimalNumber_IsRefusedWithPosition
                   - ReadIntOrNull_NullAndNumber_GiveNullAndNumber
                   - ReadEnum_Name_GivesTheMember
                   - ReadEnum_UnknownName_FailsAtTheValue
+                  - LintConfig_FromYaml_OffSeverity_IsTheNameOff
                   - ReadString_ScalarsOfEveryStyle_KeepTheirText
                   - ReadString_SequenceOrMapping_FailsAtTheValue
-                  - ReadObject_UnknownAndRepeatedKeys_AreIgnoredAndTheLastValueWins
-                  - ReadMap_KeyIsASequence_FailsAtTheKey
+                  - ReadObject_UnknownKeys_AreIgnored
                   - ReadMap_NullSpellingKey_KeepsItsText
                   - ReadStringList_NullItem_StaysNullAndScalarFails
                   - ReadObjectValue_NoKnownType_KeepsScalarsAsText
-                  - ReadObjectValue_TaggedScalars_AreReadAsTheirType
-                  - Read_UnacceptedTag_FailsAtTheValue
-                  - Read_MapTag_IsAcceptedOnlyWhereTheTypeIsNotKnown
-                  - LintConfig_FromYaml_LegacyScalarSpellings_AreAccepted
+                  - ReadObjectValue_TaggedScalars_KeepTheirText
+                  - Read_MapTag_IsAccepted
+                  - LintConfig_FromYaml_CoreScalarSpellings_AreAccepted
+                  - Load_VisibleFlag_IsACoreBoolean
+                  - Load_VisibleFlagInGlossaryFile_IsACoreBoolean
+                  - Load_TermsThatAreYaml11FlagWords_ArePlainTextKeys
+                  - Load_ProjectDictionaryFileWithFlagWordKeys_ReadsThemAsWords
 
               - id: Ste100MarkCore-YamlLoader-Limits
                 title: >-

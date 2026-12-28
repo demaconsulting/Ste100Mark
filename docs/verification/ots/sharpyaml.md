@@ -140,3 +140,32 @@ loader.
 the aliases stand for and refuses the text with a positioned failure at the limit.
 
 **Requirement coverage**: `Ste100Mark-OTS-SharpYaml`.
+
+#### Load_SecondDocument_FailsWhereItStarts
+
+**Scenario**: A text with a second document is parsed by SharpYaml and read by the loader.
+
+**Expected**: SharpYaml reports the start of every document as an event with its position, and the loader refuses the
+text at the start of the second one, because the typed deserializer of the library ignores it.
+
+**Requirement coverage**: `Ste100Mark-OTS-SharpYaml`.
+
+#### Load_TagOutsideCoreSchema_FailsAtTheNode
+
+**Scenario**: Values with a local tag (`!foo`) and with a tag outside the Core schema (`!!timestamp`) are parsed by
+SharpYaml and read by the loader.
+
+**Expected**: SharpYaml reports the resolved tag of each node, and the loader refuses a tag that is not in the Core
+schema with the position of the node, because the typed deserializer of the library does not check tags.
+
+**Requirement coverage**: `Ste100Mark-OTS-SharpYaml`.
+
+#### Load_CoreTagNotMatchingValue_FailsAtTheValue
+
+**Scenario**: Values with a Core tag that does not match them (`!!int abc`, `!!bool yes`, `!!seq` on a mapping) are
+parsed by SharpYaml and read by the loader.
+
+**Expected**: SharpYaml reports the Core tag and the text of the scalar, and the loader refuses the node with its
+position, so a tag never converts a value.
+
+**Requirement coverage**: `Ste100Mark-OTS-SharpYaml`.
