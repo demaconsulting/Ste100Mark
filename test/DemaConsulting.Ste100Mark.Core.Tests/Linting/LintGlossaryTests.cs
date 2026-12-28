@@ -557,8 +557,9 @@ public sealed class LintGlossaryTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the visible flag is read as one of the six Core schema spellings only; <c>bool.TryParse</c>
-    ///     spellings such as <c>tRuE</c> and a padded flag are refused, and so are the YAML 1.1 spellings.
+    ///     Test that the visible flag is read as one of the six Core schema spellings, written plain, in an inline
+    ///     entry; <c>bool.TryParse</c> spellings such as <c>tRuE</c>, a padded, quoted, or text-tagged flag, and the YAML
+    ///     1.1 spellings are refused.
     /// </summary>
     /// <param name="spelling">The text of the flag.</param>
     /// <param name="accepted">Whether the flag is read.</param>
@@ -576,6 +577,10 @@ public sealed class LintGlossaryTests : IDisposable
     [InlineData("on", false)]
     [InlineData("off", false)]
     [InlineData("\" true\"", false)]
+    [InlineData("\"true\"", false)]
+    [InlineData("'false'", false)]
+    [InlineData("!!str true", false)]
+    [InlineData("!!bool \"true\"", false)]
     public void Load_VisibleFlag_IsACoreBoolean(string spelling, bool accepted)
     {
         // Act
@@ -589,8 +594,30 @@ public sealed class LintGlossaryTests : IDisposable
         else
         {
             var ex = Assert.Throws<LintConfigurationException>(() => Load(body));
-            Assert.Contains("must be true or false", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("is not a valid YAML Boolean", ex.Message, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>
+    ///     Test that the visible flag of an entry in a glossary file is a plain Core boolean too.
+    /// </summary>
+    /// <param name="spelling">The text of the flag.</param>
+    [Theory]
+    [InlineData("\"true\"")]
+    [InlineData("!!str false")]
+    [InlineData("yes")]
+    public void Load_VisibleFlagInGlossaryFile_IsACoreBoolean(string spelling)
+    {
+        // Arrange
+        var path = Write("terms.yaml", $"Zorbix:\n  definition: A made-up term.\n  visible: {spelling}\n");
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: terms.yaml\n"));
+
+        // Assert
+        Assert.Equal(path, ex.FilePath);
+        Assert.Equal(3, ex.Line);
+        Assert.Contains("is not a valid YAML Boolean", ex.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

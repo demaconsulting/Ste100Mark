@@ -1054,22 +1054,43 @@ public sealed class YamlLoaderTests
         Assert.False(YamlBinder.ReadObject(Root("~"), (_, _) => { }));
     }
     /// <summary>
-    ///     Test that a key that is a sequence is refused.
+    ///     Test that a key that is a sequence or a mapping is a failure at the key, so two equal collection keys cannot
+    ///     pass as different keys, even inside a value that nothing reads.
+    /// </summary>
+    /// <param name="yaml">The YAML text.</param>
+    /// <param name="line">The line of the failure.</param>
+    /// <param name="column">The column of the failure.</param>
+    /// <param name="found">What the key is.</param>
+    [Theory]
+    [InlineData("? [a, b]\n: c\n", 1, 3, "a sequence")]
+    [InlineData("? [x]\n: 1\n? [x]\n: 2\n", 1, 3, "a sequence")]
+    [InlineData("? {a: b}\n: c\n", 1, 3, "a mapping")]
+    [InlineData("ignored:\n  ? [x]\n  : 1\n  ? [x]\n  : 2\ninclude: [a]\n", 2, 5, "a sequence")]
+    [InlineData("a: &k [x]\n*k : 1\n", 2, 1, "a sequence")]
+    public void Load_CollectionKey_IsAFailureAtTheKey(string yaml, int line, int column, string found)
+    {
+        // Act
+        var document = YamlLoader.Load(yaml);
+
+        // Assert
+        Assert.NotNull(document.Failure);
+        Assert.Equal($"Expected a scalar key but found {found}", document.Failure.Reason);
+        Assert.Equal((line, column), YamlLoader.PositionOf(document.Failure.Start));
+    }
+
+    /// <summary>
+    ///     Test that a key that is a sequence stops the reading of a configuration, whatever the value it holds.
     /// </summary>
     [Fact]
-    public void ReadMap_KeyIsASequence_FailsAtTheKey()
+    public void Read_CollectionKey_IsRaisedAsAYamlFailure()
     {
-        // Arrange
-        var root = Root("? [a, b]\n: c\n");
-
         // Act
-        var ex = Assert.Throws<YamlBindingException>(() => YamlBinder.ReadMap(root, YamlBinder.ReadString));
+        var ex = Assert.Throws<YamlException>(() => YamlLoader.Read("? [a, b]\n: c\n", root => YamlBinder.ReadMap(root, YamlBinder.ReadString)));
 
         // Assert
         Assert.Contains("scalar key", ex.Reason, StringComparison.Ordinal);
         Assert.Equal((1, 3), YamlLoader.PositionOf(ex.Start));
     }
-
     /// <summary>
     ///     Test that a key that is a null spelling keeps its text.
     /// </summary>

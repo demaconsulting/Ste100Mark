@@ -965,42 +965,45 @@ unknown key of the configuration is ignored. This scenario is tested by `Load_Em
 `Load_AliasInsideItsOwnCollection_FailsWhenAReaderUsesIt`, `Load_SameKeyInDifferentMappings_IsNotRepeated`, and
 `LintConfig_FromYaml_UnknownKey_IsIgnored`.
 
-**Ste100MarkCore-YamlLoader-StrictYaml**: The text is read as strict YAML 1.2 with the Core schema, and each of these
-is a failure with the position of the problem. A second document fails where it starts (`The YAML text holds more than
-one document`), whatever it holds, and a single document with or without its start and end markers loads. A key that a
-mapping holds twice fails at the second occurrence with `Duplicate key`, whatever the style of the keys, in a block or
-a flow mapping, and through an alias. A plain `<<` key fails with `The merge key '<<' is not supported`, with or
+**Ste100MarkCore-YamlLoader-StrictYaml**: The text is read as strict YAML 1.2 with the Core schema, and each of these is
+a failure with the position of the problem. A second document fails where it starts
+(`The YAML text holds more than one document`), whatever it holds, and a single document with or without its start and
+end markers loads. A key that a mapping holds twice fails at the second occurrence with `Duplicate key`, whatever the
+style of the keys, in a block or a flow mapping, and through an alias. A key that is a sequence or a mapping fails with
+`Expected a scalar key but found a sequence` at the key, even inside a value that nothing reads, because two equal
+collection keys could not be compared. A plain `<<` key fails with `The merge key '<<' is not supported`, with or
 without an alias, and is not silently ignored as an unknown key; a quoted or tagged `<<` is an ordinary text key. A tag
-outside the Core schema (`!foo`, `!!timestamp`, `!!binary`, `!!set`, `!!merge`, `!`) fails with `Encountered an
-unresolved tag`, and a Core tag on a value that is not of that type (`!!int abc`, `!!int 1_000`, `!!bool yes`,
-`!!null x`, `!!seq` on a mapping, and so on) fails with `The tag ... does not match the value`, on a scalar, a
-sequence, a mapping, or a key, whether or not a reader would use the value. A Core tag on a value that fits is accepted
-and the text is kept as written, so a tag never converts a value. The failure comes in the order of the text, so a
-value that cannot be bound and that comes before it is reported first. The same failures, with the file and the
+outside the Core schema (`!foo`, `!!timestamp`, `!!binary`, `!!set`, `!!merge`, `!`) fails with
+`Encountered an unresolved tag`, and a Core tag on a value that is not of that type (`!!int abc`, `!!int 1_000`,
+`!!bool yes`, `!!null x`, `!!seq` on a mapping, and so on) fails with `The tag ... does not match the value`, on a
+scalar, a sequence, a mapping, or a key, whether or not a reader would use the value. A Core tag on a value that fits is
+accepted and the text is kept as written, so a tag never converts a value. The failure comes in the order of the text,
+so a value that cannot be bound and that comes before it is reported first. The same failures, with the file and the
 position, are raised for a configuration, a dictionary file, and a glossary file. This scenario is tested by
 `Load_RepeatedKey_IsAFailureAtTheSecondOccurrence`, `Read_RepeatedKey_IsRaisedAsAYamlFailure`,
+`Load_CollectionKey_IsAFailureAtTheKey`, `Read_CollectionKey_IsRaisedAsAYamlFailure`,
 `Load_MergeKey_IsAFailureAtTheKey`, `Read_MergeKey_IsNotSilentlyIgnored`,
-`Load_QuotedOrTaggedMergeText_IsAnOrdinaryKey`, `Load_SecondDocument_FailsWhereItStarts`,
-`Load_SingleDocument_Loads`, `Load_TagOutsideCoreSchema_FailsAtTheNode`,
-`Load_CoreTagNotMatchingValue_FailsAtTheValue`, `Load_CoreTagMatchingValue_Loads`,
-`Load_CoreTag_KeepsTheTextAsWritten`, `Read_RefusedTag_IsRaisedAsAYamlFailure`, `Read_RefusedTag_StopsTheReading`,
-`Read_BadValueBeforeRefusedTag_RaisesTheBadValueFirst`, `LintConfig_FromYaml_RepeatedKey_ThrowsWithPosition`,
-`LintConfig_FromYaml_MergeKey_ThrowsWithPosition`, `LintConfig_FromYaml_BadTag_ThrowsWithPosition`,
-`LintConfig_FromYaml_MatchingCoreTags_AreAccepted`, `Load_GlossaryFileNotStrictYaml12_ThrowsWithPosition`, and
+`Load_QuotedOrTaggedMergeText_IsAnOrdinaryKey`, `Load_SecondDocument_FailsWhereItStarts`, `Load_SingleDocument_Loads`,
+`Load_TagOutsideCoreSchema_FailsAtTheNode`, `Load_CoreTagNotMatchingValue_FailsAtTheValue`,
+`Load_CoreTagMatchingValue_Loads`, `Load_CoreTag_KeepsTheTextAsWritten`, `Read_RefusedTag_IsRaisedAsAYamlFailure`,
+`Read_RefusedTag_StopsTheReading`, `Read_BadValueBeforeRefusedTag_RaisesTheBadValueFirst`,
+`LintConfig_FromYaml_RepeatedKey_ThrowsWithPosition`, `LintConfig_FromYaml_MergeKey_ThrowsWithPosition`,
+`LintConfig_FromYaml_BadTag_ThrowsWithPosition`, `LintConfig_FromYaml_MatchingCoreTags_AreAccepted`,
+`Load_GlossaryFileNotStrictYaml12_ThrowsWithPosition`, and
 `Load_ProjectDictionaryFileNotStrictYaml12_ThrowsWithPosition`.
 
 **Ste100MarkCore-YamlLoader-Binding**: The binders apply the YAML 1.2 Core schema. A plain empty, tilde, or null scalar
 is null, a quoted scalar is not, and a scalar that is tagged as text is text. A flag is a plain `true`, `True`, `TRUE`,
 `false`, `False`, or `FALSE`, and `yes`, `no`, `on`, `off`, `y`, `n`, `tRuE`, a quoted or padded flag, and a flag tagged
-as text fail at the position of the value, in a configuration and for the `visible` flag of a glossary term. A number is
-a plain decimal integer with an optional sign (a leading zero is decimal), and `1_000`, `0x14`, `0o17`, `0b101`, `1:30`,
-a quoted or padded number, a number tagged as text, and a number that does not fit in 32 bits fail at the position of
-the value. The name of an enumeration member is read without regard to case, and `off` is the name `off`
-(`passive-voice: off` and `ing-form: off`, plain or quoted, in the rules and in a profile). A null or a mapping where a
-flag, a number, or a name belongs gives the default. A text keeps the text of every scalar, a key that is a sequence
-fails, and a key that is a null spelling keeps its text, so a dictionary or glossary term such as `yes`, `no`, `on`, or
-`off` is a plain text key. A value of no known type keeps its scalars as text whatever its tag, and a mapping may be
-tagged as a map. This scenario is tested by `IsNull_NullSpellings_AreNull`, `IsNull_QuotedOrOtherSpelling_IsNotNull`,
+as text fail at the position of the value, in a configuration and for the `visible` flag of a glossary term, inline and
+in a glossary file. A number is a plain decimal integer with an optional sign (a leading zero is decimal), and `1_000`,
+`0x14`, `0o17`, `0b101`, `1:30`, a quoted or padded number, a number tagged as text, and a number that does not fit in
+32 bits fail at the position of the value. The name of an enumeration member is read without regard to case, and `off`
+is the name `off` (`passive-voice: off` and `ing-form: off`, plain or quoted, in the rules and in a profile). A null or
+a mapping where a flag, a number, or a name belongs gives the default. A text keeps the text of every scalar, and a key
+that is a null spelling keeps its text, so a dictionary or glossary term such as `yes`, `no`, `on`, or `off` is a plain
+text key. A value of no known type keeps its scalars as text whatever its tag, and a mapping may be tagged as a map.
+This scenario is tested by `IsNull_NullSpellings_AreNull`, `IsNull_QuotedOrOtherSpelling_IsNotNull`,
 `IsNull_TaggedNullSpelling_HonorsTheTag`, `ReadBool_CoreSpelling_GivesTheFlag`,
 `ReadBool_NotACoreSpelling_FailsAtTheValue`, `LintConfig_FromYaml_Yaml11Flag_IsRefusedWithPosition`,
 `ReadValueTypes_NullOrMapping_GiveTheDefault`, `ReadInt_DecimalSpelling_GivesTheNumber`,
@@ -1008,11 +1011,13 @@ tagged as a map. This scenario is tested by `IsNull_NullSpellings_AreNull`, `IsN
 `LintConfig_FromYaml_NonDecimalNumber_IsRefusedWithPosition`, `ReadIntOrNull_NullAndNumber_GiveNullAndNumber`,
 `ReadEnum_Name_GivesTheMember`, `ReadEnum_UnknownName_FailsAtTheValue`, `LintConfig_FromYaml_OffSeverity_IsTheNameOff`,
 `ReadString_ScalarsOfEveryStyle_KeepTheirText`, `ReadString_SequenceOrMapping_FailsAtTheValue`,
-`ReadObject_UnknownKeys_AreIgnored`, `ReadMap_KeyIsASequence_FailsAtTheKey`, `ReadMap_NullSpellingKey_KeepsItsText`,
+`ReadObject_UnknownKeys_AreIgnored`, `ReadMap_NullSpellingKey_KeepsItsText`,
 `ReadStringList_NullItem_StaysNullAndScalarFails`, `ReadObjectValue_NoKnownType_KeepsScalarsAsText`,
 `ReadObjectValue_TaggedScalars_KeepTheirText`, `Read_MapTag_IsAccepted`,
 `LintConfig_FromYaml_CoreScalarSpellings_AreAccepted`, `Load_VisibleFlag_IsACoreBoolean`,
-`Load_TermsThatAreYaml11FlagWords_ArePlainTextKeys`, and `Load_ProjectDictionaryFileWithFlagWordKeys_ReadsThemAsWords`.
+`Load_VisibleFlagInGlossaryFile_IsACoreBoolean`, `Load_TermsThatAreYaml11FlagWords_ArePlainTextKeys`, and
+`Load_ProjectDictionaryFileWithFlagWordKeys_ReadsThemAsWords`.
+
 **Ste100MarkCore-YamlLoader-Limits**: A text nested to 64 levels loads, and a text nested one hundred thousand levels
 deep is a failure with a position and does not end the process. A text whose aliases expand to millions of nodes is a
 failure at the alias that crosses 100,000 nodes, and a text with a few small aliases loads. The same limits apply to a

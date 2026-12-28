@@ -39,8 +39,8 @@ sections:
               - id: Ste100MarkCore-YamlLoader-StrictYaml
                 title: >-
                   The YamlLoader unit shall read a YAML text as strict YAML 1.2 with the Core schema, and report a
-                  failure at a position for a second document, a key that a mapping holds twice, a merge key (a plain
-                  `<<` key), a tag outside the Core schema, and a Core tag that does not match the node it is on.
+                  failure at a position for a second document, a key that a mapping holds twice, a key that is a
+                  sequence or a mapping, a merge key (a plain `<<` key), a tag outside the Core schema, and a Core tag that does not match the node it is on.
                 justification: |
                   DEMA Consulting tools accept no relaxed YAML input. A second document, a repeated key whose last
                   value wins, a merge key that nothing reads, and a tag that converts a value (`!!int` on text, or
@@ -51,6 +51,8 @@ sections:
                 tests:
                   - Load_RepeatedKey_IsAFailureAtTheSecondOccurrence
                   - Read_RepeatedKey_IsRaisedAsAYamlFailure
+                  - Load_CollectionKey_IsAFailureAtTheKey
+                  - Read_CollectionKey_IsRaisedAsAYamlFailure
                   - Load_MergeKey_IsAFailureAtTheKey
                   - Read_MergeKey_IsNotSilentlyIgnored
                   - Load_QuotedOrTaggedMergeText_IsAnOrdinaryKey
@@ -103,7 +105,6 @@ sections:
                   - ReadString_ScalarsOfEveryStyle_KeepTheirText
                   - ReadString_SequenceOrMapping_FailsAtTheValue
                   - ReadObject_UnknownKeys_AreIgnored
-                  - ReadMap_KeyIsASequence_FailsAtTheKey
                   - ReadMap_NullSpellingKey_KeepsItsText
                   - ReadStringList_NullItem_StaysNullAndScalarFails
                   - ReadObjectValue_NoKnownType_KeepsScalarsAsText
@@ -111,6 +112,7 @@ sections:
                   - Read_MapTag_IsAccepted
                   - LintConfig_FromYaml_CoreScalarSpellings_AreAccepted
                   - Load_VisibleFlag_IsACoreBoolean
+                  - Load_VisibleFlagInGlossaryFile_IsACoreBoolean
                   - Load_TermsThatAreYaml11FlagWords_ArePlainTextKeys
                   - Load_ProjectDictionaryFileWithFlagWordKeys_ReadsThemAsWords
 

@@ -49,6 +49,9 @@ decode the bytes themselves.
   - *Repeated keys*: the tree builder keeps the texts of the keys of each open mapping. A key whose text is already
     there is the failure `Duplicate key`, at the position of the second key (of the alias, when the key is an alias,
     which stands for the scalar it names). The texts are compared as written, whatever the style or the tag.
+  - *Collection keys*: a key that is a sequence or a mapping is the failure `Expected a scalar key but found a sequence`
+    (or `a mapping`), at the key, because the readers use the text of a key and two equal collection keys could not be
+    compared. An alias to a collection is refused the same way.
   - *Merge key*: a plain scalar key `<<` with no tag is the failure `The merge key '<<' is not supported`, at the key.
     A quoted `<<`, or one that is tagged `!!str`, is an ordinary text key.
   - *Tags*: `CheckTag` runs on every scalar, sequence, and mapping start that has a tag. A tag that is not one of the
@@ -85,7 +88,9 @@ are built from them.
 - *Flags*: one of the six Core spellings `true`, `True`, `TRUE`, `false`, `False`, and `FALSE`, written plain, with no
   tag or the tag `!!bool`. `yes`, `no`, `on`, `off`, `y`, `n`, `tRuE`, a quoted or padded flag, and a flag that is
   tagged `!!str` fail with `The value "..." is not a valid YAML Boolean` at the value. The `visible` flag of a glossary
-  term is matched against the same six spellings, not with `bool.TryParse`.
+  term is read with the same rule (`ReadTermEntry` reads the `visible` key of an entry through `ReadBool`, because
+  `ReadObjectValue` keeps only the text of a scalar), not with `bool.TryParse`, so a quoted or text-tagged flag is
+  refused.
 - *Numbers*: an optional sign and decimal digits, written plain, with no tag or the tag `!!int` (a leading zero is
   decimal, as in YAML 1.2). `0x`, `0o`, `0b`, an underscore, a sexagesimal `1:30`, a float, a quoted or padded number,
   and a number tagged `!!str` fail with `The value "..." is not a valid YAML integer` at the value, and a number that
@@ -95,7 +100,7 @@ are built from them.
   1.2, so `passive-voice: off` and `ing-form: off` are the name `off`.
 - *Text*: every scalar keeps its text, whatever it looks like (`123`, `true`) and whatever its tag.
 - *Keys*: a key that no property has is ignored. The key of a dictionary keeps its text, so a word such as `yes` or
-  `off` is a plain text key, and a key that is a sequence or a mapping is a failure.
+  `off` is a plain text key.
 - *Shapes*: a mapping where a flag, a number, or a name belongs gives the default and its keys are ignored; a sequence
   there, a scalar where a mapping or a sequence belongs, and a sequence or a mapping where a text belongs are failures
   at the position of the value.

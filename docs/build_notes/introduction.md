@@ -53,6 +53,8 @@ file, line, and column. No real configuration, dictionary, or glossary file know
   was already refused where it starts, and still is, with `The YAML text holds more than one document`.
 - **A key that a mapping holds twice** (section 3.2.1.3: keys are unique). The last one used to win. It is refused at
   the second key with `Duplicate key`.
+- **A key that is a sequence or a mapping**, which is refused at the key with `Expected a scalar key`, wherever it is in
+  the file, because two equal collection keys could not be compared.
 - **A merge key** `<<` (not defined by YAML 1.2). It used to be an ordinary key that nothing read. It is refused with
   `The merge key '<<' is not supported`.
 - **A tag outside the Core schema** (section 10.3: the Core schema defines only `!!null`, `!!bool`, `!!int`, `!!float`,
@@ -62,4 +64,4 @@ file, line, and column. No real configuration, dictionary, or glossary file know
   A tag never converts a value, so `!!int`, `!!bool`, and `!!float` no longer turn text into a number or a flag. It is
   refused with `The tag ... does not match the value`.
 - **The `visible` flag of a glossary term** is matched against the six Core spellings, not with `bool.TryParse`, so
-  `tRuE` and a padded value are refused.
+  `tRuE` and a quoted, padded, or text-tagged value are refused.

@@ -95,19 +95,15 @@ internal static partial class YamlBinder
     /// <param name="mapping">The mapping.</param>
     /// <returns>The key text and the value of each pair.</returns>
     /// <exception cref="YamlBindingException">
-    ///     A key is a sequence or a mapping, or an alias that cannot be resolved.
+    ///     A key is an alias that cannot be resolved.
     /// </exception>
     internal static IEnumerable<(string Key, YamlNode Value)> Pairs(YamlMapping mapping)
     {
         foreach (var pair in mapping.Pairs)
         {
+            // The loader has refused a key that is a collection, and Require an alias that cannot be resolved
             Require(pair.Key);
-            if (pair.Key is not YamlScalar key)
-            {
-                throw Error(pair.Key, $"Expected a scalar key but found {Describe(pair.Key)}");
-            }
-
-            yield return (key.Value, pair.Value);
+            yield return (((YamlScalar)pair.Key).Value, pair.Value);
         }
 
         // The YAML ended inside the mapping: every pair that was read has been bound, so the failure is next
@@ -321,6 +317,38 @@ internal static partial class YamlBinder
 
                 return map;
         }
+    }
+
+    /// <summary>
+    ///     Reads the entry of a glossary or deprecated-terms file: a value of no known type, except that the
+    ///     <c>visible</c> flag of an entry that is a mapping is read as a flag, so it must be a plain Core boolean.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="ReadObjectValue"/> keeps only the text of a scalar, so the style and the tag of the flag would
+    ///     be lost and a quoted or tagged "true" would be accepted.
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <returns>The value; the flag of <c>visible</c> is a <see cref="bool"/>.</returns>
+    /// <exception cref="YamlBindingException">
+    ///     A key is not a scalar, an alias cannot be resolved, or <c>visible</c> is a scalar that is not a flag.
+    /// </exception>
+    internal static object? ReadTermEntry(YamlNode node)
+    {
+        Require(node);
+        if (node is not YamlMapping mapping)
+        {
+            return ReadObjectValue(node);
+        }
+
+        var entry = new Dictionary<object, object?>();
+        foreach (var (key, value) in Pairs(mapping))
+        {
+            entry[key] = key == "visible" && value is YamlScalar && !IsNull(value)
+                ? ReadBool(value)
+                : ReadObjectValue(value);
+        }
+
+        return entry;
     }
 
     /// <summary>

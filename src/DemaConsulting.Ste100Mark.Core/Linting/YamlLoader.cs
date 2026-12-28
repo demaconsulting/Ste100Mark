@@ -491,7 +491,7 @@ internal static partial class YamlLoader
                         break;
                 }
 
-                Attach(node);
+                Attach(node, checkKey: false);
             }
 
             return new YamlDocument(_root, failure);
@@ -596,8 +596,14 @@ internal static partial class YamlLoader
         ///     Where the node is written, which is not where it starts when it is an alias; the position that a
         ///     repeated key is reported at.
         /// </param>
-        /// <exception cref="YamlException">The node is a key that the mapping already holds, or a merge key.</exception>
-        private void Attach(YamlNode node, Mark? at = null)
+        /// <param name="checkKey">
+        ///     Whether a node that becomes a key is checked. A collection that a failure cut short is not, so that the
+        ///     failure that stopped the reading stays the one that is reported.
+        /// </param>
+        /// <exception cref="YamlException">
+        ///     The node is a key that is not a scalar, a key that the mapping already holds, or a merge key.
+        /// </exception>
+        private void Attach(YamlNode node, Mark? at = null, bool checkKey = true)
         {
             if (_open.Count == 0)
             {
@@ -619,7 +625,10 @@ internal static partial class YamlLoader
             if (key is null)
             {
                 _pendingKeys.Push(node);
-                CheckKey(node, at ?? node.Start);
+                if (checkKey)
+                {
+                    CheckKey(node, at ?? node.Start);
+                }
             }
             else
             {
@@ -629,29 +638,38 @@ internal static partial class YamlLoader
         }
 
         /// <summary>
-        ///     Checks a key of the open mapping: it is not a merge key, and the mapping does not hold it already.
+        ///     Checks a key of the open mapping: it is a scalar, it is not a merge key, and the mapping does not hold it
+        ///     already.
         /// </summary>
         /// <remarks>
-        ///     A key that is an alias stands for the scalar it names, and a key that is not a scalar has no text
-        ///     to compare. The texts are compared as written, whatever the style or the tag, as the readers keep
-        ///     the text of a key and no more.
+        ///     A key that is an alias stands for the node it names. A key that is a sequence or a mapping is refused,
+        ///     because the readers use the text of a key and a collection has none, so two equal collection keys
+        ///     could not be told apart. An alias that cannot be resolved is left to the reader that uses it. The
+        ///     texts are compared as written, whatever the style or the tag.
         /// </remarks>
         /// <param name="key">The key.</param>
         /// <param name="at">Where the key is written.</param>
-        /// <exception cref="YamlException">The key is a merge key, or the mapping holds it already.</exception>
+        /// <exception cref="YamlException">
+        ///     The key is not a scalar, is a merge key, or the mapping holds it already.
+        /// </exception>
         private void CheckKey(YamlNode key, Mark at)
         {
-            if (key is not YamlScalar scalar)
+            if (key is YamlSequence)
             {
-                return;
+                throw new YamlException(at, at, "Expected a scalar key but found a sequence");
             }
 
-            if (scalar is { IsPlain: true, Tag: null, Value: "<<" })
+            if (key is YamlMapping)
+            {
+                throw new YamlException(at, at, "Expected a scalar key but found a mapping");
+            }
+
+            if (key is YamlScalar { IsPlain: true, Tag: null, Value: "<<" })
             {
                 throw new YamlException(at, at, MergeKeyReason);
             }
 
-            if (!_keyTexts.Peek()!.Add(scalar.Value))
+            if (key is YamlScalar scalar && !_keyTexts.Peek()!.Add(scalar.Value))
             {
                 throw new YamlException(at, at, DuplicateKeyReason);
             }

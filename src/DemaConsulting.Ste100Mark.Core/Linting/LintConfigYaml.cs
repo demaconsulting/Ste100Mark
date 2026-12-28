@@ -382,7 +382,7 @@ internal sealed class DictionaryConfigYaml
                     section.GlossaryMode = YamlBinder.ReadEnum<GlossaryModeSetting>(value);
                     break;
                 case "glossary":
-                    section.Glossary = YamlBinder.ReadMap(value, YamlBinder.ReadObjectValue);
+                    section.Glossary = YamlBinder.ReadMap(value, YamlBinder.ReadTermEntry);
                     break;
             }
         })
