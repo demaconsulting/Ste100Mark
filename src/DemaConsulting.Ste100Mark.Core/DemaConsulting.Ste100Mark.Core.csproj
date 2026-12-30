@@ -61,17 +61,10 @@
          normal dependency of the package. Its build targets embed the help cards (see HelpCardsDirectory below); they apply
          only to a project with a direct reference. -->
     <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.1" />
-    <!-- FileScope is pre-1.0: its API may change in any minor release, so the reference is a patch-compatible range
-         ([0.2.1,0.3.0)), not a minimum and not an exact pin: a library package with an exact pin would force every consumer onto
-         exactly one version. The range is bumped deliberately to the next minor release, in the same change as its OTS
-         requirements, design, and verification evidence.
-         Its FileScopeBannedApis analyzer option is intentionally not enabled, because this library uses System.IO widely. -->
-    <PackageReference Include="DemaConsulting.FileScope" Version="[0.2.1,0.3.0)" />
+    <!-- FileScope's FileScopeBannedApis analyzer option is intentionally not enabled, because this library uses System.IO widely. -->
+    <PackageReference Include="DemaConsulting.FileScope" Version="0.3.0" />
     <PackageReference Include="DemaConsulting.PartOfSpeech" Version="0.1.1" />
-    <!-- SharpYaml 3.x changes behavior between minor releases (nesting limit, merge keys, flow indentation): the
-         reference is an exact pin and is bumped deliberately, in the same change as its OTS requirements, design,
-         and verification evidence. -->
-    <PackageReference Include="SharpYaml" Version="[3.19.1]" />
+    <PackageReference Include="SharpYaml" Version="3.19.1" />
   </ItemGroup>
 
   <!-- Embedded Resources -->

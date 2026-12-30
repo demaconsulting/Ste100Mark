@@ -34,7 +34,7 @@ nobody edits it by hand.
 
 Together with the compiler warning for a missing summary, which the project treats as an error, the enforcement
 setting means that every public item has a documentation comment before the package can be built. The tool
-project does not use ApiMark. The package is pinned in the project file; upgrading it requires a review of this
+project does not use ApiMark. The package has a plain version in the project file; an update is checked against this
 document and the verification evidence.
 
 The CI `build` job asserts the packed library with FileAssert after `dotnet pack`: the package contains the

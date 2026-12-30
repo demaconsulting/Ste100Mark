@@ -3,9 +3,9 @@
 #
 # Requirements for the SharpYaml YAML parsing library functionality used by the Linting subsystem: the parser
 # that reads lint configuration, dictionary, and glossary files, the positions that it reports, and the nesting
-# and alias limits that make a file that the tool does not control safe to read. The reference is an exact pin;
-# the scenarios below are verified by transitive evidence from the Linting tests and by the pin test of the
-# YamlLoader unit, so a library upgrade fails them first.
+# and alias limits that make a file that the tool does not control safe to read. The reference is a plain
+# (minimum) version; the scenarios below are verified by transitive evidence from the Linting tests, so a library
+# upgrade that changes the behavior fails them.
 
 sections:
   - title: OTS Software Requirements
@@ -26,10 +26,10 @@ sections:
               author wrote them, and a file that is nested too deeply fails with a position instead of overflowing
               the stack of the process. Passing tests that read valid, malformed, and missing configuration and
               dictionary files, and the tests of the YamlLoader unit, confirm that the library parses, rejects, and
-              reports on YAML content, and the pin test confirms that the reviewed version is the one in use.
+              reports on YAML content, and the package test confirms that the SharpYaml assembly is the one in use.
             tags: [ots]
             tests:
-              - YamlLoader_SharpYamlAssembly_IsTheReviewedVersion
+              - YamlLoader_SharpYamlAssembly_IsTheExpectedPackage
               - Load_FullConfigurationFile_ParsesAllSections
               - Load_MalformedYaml_ThrowsLintConfigurationException
               - Load_NullPath_ReturnsDefaultConfiguration

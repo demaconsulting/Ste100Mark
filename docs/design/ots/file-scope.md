@@ -47,11 +47,10 @@ not limited.
 The package is consumed as a NuGet package reference in the Ste100MarkCore library project, and the tool project reaches
 it through its project reference to the library, so it is a runtime dependency of the Ste100Mark tool package. It is
 also a dependency of the library package, because `Scope` is part of the public API of the library: the `Linter` has
-`LintFiles` and `LintConfiguredFiles` overloads that take a `Scope`. The reference is a patch-compatible range
-(`[0.2.1,0.3.0)`) and not an exact pin, because the package is before version 1.0 and its API can change in a minor
-release, and because an exact pin in a library package would force every consumer onto one version. A move to the
-next minor version is a reviewed change that updates this document, the OTS requirements, and the verification
-evidence together; the range means a new minor version arrives only as a reviewed pull request. The
+`LintFiles` and `LintConfiguredFiles` overloads that take a `Scope`. The reference is a plain (minimum) version, so a
+new release arrives through the weekly dependency update. The package is before version 1.0 and its API can change in
+a minor release, so the OTS tests and the build catch a break, and the code is then fixed in the same change as the
+update. The
 `FileScopeBannedApis` build option of the package is not enabled, because the library uses `System.IO` widely.
 
 Each file method of the `Linter` that does not take a `Scope` (`LintFiles` and `LintConfiguredFiles` with a base
