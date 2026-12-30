@@ -165,7 +165,7 @@ configuration references.
   dictionary term in its sentence. See *PartOfSpeech*.
 - **FileScope**: selects the files of a pattern list, matches profile globs, resolves paths against
   the base directory, and supplies the `Scope` type that appears in the public API. The package
-  accepts a range of compatible FileScope releases. See *FileScope*.
+  reference is a plain (minimum) version. See *FileScope*.
 - **HelpCards**: reads, validates, links, filters, and renders the help cards. Its `HelpSource` and
   `HelpCatalog` types appear in the public API of `Ste100MarkHelp`, so it is a normal dependency of
   the package. See *HelpCards*.

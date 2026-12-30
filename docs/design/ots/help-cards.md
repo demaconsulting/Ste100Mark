@@ -54,5 +54,5 @@ sources were added. `Program.Main` calls `HelpCommand.Default.TryRun` before `Co
 package builds the catalog only when the first argument is `help`.
 
 The test projects receive the test helpers through their project references to the tool and to the library. The
-package is pinned in both project files; upgrading it requires re-running the help tests and a review of this
-design.
+package has a plain version in both project files; an update re-runs the help tests, and a change of behavior is
+reflected in this design.

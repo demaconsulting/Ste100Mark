@@ -19,17 +19,18 @@ Linting subsystem's own passing tests. Each scenario names a specific test metho
 `LintConfig.Load`, `LintDictionary.ParseDictionaryYaml`, or the `YamlLoader` unit, all of which depend directly on
 SharpYaml to parse YAML content. A passing test run for all scenarios constitutes evidence that SharpYaml correctly
 parses valid YAML, rejects malformed YAML, reports the positions that the diagnostics use, and refuses a text that
-is nested too deeply or whose aliases expand too far, as the subsystem relies on. The exact pin is verified by a
-test that reads the version of the loaded assembly.
+is nested too deeply or whose aliases expand too far, as the subsystem relies on. The package is verified by a
+test that checks the name of the loaded assembly; no version is named, so a newer release is accepted when the
+behavior tests pass.
 
 ### Test Scenarios
 
-#### YamlLoader_SharpYamlAssembly_IsTheReviewedVersion
+#### YamlLoader_SharpYamlAssembly_IsTheExpectedPackage
 
-**Scenario**: The version of the SharpYaml assembly that the tests load is read.
+**Scenario**: The SharpYaml assembly that the tests load is inspected.
 
-**Expected**: The version is the reviewed version (3.19.1), the exact pin of the library project, so a change of
-the version fails this test first.
+**Expected**: The assembly is named `SharpYaml` and carries a version. The test does not name a version, so a package
+update does not fail it; the behavior that the requirement describes is confirmed by the other scenarios.
 
 **Requirement coverage**: `Ste100Mark-OTS-SharpYaml`.
 

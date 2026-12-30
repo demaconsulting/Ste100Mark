@@ -19,8 +19,8 @@ files and project dictionary and glossary files, and the embedded default dictio
 
 ### Integration Pattern
 
-SharpYaml is consumed as a NuGet package reference in the Ste100MarkCore library project, with an exact version
-pin, so it is also a dependency of the library package, although no SharpYaml type is part of the public API of
+SharpYaml is consumed as a NuGet package reference in the Ste100MarkCore library project, with a plain (minimum)
+version, so it is also a dependency of the library package, although no SharpYaml type is part of the public API of
 the library. The tool project reaches `YamlException` through the project reference to the library.
 
 Only the `YamlLoader` unit calls the parser. It reads the events of the text into its own tree of scalar, sequence, and
@@ -34,6 +34,7 @@ a string; no global initialization, shared state, or disposal is required. Sharp
 caught locally and wrapped in `LintConfigurationException`, with the file and the line and column when they are known,
 so a host sees one documented exception type for configuration problems.
 
-The reference is an exact pin, because SharpYaml 3.x changes behavior between minor releases (the nesting limit,
-merge keys, flow indentation). A change of the version is a deliberate change that updates this document, the OTS
-requirements, and the verification evidence together.
+The reference is a plain version. SharpYaml 3.x changes behavior between minor releases (the nesting limit,
+merge keys, flow indentation), so the behavior that the loader relies on is checked by the tests that the OTS
+requirements name, and not by a check of the version. A release that changes the behavior fails those tests, and the
+loader is then fixed in the same change as the update.

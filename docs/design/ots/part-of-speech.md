@@ -43,7 +43,7 @@ glossary and counts a constrained token (`IsConstrained`) as known. The resolver
 not use `TaggedToken.Margin`, for which the package recommends no limit. `WordFormInflector` also calls
 `Tagger.Default.IsFormOf(word, lemma, tag)`, a context-free, case-insensitive, single-word lexicon lookup, to confirm
 that an inflected replacement alternative is a real form of the alternative in the flagged sense's role. The library's
-package version is pinned in the project file and upgrades are reviewed deliberately.
+package reference is a plain version in the project file; an update is checked by the tests of the OTS requirements.
 
 ### Licensing
 
