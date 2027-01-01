@@ -168,6 +168,8 @@ matched, so nothing changed there. These changes can affect an existing configur
   drive.
 - An absolute pattern is matched as written. It no longer matches the same folder under a different
   spelling, such as a symbolic link to the working directory.
+- A path with a name that is not valid, or a name that is longer than 255 characters, is an error that
+  names the path. It used to be read as it was written.
 - A profile `glob` is checked when the configuration loads. An empty, malformed, or absolute glob
   is an error.
 - A `glob` in a profile can start with `../`, and a double separator (`docs//x.md`) is accepted.

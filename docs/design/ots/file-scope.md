@@ -37,6 +37,13 @@ configuration file. One library defines the glob syntax for every path setting o
 - `PathException` - the exception for a malformed pattern or a path form that the platform does not
   allow
 
+The design is written for FileScope 0.4.0, the minimum version. Two behavior changes of that release reach this
+project. Every name in a path is checked before any decision, so a name that is empty, a lone `.` or `..` as a name,
+or invalid for the platform, and a name longer than 255 characters, is refused with a `PathException` (with the kind
+`InvalidName` or `TooLong`) at every level, and `GlobPattern.Parse` of a pattern with an unpaired surrogate is refused
+with `InvalidPattern`, which is a `PathException`. The write, delete, and move changes of the release do not affect this
+read-only project.
+
 The library has no other dependency. The `GlobOptions` defaults are used and no `GlobOptions`
 value is constructed: names are compared ignoring case from the first wildcard onward, braces are
 ordinary characters, dot names match like any other name, links are not followed, and the depth is

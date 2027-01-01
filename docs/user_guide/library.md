@@ -322,8 +322,8 @@ LintResult result = linter.LintConfiguredFiles(scope);
 LintResult selected = linter.LintFiles(scope, ["docs/**/*.md"]);
 ```
 
-The package references FileScope with a version range that is compatible with patch releases, so a program that uses
-the overload can use a newer patch release of the library.
+The package references FileScope 0.4.0 as the minimum version, so a program that uses the overload can use a newer
+release of the library.
 
 ## Results and Findings
 
