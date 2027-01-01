@@ -451,10 +451,12 @@ public sealed class Linter
     ///     by every exclude pattern prefixed with <c>!</c>, so an excluded file stays excluded
     ///     whatever the includes are. Reads the selected files through <see cref="LinterOptions.Scope"/> when it is
     ///     set (then <paramref name="baseDirectory"/> must be <see langword="null"/> or name its base folder), else through a
-    ///     trusted scope; thread-safe. With a scope in the options, the patterns are relative to the
+    ///     trusted scope; thread-safe. With a scope in the options and no <paramref name="baseDirectory"/>, the patterns
+    ///     are relative to the
     ///     <see cref="LinterOptions.ConfigDirectory"/> when it is set and is not the base folder of the scope, so the
     ///     files of a configuration in another folder are selected from that folder; the scope still decides whether
-    ///     a path is allowed. Without a scope in the options, the patterns are relative to <paramref name="baseDirectory"/>.
+    ///     a path is allowed. When a <paramref name="baseDirectory"/> is given, it anchors the patterns whatever the
+    ///     scope is, and so does the current directory without a scope in the options and without a base directory.
     /// </remarks>
     /// <exception cref="ArgumentException">The options have a scope and <paramref name="baseDirectory"/> names another folder than its base folder.</exception>
     /// <exception cref="LintConfigurationException">
@@ -468,7 +470,10 @@ public sealed class Linter
     {
         var scope = SelectScope(baseDirectory, out var owned);
         using var ownedScope = owned;
-        var patterns = BuildConfiguredPatterns(scope, owned is null);
+
+        // A base directory that the caller gave anchors the patterns (it is the base folder of the scope here); only
+        // without one do the patterns of a configuration in another folder anchor at that folder.
+        var patterns = BuildConfiguredPatterns(scope, baseDirectory is null && owned is null);
         return LintSelection(scope, patterns, cancellationToken);
     }
 
@@ -639,16 +644,18 @@ public sealed class Linter
     ///     </para>
     ///     <para>
     ///         The patterns of a configuration are relative to the configuration folder when the patterns are selected
-    ///         through a scope of the caller (the scope in the options, or a scope passed to the call): when the
+    ///         through a scope of the caller (the scope in the options, or a scope passed to the call) and the caller
+    ///         gave no base directory: when the
     ///         <see cref="LinterOptions.ConfigDirectory"/> is set and is not the base folder of that scope, the entries
     ///         are anchored at it in the text with <see cref="FsPath.Resolve(string, string)"/>, before the scope judges
-    ///         them; the decision to allow or refuse a path stays with the scope. Without a scope of the caller, the
-    ///         base directory of the call anchors them, as before.
+    ///         them; the decision to allow or refuse a path stays with the scope. A base directory that the caller gave
+    ///         anchors the patterns instead, and so does the base directory of a scope that the linter created.
     ///     </para>
     /// </remarks>
     /// <param name="scope">The scope that selects the files.</param>
     /// <param name="anchorAtConfigDirectory">
-    ///     <see langword="false"/> when the scope was created for the base directory of the call, which then anchors the patterns.
+    ///     <see langword="false"/> when the caller gave a base directory, or the scope was created for the base
+    ///     directory of the call, which then anchors the patterns.
     /// </param>
     /// <returns>The ordered patterns.</returns>
     /// <exception cref="LintConfigurationException">An exclude pattern starts with <c>!</c>, or an entry is not valid.</exception>

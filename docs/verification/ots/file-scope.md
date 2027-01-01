@@ -286,7 +286,9 @@ scope passed to the call, and with a contained scope whose only root is the base
 
 **Expected**: The library resolves the patterns against the configuration folder with `FsPath.Resolve` before the
 scope judges them, so the files of the configuration folder are selected, and the contained scope with one root
-refuses them.
+refuses them. A base directory that the caller gives anchors the patterns instead; the tests
+`Linter_LintConfiguredFiles_BaseDirectoryEqualToScopeBase_AnchorsPatternsAtBaseDirectory` and
+`Linter_LintConfiguredFiles_BaseDirectoryDifferentFromScopeBase_ThrowsOnlyWithScopeInOptions` cover that rule.
 
 #### ScopeAccess (`Ste100Mark-OTS-FileScope-ScopeAccess`)
 

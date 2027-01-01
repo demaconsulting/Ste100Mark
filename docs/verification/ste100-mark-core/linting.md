@@ -877,17 +877,20 @@ detail of dictionary findings only, and the context-line count is validated, as 
 **Ste100MarkCore-Linting-LintFiles**: The file methods are verified in a temporary folder. A glob is anchored at the
 base directory that the caller gives, and the display paths are relative to it. Explicit paths, `!` patterns, and
 absolute paths select files. The configured include and exclude lists select files relative to the base directory, or to
-the configuration folder when the linter has one and the scope has another base folder (a base directory that the caller
-names wins), an empty include list means every Markdown file below it, and an `exclude` pattern that starts with `!` is
-rejected with `LintConfigurationException`. A malformed pattern raises the same exception. A token that was canceled
-before the call stops the run with `OperationCanceledException`, and the argument contracts of the file methods are
-enforced. A caller-supplied contained scope lints the files inside it and refuses a pattern outside it, and a trusted
-scope gives the same result as the default access. This scenario is tested by
+the configuration folder when the linter has one, the scope has another base folder, and the caller gives no base
+directory (a base directory that the caller names always wins, and with a scope in the options it must be the base
+folder of that scope), an empty include list means every Markdown file below it, and an `exclude` pattern that starts
+with `!` is rejected with `LintConfigurationException`. A malformed pattern raises the same exception. A token that was
+canceled before the call stops the run with `OperationCanceledException`, and the argument contracts of the file methods
+are enforced. A caller-supplied contained scope lints the files inside it and refuses a pattern outside it, and a
+trusted scope gives the same result as the default access. This scenario is tested by
 `Linter_LintFiles_GlobWithBaseDirectory_ChecksMatchingFilesWithRelativeDisplayPaths`,
 `Linter_LintFiles_ExplicitPathsAndNegation_SelectFiles`,
 `Linter_LintConfiguredFiles_IncludeAndExclude_SelectFilesRelativeToBaseDirectory`,
 `Linter_LintConfiguredFiles_ScopeBaseNotConfigDirectory_AnchorsPatternsAtConfigDirectory`,
 `Linter_LintConfiguredFiles_NoScopeInOptions_AnchorsPatternsAtBaseDirectory`,
+`Linter_LintConfiguredFiles_BaseDirectoryEqualToScopeBase_AnchorsPatternsAtBaseDirectory`,
+`Linter_LintConfiguredFiles_BaseDirectoryDifferentFromScopeBase_ThrowsOnlyWithScopeInOptions`,
 `Linter_LintConfiguredFiles_EmptyIncludeList_ChecksAllMarkdownFiles`,
 `Linter_LintConfiguredFiles_ExcludeStartingWithBang_ThrowsLintConfigurationException`,
 `Linter_LintFiles_MalformedPattern_ThrowsLintConfigurationException`,

@@ -220,7 +220,8 @@ flowchart TD
 - *Contract*: `LintFiles` applies the glob patterns of the caller, and `LintConfiguredFiles` applies the `include` and
   `exclude` patterns of the configuration. Relative patterns are anchored at the base directory (the current directory
   when it is omitted, or `Scope.BaseDirectory` for the scope overloads), except that the configured patterns are
-  anchored at the configuration directory when a scope of the caller is used and `LinterOptions.ConfigDirectory` is set
+  anchored at the configuration directory when a scope of the caller is used, no base directory is given, and
+  `LinterOptions.ConfigDirectory` is set
   and differs from its base folder. The display paths and the profile globs are written relative to the base directory.
   With a scope in the `LinterOptions` the calls without a scope use that scope, a base directory must then be omitted or
   name its base folder, and a scope that the caller passes to a call wins for that call. The call checks the

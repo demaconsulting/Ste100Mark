@@ -157,19 +157,21 @@ effective copy of the options.
 cancellationToken)**: Lint the files that the configuration selects, with the same two access
 routes as `LintFiles`.
 
-- *Postconditions*: The pattern list is built by `BuildConfiguredPatterns`. The scope rule of `LintFiles`
-  applies: the scope of the options is used when it is set (with the same `baseDirectory` rule), and an
-  explicit scope wins. The patterns are relative to the configuration folder when the scope is one of
-  the caller (the scope of the options, or an explicit scope): when `LinterOptions.ConfigDirectory` is set and is
-  not the base folder of the scope, each entry is anchored in the text with `FsPath.Resolve` before the scope
-  judges it, in the same way as the glossary and dictionary paths (see *LintGlossary*), and the scope alone decides
-  whether the resulting path is allowed. Without a scope in the options, the trusted scope for `baseDirectory` anchors
-  the patterns, as before. The display paths and the profile globs stay relative to `Scope.BaseDirectory`.
+- *Postconditions*: The pattern list is built by `BuildConfiguredPatterns`. The scope rule of `LintFiles` applies: the
+  scope of the options is used when it is set (with the same `baseDirectory` rule), and an explicit scope wins. The
+  patterns are relative to the configuration folder when the scope is one of the caller (the scope of the options, or an
+  explicit scope) and no `baseDirectory` is given: when `LinterOptions.ConfigDirectory` is set and is not the base
+  folder of the scope, each entry is anchored in the text with `FsPath.Resolve` before the scope judges it, in the same
+  way as the glossary and dictionary paths (see *LintGlossary*), and the scope alone decides whether the resulting path
+  is allowed. A `baseDirectory` that the caller gives (which must be the base folder of the scope in the options)
+  anchors the patterns and the configuration folder is not used. Without a scope in the options, the trusted scope for
+  `baseDirectory` anchors the patterns, as before. The display paths and the profile globs stay relative to
+  `Scope.BaseDirectory`. The display paths and the profile globs stay relative to `Scope.BaseDirectory`.
 
 **BuildConfiguredPatterns**: Builds the ordered pattern list from the configuration.
 
 - *Parameters*: `Scope scope` - the scope that selects the files; `bool anchorAtConfigDirectory` - false when the
-  scope was created for the base directory of the call.
+  caller gave a base directory, or the scope was created for the base directory of the call.
 - *Returns*: `List<string>` - the `include` patterns in order (`**/*.md` when there are none),
   followed by each `exclude` pattern written as `!` plus the pattern, each entry anchored at the configuration
   directory when the rule above applies (a leading `!` of an include stays in front). The exclusions come last, so an

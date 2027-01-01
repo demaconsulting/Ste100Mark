@@ -101,9 +101,9 @@ its own package. Everything that is not part of the public API stays `internal`.
 - *Contract*: The library reads the files that the glob patterns of the caller, or the configured `include` and
   `exclude` patterns, select. Relative patterns are anchored at the base directory of the call, which is the current
   directory when the caller gives none, except that the configured patterns are relative to the configuration folder
-  when a scope of the caller has another base folder, and the files are read as text (UTF-8 unless a byte-order mark
-  says otherwise) through a FileScope scope: a contained scope in the options of the linter confines the reads to its
-  roots, and a trusted scope, the default, reads any path.
+  when a scope of the caller has another base folder and the caller gives no base directory, and the files are read as
+  text (UTF-8 unless a byte-order mark says otherwise) through a FileScope scope: a contained scope in the options of
+  the linter confines the reads to its roots, and a trusted scope, the default, reads any path.
 - *Constraints*: A selection that matches no file is reported as a distinct outcome unless the
   options accept an empty selection. A part of the tree that exists but cannot be read is an error.
 

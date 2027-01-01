@@ -120,7 +120,7 @@ sections:
                 title: >-
                   The Linter class shall lint the files that the include and exclude patterns of the
                   configuration select, relative to a base directory (or, through a scope of the caller with
-                  another base folder, relative to the configuration folder), checking every Markdown file when
+                  another base folder and no base directory given, relative to the configuration folder), checking every Markdown file when
                   the include list is empty, and shall reject an exclude pattern that starts with `!`.
                 justification: |
                   The file scope is part of the configuration of a project, so a host that loads that
@@ -129,6 +129,8 @@ sections:
                   - Linter_LintConfiguredFiles_IncludeAndExclude_SelectFilesRelativeToBaseDirectory
                   - Linter_LintConfiguredFiles_ScopeBaseNotConfigDirectory_AnchorsPatternsAtConfigDirectory
                   - Linter_LintConfiguredFiles_NoScopeInOptions_AnchorsPatternsAtBaseDirectory
+                  - Linter_LintConfiguredFiles_BaseDirectoryEqualToScopeBase_AnchorsPatternsAtBaseDirectory
+                  - Linter_LintConfiguredFiles_BaseDirectoryDifferentFromScopeBase_ThrowsOnlyWithScopeInOptions
                   - Linter_LintConfiguredFiles_EmptyIncludeList_ChecksAllMarkdownFiles
                   - Linter_LintConfiguredFiles_ExcludeStartingWithBang_ThrowsLintConfigurationException
 

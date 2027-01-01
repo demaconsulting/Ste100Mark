@@ -845,6 +845,60 @@ public sealed class LinterLibraryTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a base directory that names the base folder of the scope in the options anchors the patterns,
+    ///     and that the configuration folder anchors them only when no base directory is given.
+    /// </summary>
+    [Fact]
+    public void Linter_LintConfiguredFiles_BaseDirectoryEqualToScopeBase_AnchorsPatternsAtBaseDirectory()
+    {
+        // Arrange: a configuration folder and the base folder of the scope, each with its own document
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var work = scratch.CreateFolder("work");
+        var config = scratch.CreateFolder("config");
+        scratch.WriteText("config/docs/a.md", CleanDocument);
+        scratch.WriteText("work/docs/b.md", CleanDocument);
+        using var scope = Scope.Contained(work, [work, config]);
+        var linter = Linter.FromYaml("include: ['docs/*.md']\n", config, new LinterOptions { Scope = scope });
+
+        // Act
+        var withBase = linter.LintConfiguredFiles(work, TestContext.Current.CancellationToken);
+        var withoutBase = linter.LintConfiguredFiles(cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the base that the caller gave wins; without one the configuration folder anchors
+        Assert.Equal(["docs/b.md"], withBase.Files);
+        Assert.Equal(["../config/docs/a.md"], withoutBase.Files);
+    }
+
+    /// <summary>
+    ///     Test that a base directory other than the base folder of the scope in the options is an error, and that
+    ///     the scope-less linter anchors at the base directory whatever the configuration folder is.
+    /// </summary>
+    [Fact]
+    public void Linter_LintConfiguredFiles_BaseDirectoryDifferentFromScopeBase_ThrowsOnlyWithScopeInOptions()
+    {
+        // Arrange: three folders, each with a document
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var work = scratch.CreateFolder("work");
+        var config = scratch.CreateFolder("config");
+        var other = scratch.CreateFolder("other");
+        scratch.WriteText("config/docs/a.md", CleanDocument);
+        scratch.WriteText("work/docs/b.md", CleanDocument);
+        scratch.WriteText("other/docs/c.md", CleanDocument);
+        using var scope = Scope.Contained(work, [work, config, other]);
+        var scoped = Linter.FromYaml("include: ['docs/*.md']\n", config, new LinterOptions { Scope = scope });
+        var plain = Linter.FromYaml("include: ['docs/*.md']\n", config);
+
+        // Act
+        var ex = Assert.Throws<ArgumentException>(
+            () => scoped.LintConfiguredFiles(other, TestContext.Current.CancellationToken));
+        var result = plain.LintConfiguredFiles(other, TestContext.Current.CancellationToken);
+
+        // Assert: the scope in the options fixes the base; without it the named base anchors the patterns
+        Assert.Equal("baseDirectory", ex.ParamName);
+        Assert.Equal(["docs/c.md"], result.Files);
+    }
+
+    /// <summary>
     ///     Test that the configured include patterns are refused when they select files through a link to a folder
     ///     outside the roots, and when they select a hard-linked document.
     /// </summary>
