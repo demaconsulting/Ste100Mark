@@ -969,13 +969,17 @@ The following command-line options are supported:
 | `--depth <#>` | Set heading depth for markdown output (default: 1) |
 | `--log <file>` | Write output to log file |
 | `--config <file>` | Path to lint configuration file (default lookup: `.ste100mark.yaml`) |
-| `--file-access <mode>` | How files named by documents are opened: `follow` (default), `within`, or `block` |
-| `--allow-root <folder or file>` | A folder or file those files may be in (repeatable; implies `within`) |
+| `--file-access <mode>` | How configuration-named files are opened: `follow` (default), `within`, or `block` |
+| `--allow-root <folder or file>` | A folder or file that those files may be in (repeatable; implies `within`) |
 | `--format <text\|json\|json-detailed>` | Diagnostic output format for linting (default: `text`) |
 | `--context-lines <#>` | Context lines for `json-detailed` (0-10, default: 2; only with `json-detailed`) |
 | `--strict` | Promote warn-severity lint findings to a failing exit code |
 | `--allow-empty` | Treat a file selection that matches zero files as success (default: exit code 2) |
 | `--list-rules` | Display the rule catalog as a JSON array and exit |
+
+The configuration-named files are the dictionary, the glossary and deprecated-terms files, and the `include` and
+`exclude` patterns. The globs that you type on the command line stay trusted, as do `--config`, `--log`, and
+`--results`.
 
 # Examples
 
