@@ -451,7 +451,10 @@ public sealed class Linter
     ///     by every exclude pattern prefixed with <c>!</c>, so an excluded file stays excluded
     ///     whatever the includes are. Reads the selected files through <see cref="LinterOptions.Scope"/> when it is
     ///     set (then <paramref name="baseDirectory"/> must be <see langword="null"/> or name its base folder), else through a
-    ///     trusted scope; thread-safe.
+    ///     trusted scope; thread-safe. With a scope in the options, the patterns are relative to the
+    ///     <see cref="LinterOptions.ConfigDirectory"/> when it is set and is not the base folder of the scope, so the
+    ///     files of a configuration in another folder are selected from that folder; the scope still decides whether
+    ///     a path is allowed. Without a scope in the options, the patterns are relative to <paramref name="baseDirectory"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">The options have a scope and <paramref name="baseDirectory"/> names another folder than its base folder.</exception>
     /// <exception cref="LintConfigurationException">
@@ -463,9 +466,9 @@ public sealed class Linter
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public LintResult LintConfiguredFiles(string? baseDirectory = null, CancellationToken cancellationToken = default)
     {
-        var patterns = BuildConfiguredPatterns();
         var scope = SelectScope(baseDirectory, out var owned);
         using var ownedScope = owned;
+        var patterns = BuildConfiguredPatterns(scope, owned is null);
         return LintSelection(scope, patterns, cancellationToken);
     }
 
@@ -476,14 +479,14 @@ public sealed class Linter
     /// <param name="scope">The scope that anchors the patterns, enumerates, and reads the files; see <see cref="LintFiles(Scope, IEnumerable{string}, CancellationToken)"/>. Must not be null.</param>
     /// <param name="cancellationToken">Cancels the run between files.</param>
     /// <returns>The result for all selected files.</returns>
-    /// <remarks>Thread-safe as far as the supplied scope is.</remarks>
+    /// <remarks>Relative patterns are anchored at <see cref="LinterOptions.ConfigDirectory"/> when it is set and is not the base folder of the scope, as described for <see cref="LintConfiguredFiles(string?, CancellationToken)"/>. Thread-safe as far as the supplied scope is.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="scope"/> is <see langword="null"/>.</exception>
     /// <exception cref="LintConfigurationException">An exclude pattern starts with <c>!</c>, a pattern is malformed or refused by the scope, or part of the tree cannot be read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public LintResult LintConfiguredFiles(Scope scope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return LintSelection(scope, BuildConfiguredPatterns(), cancellationToken);
+        return LintSelection(scope, BuildConfiguredPatterns(scope, true), cancellationToken);
     }
 
     /// <summary>
@@ -629,15 +632,37 @@ public sealed class Linter
     ///     (<c>**/*.md</c> when empty), followed by every exclude pattern prefixed with <c>!</c>.
     /// </summary>
     /// <remarks>
-    ///     Because the exclusions come last and the last matching entry wins, an exclude pattern
-    ///     always removes the files it matches. An exclude pattern that itself starts with <c>!</c> is
-    ///     rejected, because it would otherwise silently become the exclusion of a literal name.
+    ///     <para>
+    ///         Because the exclusions come last and the last matching entry wins, an exclude pattern
+    ///         always removes the files it matches. An exclude pattern that itself starts with <c>!</c> is
+    ///         rejected, because it would otherwise silently become the exclusion of a literal name.
+    ///     </para>
+    ///     <para>
+    ///         The patterns of a configuration are relative to the configuration folder when the patterns are selected
+    ///         through a scope of the caller (the scope in the options, or a scope passed to the call): when the
+    ///         <see cref="LinterOptions.ConfigDirectory"/> is set and is not the base folder of that scope, the entries
+    ///         are anchored at it in the text with <see cref="FsPath.Resolve(string, string)"/>, before the scope judges
+    ///         them; the decision to allow or refuse a path stays with the scope. Without a scope of the caller, the
+    ///         base directory of the call anchors them, as before.
+    ///     </para>
     /// </remarks>
+    /// <param name="scope">The scope that selects the files.</param>
+    /// <param name="anchorAtConfigDirectory">
+    ///     <see langword="false"/> when the scope was created for the base directory of the call, which then anchors the patterns.
+    /// </param>
     /// <returns>The ordered patterns.</returns>
-    /// <exception cref="LintConfigurationException">An exclude pattern starts with <c>!</c>.</exception>
-    private List<string> BuildConfiguredPatterns()
+    /// <exception cref="LintConfigurationException">An exclude pattern starts with <c>!</c>, or an entry is not valid.</exception>
+    private List<string> BuildConfiguredPatterns(Scope scope, bool anchorAtConfigDirectory)
     {
-        var patterns = _config.Include.Count > 0 ? [.. _config.Include] : new List<string> { LintConfig.DefaultIncludePattern };
+        var anchor = anchorAtConfigDirectory
+            && _options.ConfigDirectory is { } configured
+            && !IsSameFolder(configured, scope.BaseDirectory)
+                ? Path.GetFullPath(configured)
+                : null;
+
+        var patterns = _config.Include.Count > 0
+            ? _config.Include.Select(include => AnchorPattern(include, anchor)).ToList()
+            : [AnchorPattern(LintConfig.DefaultIncludePattern, anchor)];
         foreach (var exclude in _config.Exclude)
         {
             if (exclude.StartsWith('!'))
@@ -646,10 +671,36 @@ public sealed class Linter
                     $"The exclude pattern '{exclude}' starts with '!'. List the pattern without the '!'; every exclude entry is already an exclusion.");
             }
 
-            patterns.Add("!" + exclude);
+            patterns.Add("!" + AnchorPattern(exclude, anchor));
         }
 
         return patterns;
+    }
+
+    /// <summary>
+    ///     Anchors one configured pattern at the configuration folder, keeping a leading <c>!</c> in front.
+    /// </summary>
+    /// <param name="pattern">The pattern as written in the configuration.</param>
+    /// <param name="configDirectory">The configuration folder, or <see langword="null"/> to leave the pattern as written.</param>
+    /// <returns>The pattern, anchored when a folder is given.</returns>
+    /// <exception cref="LintConfigurationException">The pattern is not valid for a path.</exception>
+    private static string AnchorPattern(string pattern, string? configDirectory)
+    {
+        if (configDirectory is null)
+        {
+            return pattern;
+        }
+
+        var negated = pattern.StartsWith('!');
+        try
+        {
+            var anchored = FsPath.Resolve(configDirectory, negated ? pattern[1..] : pattern);
+            return negated ? "!" + anchored : anchored;
+        }
+        catch (PathException ex)
+        {
+            throw new LintConfigurationException($"Invalid file pattern: {ex.Message}", ex);
+        }
     }
 
     /// <summary>

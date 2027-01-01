@@ -32,7 +32,8 @@ that --config names. Without one, it checks `**/*.md` with the defaults.
 {{tool}} --config ste100mark.yaml procedure.md
 ```
 
-The globs of `include`, `exclude`, and `profiles` are relative to the
+The globs of `include` and `exclude` are relative to the folder of the
+configuration file, and the globs of `profiles` are relative to the
 current folder, so run the tool from the repository root. Globs on the
 command line replace `include`, and `exclude` is then not applied. The syntax
 of the globs is the same on the command line (more in [[command-line]]).

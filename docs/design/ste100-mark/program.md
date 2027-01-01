@@ -128,9 +128,15 @@ The method runs six steps:
    already rejected `--context-lines` with any other format), the `ConfigDirectory`, and the content scope as
    `Scope`. It creates the `Linter` with them, so the dictionary, glossary, and deprecated-terms files are
    read through the content scope.
-4. It calls `Linter.LintFiles(host, globs)` with the glob arguments when there are any, so the positional
-   globs replace the configured `include` and `exclude` patterns and the files that they select are read through
-   the trusted scope, and `Linter.LintConfiguredFiles()` otherwise, which uses the content scope of the options.
+4. It calls `Linter.LintFiles(host, globs)` with the glob arguments when there are any, so the positional globs replace
+   the configured `include` and `exclude` patterns and the files that they select are read through the trusted scope,
+   and `Linter.LintConfiguredFiles()` otherwise, which uses the content scope of the options. The configured `include`
+   and `exclude` patterns are relative to the folder of the configuration file: for an external `--config` file the
+   library anchors them at that folder (the `ConfigDirectory` of the options) in the text, before the content scope
+   judges them, so a pattern such as `docs/*.md` selects the files beside the configuration file and not those of the
+   working directory. The decision to allow or refuse the selected path stays with the content scope. For the default
+   file the folder is the working directory, so nothing changes. The display paths and the profile globs stay relative
+   to the working directory.
 5. It writes the string from `DiagnosticReporter.Format` as the only report text, with the
    `OutputFormat` of the context and the `--allow-empty` advice of the tool for an empty
    selection. The tool does no formatting of its own, so the output equals the library report for

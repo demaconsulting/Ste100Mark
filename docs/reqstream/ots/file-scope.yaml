@@ -131,8 +131,10 @@ sections:
             justification: |
               DemaConsulting.FileScope (Scope.Resolve and FsPath.Resolve) resolves the glossary,
               deprecated-terms, and project dictionary paths of a configuration file against the
-              folder of that file, so a run finds the same files from every working directory.
+              folder of that file, and the library anchors the include and exclude patterns of the
+              file at that folder in the same way, so a run finds the same files from every working directory.
               Passing tests confirm that a relative path resolves against the configuration
+              folder, that a configured pattern is anchored at it when the scope has another base
               folder, and that an absolute or UNC path is used as written.
             tags: [ots]
             tests:
@@ -141,6 +143,7 @@ sections:
               - windows@Load_UncStylePath_IsResolvedWithoutCombiningWithConfigDirectory
               - Load_ProjectDictionaryFile_MergedOverEmbedded
               - Load_AbsoluteDictionaryFilePath_UsedAsIs
+              - Linter_LintConfiguredFiles_ScopeBaseNotConfigDirectory_AnchorsPatternsAtConfigDirectory
 
           - id: Ste100Mark-OTS-FileScope-ScopeAccess
             title: >-
@@ -182,6 +185,7 @@ sections:
               - Context_Create_AllowRootWithFollow_FailsWhenScopeCreated
               - Program_Run_Help_ListsFileAccessHelpLines
               - Program_Main_ContainedModeConfigNamesFileOutside_ReportsRefusalNamingPath
+              - Program_Main_ContainedModeConfigNamesAbsolutePathOutside_ReportsRefusalNamingPath
               - Program_Main_WithinAllowRootCoversDictionary_Succeeds
               - Program_Main_AllowRootMissing_ReportsErrorAndReturnsOne
               - CliSubsystem_FileAccessFlow_ContextAndProgram_ConfinesConfiguredFiles
@@ -206,6 +210,7 @@ sections:
               - Linter_FromYaml_ContainedScopeGlobOutsideRoots_ThrowsNamingFolder
               - Linter_FromYaml_ContainedScopeFileThroughFolderLink_ThrowsNamingPath
               - Linter_FromYaml_ContainedScopeFileHardLinkedOutside_ThrowsNamingPath
+              - Linter_FromYaml_ContainedScopeGlobSelectsHardLinkedFile_ThrowsNamingPath
               - Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder
               - Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeThroughLinks_Throws
               - Linter_FromDirectory_ContainedScope_ConfinesDiscoveryAndLoad

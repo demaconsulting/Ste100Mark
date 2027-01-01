@@ -278,6 +278,16 @@ loads.
 
 **Expected**: FileScope returns the path as written, and the dictionary loads.
 
+##### Linter_LintConfiguredFiles_ScopeBaseNotConfigDirectory_AnchorsPatternsAtConfigDirectory
+
+**Scenario**: A configuration folder is beside the base folder of the scope, and its include and exclude patterns are
+relative. The files are selected with a trusted scope, with a contained scope whose roots are both folders, with the
+scope passed to the call, and with a contained scope whose only root is the base folder.
+
+**Expected**: The library resolves the patterns against the configuration folder with `FsPath.Resolve` before the
+scope judges them, so the files of the configuration folder are selected, and the contained scope with one root
+refuses them.
+
 #### ScopeAccess (`Ste100Mark-OTS-FileScope-ScopeAccess`)
 
 ##### Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
@@ -332,6 +342,14 @@ with a scope in the `Within` mode and one in the `Block` mode.
 **Scenario**: A file inside the root is a second name for a file outside it, and the configuration names it.
 
 **Expected**: FileScope refuses the hard-linked file, and the error names it.
+
+##### Linter_FromYaml_ContainedScopeGlobSelectsHardLinkedFile_ThrowsNamingPath
+
+**Scenario**: A file inside the root is a second name for a file outside it, and the glossary-file or the
+deprecated-file glob `hard*.yaml` selects it, with a scope in the `Within` mode and one in the `Block` mode.
+
+**Expected**: FileScope refuses the selected hard-linked file in both modes, the error names it, and a trusted access
+reads it.
 
 ##### Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder
 
@@ -459,6 +477,14 @@ tool, so they verify the shared options where the tool uses them.
 
 **Expected**: The content scope that FileScope creates refuses each one, the tool reports the path, and without the
 options the files are read.
+
+##### Program_Main_ContainedModeConfigNamesAbsolutePathOutside_ReportsRefusalNamingPath
+
+**Scenario**: A configuration names a dictionary, a glossary, or a deprecated-terms file by a full path outside the
+allowed roots, and the tool runs with `within` and `block`.
+
+**Expected**: The content scope that FileScope creates refuses each one, the run exits with 1, the output names the full
+path, and without the options the file is read.
 
 ##### Program_Main_WithinAllowRootCoversDictionary_Succeeds
 

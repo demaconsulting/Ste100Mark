@@ -190,6 +190,22 @@ within` or `block` the run exits with 1 and the output names the outside path; w
 so the default is unchanged. This scenario is tested by
 `Program_Main_ContainedModeConfigNamesFileOutside_ReportsRefusalNamingPath`.
 
+**Program_Main_ContainedModeConfigNamesAbsolutePathOutside_ReportsRefusalNamingPath**: A working folder has a
+configuration that names a dictionary, a glossary, or a deprecated-terms file by a full path in a sibling folder. With
+`--file-access within` or `block` the run exits with 1 and the output names the full path; without the option the same
+run succeeds. This scenario is tested by
+`Program_Main_ContainedModeConfigNamesAbsolutePathOutside_ReportsRefusalNamingPath`.
+
+**Program_Main_ConfigArgumentInOtherFolder_IncludePatternsRelativeToConfigFolder** and
+**Program_Main_ConfigArgumentInOtherFolder_IncludeOutsideRootsStillRefused**: A `--config` file in a sibling folder has
+`include: ['docs/*.md']` and an `exclude`; the working folder has a `docs` folder of its own. In the default mode and
+with `--file-access within` and `block`, the run checks the one document of the `docs` folder beside the configuration
+file, not the one of the working folder, because the patterns are relative to the folder of the configuration. A
+configuration in that folder whose include pattern names a third folder is refused with `within` (exit code 1, the
+folder named) and read by default, so the decision to refuse stays with the scope. These scenarios are tested by
+`Program_Main_ConfigArgumentInOtherFolder_IncludePatternsRelativeToConfigFolder` and
+`Program_Main_ConfigArgumentInOtherFolder_IncludeOutsideRootsStillRefused`.
+
 **Program_Main_WithinAllowRootCoversDictionary_Succeeds**: `--allow-root` for the working folder and the sibling folder
 lets the dictionary in the sibling folder be read; with the working folder alone it is refused. This scenario is tested
 by `Program_Main_WithinAllowRootCoversDictionary_Succeeds`.

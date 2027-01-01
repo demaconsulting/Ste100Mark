@@ -1021,6 +1021,7 @@ sections:
               - Linter_FromYaml_ContainedScopeFileOutsideRoots_ThrowsNamingPath
               - Linter_FromYaml_ContainedScopeFileThroughFolderLink_ThrowsNamingPath
               - Linter_FromYaml_ContainedScopeFileHardLinkedOutside_ThrowsNamingPath
+              - Linter_FromYaml_ContainedScopeGlobSelectsHardLinkedFile_ThrowsNamingPath
               - Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder
               - Linter_FromDirectory_ContainedScope_ConfinesDiscoveryAndLoad
               - Load_ContainedScopeDictionaryOutsideRoots_ThrowsAndTrustedScopeLoads

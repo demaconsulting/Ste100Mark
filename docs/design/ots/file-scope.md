@@ -61,16 +61,17 @@ not limited.
 
 ### Integration Pattern
 
-The package is consumed as a NuGet package reference in the Ste100MarkCore library project and, because the
-tool uses it directly for the file-access options, also in the Ste100Mark tool project, with the same plain
-(minimum) version. It is
+The package is consumed as a NuGet package reference in the Ste100MarkCore library project and, because the tool uses it
+directly for the file-access options, also in the Ste100Mark tool project, with the same plain (minimum) version. It is
 also a dependency of the library package, because `Scope` is part of the public API of the library: the `LinterOptions`
-has a `Scope` and the `Linter` has
-`LintFiles` and `LintConfiguredFiles` overloads that take a `Scope`. The reference is a plain (minimum) version, so a
-new release arrives through the weekly dependency update. The package is before version 1.0 and its API can change in
-a minor release, so the OTS tests and the build catch a break, and the code is then fixed in the same change as the
-update. The
-`FileScopeBannedApis` build option of the package is not enabled, because the library uses `System.IO` widely.
+has a `Scope` and the `Linter` has `LintFiles` and `LintConfiguredFiles` overloads that take a `Scope`. The reference is
+a plain (minimum) version, so a new release arrives through the weekly dependency update. The package is stable: its
+public API is frozen in its shipped API baseline, a breaking change to a shipped member needs a new major version, and
+additions come in minor releases (the 0.4.0 release, which added the shared command-line options, is the current
+baseline), so a minor or patch update does not break the code of this project. The minimum version of the reference is
+the one that has the APIs in use, and the OTS tests and the build verify that a new release still works, and the code is
+fixed in the same change as the update if a test or the build fails. The `FileScopeBannedApis` build option of the
+package is not enabled, because the library uses `System.IO` widely.
 
 Every file that the `Linter` reads goes through a `Scope`; the library reads no file with `System.IO` directly. The
 `Linter` uses the scope in `LinterOptions.Scope` when it is set, and otherwise creates one `Scope.Trusted` for the call
@@ -87,7 +88,12 @@ the selection, and the documents, and a scope that the caller passes to a call w
 deprecated-term, and dictionary paths that the configuration names resolve against the configuration directory, so when
 the scope has another base folder the library anchors them in the text with `FsPath.Resolve` before the scope judges
 them; a `${VAR}` reference in them is refused under a contained scope, as the file-access contract of FileScope requires
-for the contained modes. The scope is the only place where the working directory is read. `Linter.ResolvePatterns` is
+for the contained modes. The `include` and `exclude` patterns of the configuration are relative to the configuration
+directory in the same way: when `LinterOptions.ConfigDirectory` is set and the scope has another base folder, the
+library anchors each entry in the text with `FsPath.Resolve` (keeping a leading `!`) before the scope judges it, and
+the decision to allow or refuse the path stays with the scope; a base directory that the caller names for
+`LintConfiguredFiles` wins over the configuration directory. The scope is the only place where the working directory is
+read. `Linter.ResolvePatterns` is
 the one place that calls `Scope.Glob`. It builds the `PatternList`, maps a `PathException` to a
 `LintConfigurationException` that names the problem as a configuration error, and fails the run when a diagnostic has
 the kind `Unreadable` or `Refused`, so that a run never reports success for part of a tree that it could not read. The

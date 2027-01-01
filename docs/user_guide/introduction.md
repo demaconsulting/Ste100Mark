@@ -64,7 +64,10 @@ ste100mark [globs...] [--config <file>] [--format text|json|json-detailed] [--st
 
 When no positional globs are supplied, Ste100Mark uses `include` and `exclude` patterns from
 the resolved configuration file. If no configuration file is present, the tool falls back to
-`**/*.md` in the current working directory.
+`**/*.md` in the current working directory. The `include` and `exclude` patterns are relative to the folder of the
+configuration file, so with `--config ../shared/ste100mark.yaml` the pattern `docs/*.md` selects the files of
+`../shared/docs`; for the default `.ste100mark.yaml` that folder is the current working directory. The paths in the
+report, and the `glob` of a profile, are relative to the current working directory.
 
 ## Lint Markdown Files
 
@@ -336,9 +339,11 @@ dictionary:
 
 Configuration fields:
 
-- `include` - file-selection globs used when no positional globs are supplied; see "File Selection
+- `include` - file-selection globs used when no positional globs are supplied, relative to the folder of the
+  configuration file; see "File Selection
   and Glob Syntax" above
-- `exclude` - exclusions applied after `include`; an entry always wins over every `include` entry,
+- `exclude` - exclusions applied after `include`, relative to the folder of the configuration file; an entry
+  always wins over every `include` entry,
   and must not start with `!`
 - `default-mode` - `descriptive` or `procedure`
 - `profiles` - glob-scoped mode/rules/dictionary tuning; see "Profiles" below

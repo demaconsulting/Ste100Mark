@@ -80,10 +80,12 @@ values are the defaults, apart from the lists and the glossary.
 
 ## Paths
 
-The globs of `include`, `exclude`, and `profiles` are relative to the base
-directory of the run: the current folder unless the caller names another.
-The file paths in `dictionary` are relative to the folder of the
-configuration file.
+The globs of `profiles` are relative to the base directory of the run: the
+current folder unless the caller names another. The globs of `include` and
+`exclude` are relative to the folder of the configuration file when the
+caller sets `LinterOptions.ConfigDirectory` and the scope has another base
+folder, and to the base directory otherwise. The file paths in `dictionary`
+are relative to the folder of the configuration file.
 
 A host can confine these files to some folders with a scope in
 `LinterOptions.Scope` (more in [[library]]). The files that `include` and

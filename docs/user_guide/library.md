@@ -325,10 +325,13 @@ options, the linter reads any path and expands `${VAR}`, exactly as in earlier v
 longer than 255 characters, is refused in both cases.
 
 The caller owns the scope: the linter never disposes it, keeps the same instance in `Linter.Options`, and raises
-`ObjectDisposedException` when it is used after you dispose the scope. Relative paths in the configuration still
-resolve against the folder of the configuration file, and relative patterns against `Scope.BaseDirectory`. When the
-options have a scope, the `baseDirectory` argument of `LintFiles` and `LintConfiguredFiles` must be omitted or name the
-base folder of the scope. You never need a scope for the normal case, and you do not need to reference FileScope for it.
+`ObjectDisposedException` when it is used after you dispose the scope. Relative paths in the configuration still resolve
+against the folder of the configuration file, and relative patterns against `Scope.BaseDirectory`. When the options have
+a scope whose base folder is not the folder of the configuration file, the `include` and `exclude` patterns of
+`LintConfiguredFiles` are relative to the configuration folder (`LinterOptions.ConfigDirectory`), like the paths of the
+dictionary and the glossary, and the scope still decides whether a path is allowed. When the options have a scope, the
+`baseDirectory` argument of `LintFiles` and `LintConfiguredFiles` must be omitted or name the base folder of the scope.
+You never need a scope for the normal case, and you do not need to reference FileScope for it.
 
 ```csharp
 using DemaConsulting.FileScope;

@@ -726,6 +726,36 @@ public sealed class LinterLibraryTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a contained scope refuses a glossary or deprecated-terms file that is a hard link and that a glob
+    ///     selects, in both contained modes, and that the refusal names the file.
+    /// </summary>
+    /// <param name="kind">The kind of file: glossary or deprecated.</param>
+    /// <param name="mode">The link mode of the scope.</param>
+    [Theory]
+    [InlineData("glossary", LinkMode.Within)]
+    [InlineData("glossary", LinkMode.Block)]
+    [InlineData("deprecated", LinkMode.Within)]
+    [InlineData("deprecated", LinkMode.Block)]
+    public void Linter_FromYaml_ContainedScopeGlobSelectsHardLinkedFile_ThrowsNamingPath(string kind, LinkMode mode)
+    {
+        // Arrange: a second name inside the root for a file outside it, which the glob 'hard*.yaml' selects
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("outside/x.yaml", ContentOf(kind));
+        CreateLinkOrSkip(scratch, LinkKind.HardLink, "root/hard.yaml", "outside/x.yaml");
+        using var scope = Scope.Contained(root, [root], mode);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromYaml(YamlFor(kind, "hard*.yaml"), root, new LinterOptions { Scope = scope }));
+        var trusted = Linter.FromYaml(YamlFor(kind, "hard*.yaml"), root);
+
+        // Assert: the scope refused the selected file and named it; the default access read it
+        Assert.Contains("hard.yaml", ex.Message, StringComparison.Ordinal);
+        Assert.NotNull(trusted);
+    }
+
+    /// <summary>
     ///     Test that the configured include patterns are confined by the scope in the options: a pattern outside
     ///     the roots is refused, and the default access selects the file.
     /// </summary>
@@ -753,6 +783,65 @@ public sealed class LinterLibraryTests : IDisposable
         // Assert: the refusal names the outside folder; the default access lints the file
         Assert.Contains("outside", ex.Message, StringComparison.Ordinal);
         Assert.Single(result.Files);
+    }
+
+    /// <summary>
+    ///     Test that the configured include and exclude patterns are relative to the configuration folder when the
+    ///     scope has another base folder, and that a contained scope still decides on the roots.
+    /// </summary>
+    [Fact]
+    public void Linter_LintConfiguredFiles_ScopeBaseNotConfigDirectory_AnchorsPatternsAtConfigDirectory()
+    {
+        // Arrange: a configuration folder beside the base folder of the scope, with an include and an exclude
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var work = scratch.CreateFolder("work");
+        var config = scratch.CreateFolder("config");
+        scratch.WriteText("config/docs/a.md", CleanDocument);
+        scratch.WriteText("config/docs/skip.md", CleanDocument);
+        scratch.WriteText("work/docs/other.md", CleanDocument);
+        const string yaml = "include: ['docs/*.md']\nexclude: ['docs/skip.md']\n";
+        using var trustedScope = Scope.Trusted(work);
+        using var bothRoots = Scope.Contained(work, [work, config]);
+        using var workOnly = Scope.Contained(work, [work]);
+
+        // Act
+        var trusted = Linter.FromYaml(yaml, config, new LinterOptions { Scope = trustedScope })
+            .LintConfiguredFiles(cancellationToken: TestContext.Current.CancellationToken);
+        var allowed = Linter.FromYaml(yaml, config, new LinterOptions { Scope = bothRoots })
+            .LintConfiguredFiles(cancellationToken: TestContext.Current.CancellationToken);
+        var viaScope = Linter.FromYaml(yaml, config)
+            .LintConfiguredFiles(trustedScope, TestContext.Current.CancellationToken);
+        var refused = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromYaml(yaml, config, new LinterOptions { Scope = workOnly })
+                .LintConfiguredFiles(cancellationToken: TestContext.Current.CancellationToken));
+
+        // Assert: the file of the configuration folder is selected, not the one of the base folder; a root decides
+        Assert.Equal(["../config/docs/a.md"], trusted.Files);
+        Assert.Equal(["../config/docs/a.md"], allowed.Files);
+        Assert.Equal(["../config/docs/a.md"], viaScope.Files);
+        Assert.Contains("config", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a base directory that the caller names wins over the configuration folder for the patterns,
+    ///     as it did before.
+    /// </summary>
+    [Fact]
+    public void Linter_LintConfiguredFiles_NoScopeInOptions_AnchorsPatternsAtBaseDirectory()
+    {
+        // Arrange: a configuration folder with one document and a base folder with another
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var work = scratch.CreateFolder("work");
+        var config = scratch.CreateFolder("config");
+        scratch.WriteText("config/docs/a.md", CleanDocument);
+        scratch.WriteText("work/docs/b.md", CleanDocument);
+        var linter = Linter.FromYaml("include: ['docs/*.md']\n", config);
+
+        // Act
+        var result = linter.LintConfiguredFiles(work, TestContext.Current.CancellationToken);
+
+        // Assert: the named base folder anchors the pattern
+        Assert.Equal(["docs/b.md"], result.Files);
     }
 
     /// <summary>

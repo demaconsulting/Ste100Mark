@@ -118,7 +118,9 @@ copies the configuration, so a later change to the object has no effect.
 - `LintFiles(patterns, baseDirectory)`: Check the files that the globs
   select.
 - `LintConfiguredFiles(baseDirectory)`: Check the files that `include` and
-  `exclude` select (snippet: [[#lint-files]]).
+  `exclude` select (snippet: [[#lint-files]]). With a scope in the options,
+  the patterns are relative to `LinterOptions.ConfigDirectory` when the scope
+  has another base folder.
 
 Each call returns a `LintResult` with the `Diagnostics`, the counts, and the
 `Files`. The two file methods take a `CancellationToken`. A string snippet is

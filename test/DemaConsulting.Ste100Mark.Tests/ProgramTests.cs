@@ -785,6 +785,88 @@ public class ProgramTests
     }
 
     /// <summary>
+    ///     Test that the include patterns of a configuration that is named with --config are relative to the folder of
+    ///     that configuration and not to the working folder, in the default and the contained modes.
+    /// </summary>
+    /// <param name="mode">The file-access mode: follow, within, or block.</param>
+    [Theory]
+    [InlineData("follow")]
+    [InlineData("within")]
+    [InlineData("block")]
+    public void Program_Main_ConfigArgumentInOtherFolder_IncludePatternsRelativeToConfigFolder(string mode)
+    {
+        // Arrange: a configuration beside the working folder that selects the documents of its own 'docs' folder,
+        // while the working folder has a 'docs' folder of its own with a document that must not be selected
+        using var fixture = new ConfinedFixture();
+        fixture.Write("outside/cfg.yaml", "include: ['docs/*.md']\nexclude: ['docs/skip.md']\n");
+        fixture.Write("outside/docs/a.md", CleanDocument);
+        fixture.Write("outside/docs/skip.md", "# Title\n\nOpen the panel; then close it.\n");
+        fixture.Write("work/docs/other.md", "# Title\n\nOpen the panel; then close it.\n");
+
+        // Act
+        var (exitCode, output, error) = RunMain("--config", "../outside/cfg.yaml", "--file-access", mode);
+
+        // Assert: only the document of the configuration folder was checked, and it passed
+        Assert.Equal(string.Empty, error.Trim());
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Checked 1 file(s)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the include patterns of a configuration in another folder are still refused outside the roots:
+    ///     the folder of the configuration is a root, and another folder is not.
+    /// </summary>
+    [Fact]
+    public void Program_Main_ConfigArgumentInOtherFolder_IncludeOutsideRootsStillRefused()
+    {
+        // Arrange: a configuration that selects a document of a third folder, which is not a root
+        using var fixture = new ConfinedFixture();
+        fixture.Write("outside/cfg.yaml", "include: ['../third/*.md']\n");
+        fixture.Write("third/doc.md", CleanDocument);
+
+        // Act: confined, and with the default mode
+        var (withinExit, withinOut, withinError) = RunMain("--config", "../outside/cfg.yaml", "--file-access", "within");
+        var (followExit, followOut, _) = RunMain("--config", "../outside/cfg.yaml");
+
+        // Assert: refused and named when confined, read by default
+        Assert.Equal(1, withinExit);
+        Assert.Contains("third", withinOut + withinError, StringComparison.Ordinal);
+        Assert.Equal(0, followExit);
+        Assert.Contains("Checked 1 file(s)", followOut, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a contained mode refuses a dictionary, glossary, or deprecated-terms file that the configuration
+    ///     names by an absolute path outside the roots, naming the path, and that the default mode still reads it.
+    /// </summary>
+    /// <param name="kind">What the configuration names: dictionary, glossary, or deprecated.</param>
+    /// <param name="mode">The file-access mode.</param>
+    [Theory]
+    [InlineData("dictionary", "within")]
+    [InlineData("dictionary", "block")]
+    [InlineData("glossary", "within")]
+    [InlineData("glossary", "block")]
+    [InlineData("deprecated", "within")]
+    [InlineData("deprecated", "block")]
+    public void Program_Main_ContainedModeConfigNamesAbsolutePathOutside_ReportsRefusalNamingPath(string kind, string mode)
+    {
+        // Arrange: a configuration of the working folder that names the file of the sibling folder by its full path
+        using var fixture = new ConfinedFixture();
+        var absolute = System.IO.Path.Combine(fixture.Scratch.Path, "outside", "x.yaml");
+        fixture.WriteConfig(kind, absolute, string.Empty);
+
+        // Act: run confined, and run with the default mode
+        var (confinedExit, confinedOut, confinedError) = RunMain("clean.md", "--file-access", mode);
+        var (followExit, _, followError) = RunMain("clean.md");
+
+        // Assert: confined, a refusal that names the path and exit code 1; default, success
+        Assert.Equal(1, confinedExit);
+        Assert.Contains(absolute, confinedOut + confinedError, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, followError.Trim());
+        Assert.Equal(0, followExit);
+    }
+
+    /// <summary>
     ///     Test that a link and a hard link that lead outside the roots are refused in the contained modes.
     /// </summary>
     /// <param name="hardLink">Whether the file is a hard link instead of a file below a link to a folder.</param>
