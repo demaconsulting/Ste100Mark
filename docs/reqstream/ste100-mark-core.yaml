@@ -290,6 +290,23 @@ sections:
           - Ste100MarkCore_Library_CanceledToken_StopsFileRunsWithOperationCanceledException
           - Ste100MarkCore_Library_CallerSuppliedScope_LintsInsideAndRefusesOutside
 
+      - id: Ste100MarkCore-System-ConfinedFileAccess
+        title: >-
+          The library shall let a host confine every file that the linter reads, the configuration file,
+          the dictionary, glossary, and deprecated-term files, the selected files, and the documents,
+          to the roots of one file scope that it passes in the options, and shall read any path as
+          before when it passes none.
+        justification: |
+          A host that lints projects of other people must not read outside its folders because a
+          configuration file names a path there. Passing the scope once gives that guarantee, and the
+          default keeps the behavior that every existing host depends on.
+        tags: [system]
+        children:
+          - Ste100MarkCore-Linting-ConfinedFiles
+        tests:
+          - Ste100MarkCore_ConfinedLinter_OptionsScope_ReadsInsideAndRefusesDictionaryOutside
+          - Linter_LintFiles_TrustedOptionsScope_GivesSameReportAsNoScope
+
       - id: Ste100MarkCore-System-ReportParity
         title: >-
           The library shall write the text report and the JSON reports of a lint run from one code

@@ -221,3 +221,33 @@ zero-files-matched JSON-mode path. This scenario is tested by
 followed by `MarkNoFilesMatched`; `ExitCode` remains 1, confirming a genuine reported error is
 never masked by the zero-files-matched exit code. This scenario is tested by
 `Context_WriteErrorThenMarkNoFilesMatched_ExitCodeRemainsOne`.
+
+**Context_Create_NoFileAccessOptions_FollowsByDefault**: `Context.Create` is called with a glob and no
+file-access option; the mode is `follow`, there are no roots, and the options are not contained, which is the
+behavior of earlier versions. This scenario is tested by `Context_Create_NoFileAccessOptions_FollowsByDefault`.
+
+**Context_Create_FileAccessValue_SetsMode**: `--file-access` is given with `follow`, `within`, `block`, and with
+upper-case and padded values; the helper sets the mode, and the glob after the option is still a glob. This scenario is
+tested by `Context_Create_FileAccessValue_SetsMode`.
+
+**Context_Create_AllowRoot_ImpliesWithinAndRecordsRoots**: `--allow-root` is given twice; the mode is `within`, and the
+roots are recorded in order as written. This scenario is tested by
+`Context_Create_AllowRoot_ImpliesWithinAndRecordsRoots`.
+
+**Context_Create_FileAccessLegacyValue_ThrowsPathExceptionWithReplacement**: `--file-access` is given with `any`,
+`roots`, `no-symlinks`, `roots,no-symlinks`, and `no-symlinks,roots`; each is refused with a `PathException`, which is
+an `ArgumentException`, and the exact message of the shared helper that names the value to write. This scenario is
+tested by `Context_Create_FileAccessLegacyValue_ThrowsPathExceptionWithReplacement`.
+
+**Context_Create_FileAccessInvalidOrMissingValue_ThrowsSharedMessages**: An invalid mode, a missing mode, and a missing
+root are refused with the exact messages of the helper. This scenario is tested by
+`Context_Create_FileAccessInvalidOrMissingValue_ThrowsSharedMessages`.
+
+**Context_Create_LogFlag_FollowedByFileAccessOption_ReportsMissingLogValue**: `--log` is followed by `--file-access`;
+the option is one of the known options of the tool, so the usual missing-value error of `--log` is reported. This
+scenario is tested by `Context_Create_LogFlag_FollowedByFileAccessOption_ReportsMissingLogValue`.
+
+**Context_Create_AllowRootWithFollow_FailsWhenScopeCreated**: `--allow-root` and `--file-access follow` are given in
+both orders. `Context.Create` accepts both, and the helper refuses the conflict when the content scope is created, with
+the shared message; when a later `--file-access within` follows, the last mode wins and the scope is contained. This
+scenario is tested by `Context_Create_AllowRootWithFollow_FailsWhenScopeCreated`.

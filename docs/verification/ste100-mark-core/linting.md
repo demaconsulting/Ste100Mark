@@ -874,24 +874,73 @@ detail of dictionary findings only, and the context-line count is validated, as 
 `LinterOptions_Defaults_MatchDocumentedValues`, and
 `Linter_Options_ReflectsEffectiveOptionsAndIsNotTheCallersInstance`.
 
-**Ste100MarkCore-Linting-LintFiles**: The file methods are verified in a temporary folder. A glob is anchored
-at the base directory that the caller gives, and the display paths are relative to it. Explicit paths, `!`
-patterns, and absolute paths select files. The configured include and exclude lists select files relative to
-the base directory, an empty include list means every Markdown file below it, and an `exclude` pattern that
-starts with `!` is rejected with `LintConfigurationException`. A malformed pattern raises the same exception.
-A token that was canceled before the call stops the run with `OperationCanceledException`, and the argument
-contracts of the file methods are enforced. A caller-supplied contained scope lints the files inside it and
-refuses a pattern outside it, and a trusted scope gives the same result as the default access. This scenario
-is tested by `Linter_LintFiles_GlobWithBaseDirectory_ChecksMatchingFilesWithRelativeDisplayPaths`,
+**Ste100MarkCore-Linting-LintFiles**: The file methods are verified in a temporary folder. A glob is anchored at the
+base directory that the caller gives, and the display paths are relative to it. Explicit paths, `!` patterns, and
+absolute paths select files. The configured include and exclude lists select files relative to the base directory, or to
+the configuration folder when the linter has one, the scope has another base folder, and the caller gives no base
+directory (a base directory that the caller names always wins, and with a scope in the options it must be the base
+folder of that scope), an empty include list means every Markdown file below it, and an `exclude` pattern that starts
+with `!` is rejected with `LintConfigurationException`. A malformed pattern raises the same exception. A token that was
+canceled before the call stops the run with `OperationCanceledException`, and the argument contracts of the file methods
+are enforced. A caller-supplied contained scope lints the files inside it and refuses a pattern outside it, and a
+trusted scope gives the same result as the default access. This scenario is tested by
+`Linter_LintFiles_GlobWithBaseDirectory_ChecksMatchingFilesWithRelativeDisplayPaths`,
 `Linter_LintFiles_ExplicitPathsAndNegation_SelectFiles`,
 `Linter_LintConfiguredFiles_IncludeAndExclude_SelectFilesRelativeToBaseDirectory`,
+`Linter_LintConfiguredFiles_ScopeBaseNotConfigDirectory_AnchorsPatternsAtConfigDirectory`,
+`Linter_LintConfiguredFiles_NoScopeInOptions_AnchorsPatternsAtBaseDirectory`,
+`Linter_LintConfiguredFiles_BaseDirectoryEqualToScopeBase_AnchorsPatternsAtBaseDirectory`,
+`Linter_LintConfiguredFiles_BaseDirectoryDifferentFromScopeBase_ThrowsOnlyWithScopeInOptions`,
 `Linter_LintConfiguredFiles_EmptyIncludeList_ChecksAllMarkdownFiles`,
 `Linter_LintConfiguredFiles_ExcludeStartingWithBang_ThrowsLintConfigurationException`,
 `Linter_LintFiles_MalformedPattern_ThrowsLintConfigurationException`,
 `Linter_LintFiles_CanceledToken_ThrowsOperationCanceledException`,
 `Linter_LintFiles_InvalidArguments_ThrowArgumentExceptions`,
-`Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside`, and
-`Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess`.
+`Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside`,
+`Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess`, and
+`Linter_LintFiles_ExplicitTrustedScope_OverridesContainedOptionsScope`.
+
+**Ste100MarkCore-Linting-ConfinedFiles**: Every file that the linter reads goes through a FileScope scope, which
+is verified with a contained scope in `LinterOptions.Scope` over a temporary folder that holds a `root` folder
+(the only root) and an `outside` folder, with links made by the FileScope `ScratchDirectory` (a junction on
+Windows and a symbolic link elsewhere, and a hard link on every platform); the tests skip a kind of link that
+the machine cannot create and say so. A dictionary, a glossary, and a deprecated-terms file that the
+configuration names outside the root, by an absolute path, with `..`, through a folder link in both contained
+modes, or as a hard link, are refused with a `LintConfigurationException` that names the path, while the same
+configuration without a scope reads the file. A glob outside the root, and an include pattern outside it, through a
+link, or that selects a hard-linked document, are refused, and so is a glossary or deprecated-terms glob that selects a
+hard-linked file, in both contained modes. The discovery and the load of the configuration file
+are confined: a folder outside the root and a hard-linked `.ste100mark.yaml` are refused, and a file inside is
+loaded. Files inside the root are read in both contained modes. A trusted scope in the options gives the same
+report as no scope, including a byte-order mark and CRLF line ends, and a path outside the configuration folder is
+still read without a scope. An explicit scope wins over the scope in the options, a base directory that differs from
+the base folder of the scope in the options is an `ArgumentException`, and the linter keeps the scope instance. A
+folder that is named as the dictionary file is reported as not found, as it was before. This scenario is tested by
+`Linter_FromYaml_ContainedScopeFileOutsideRoots_ThrowsNamingPath`,
+`Linter_FromYaml_ContainedScopeGlobOutsideRoots_ThrowsNamingFolder`,
+`Linter_FromYaml_ContainedScopeFileThroughFolderLink_ThrowsNamingPath`,
+`Linter_FromYaml_ContainedScopeFileHardLinkedOutside_ThrowsNamingPath`,
+`Linter_FromYaml_ContainedScopeGlobSelectsHardLinkedFile_ThrowsNamingPath`,
+`Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder`,
+`Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeThroughLinks_Throws`,
+`Linter_FromDirectory_ContainedScope_ConfinesDiscoveryAndLoad`,
+`Linter_FromDirectory_ContainedScopeConfigHardLinked_Throws`,
+`Linter_FromYaml_ContainedScopeInside_LoadsAndLints`,
+`Linter_LintFiles_TrustedOptionsScope_GivesSameReportAsNoScope`,
+`Linter_Options_CopiesScope_ReferenceKept`,
+`Load_ContainedScopeDictionaryOutsideRoots_ThrowsAndTrustedScopeLoads`,
+`Load_ContainedScopeDictionaryThroughLink_Throws`, and `Load_DictionaryFileIsFolder_ThrowsNotFound`. At the unit level,
+the glossary and deprecated-terms paths, the anchoring of a relative path at the configuration folder when the scope
+has another base folder, the refusal and the expansion of a `${VAR}` reference, and a name longer than 255
+characters are verified by `Load_ContainedScopeFileOutsideRoots_ThrowsNamingPath`,
+`Load_ContainedScopeFileThroughLink_ThrowsAndTrustedScopeReads`,
+`Load_ContainedScopeWithBaseAboveConfigDirectory_AnchorsRelativePathsAtConfigDirectory`,
+`Load_TrustedScopeEnvironmentVariable_IsExpanded`, and `Load_OverlongNameSegment_ThrowsLintConfigurationException`,
+and the load of a configuration file through a scope by `LintConfig_FromFile_ScopeOverload_SameValuesAsPathOverload`,
+`LintConfig_FromFile_ContainedScope_RefusesOutsideAndReportsMissingInside`,
+`LintConfig_FromFile_ContainedScopeHardLinked_Throws`, and
+`LintConfig_FromFile_ScopeOverloadInvalidArguments_ThrowArgumentExceptions`. The environment variable case of the
+linter is `Linter_FromYaml_ContainedScopeEnvironmentVariableInGlossaryPath_IsRefused`.
 
 **Ste100MarkCore-Linting-ReportParity**: The reports are formed by `DiagnosticReporter` alone, from a
 `LintResult` and `ReportOptions`. The tests use synthetic results and compare the text and the JSON with

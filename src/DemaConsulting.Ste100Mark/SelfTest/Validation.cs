@@ -61,6 +61,7 @@ internal static class Validation
         RunLintCleanFileTest(context, testResults);
         RunLintViolationFileTest(context, testResults);
         RunLintJsonOutputTest(context, testResults);
+        RunLintFileAccessTest(context, testResults);
 
         // Calculate totals
         var totalTests = testResults.Results.Count;
@@ -478,6 +479,78 @@ internal static class Validation
         catch (Exception ex)
         {
             HandleTestException(test, context, "Ste100Mark_LintJsonOutputIsValidJson", ex);
+        }
+
+        FinalizeTestResult(test, startTime, testResults);
+    }
+
+    /// <summary>
+    ///     Runs a test asserting that <c>--file-access within</c> refuses a dictionary file that the
+    ///     configuration names outside the allowed roots.
+    /// </summary>
+    /// <param name="context">The context for output.</param>
+    /// <param name="testResults">The test results collection.</param>
+    /// <remarks>
+    ///     The working folder holds a configuration file that names <c>../outside.yaml</c>, a valid dictionary
+    ///     that lies beside the working folder, so outside its only default root. The run must fail with the
+    ///     exit code 1, and the log must name the refused file.
+    /// </remarks>
+    private static void RunLintFileAccessTest(Context context, DemaConsulting.TestResults.TestResults testResults)
+    {
+        var startTime = DateTime.UtcNow;
+        var test = CreateTestResult("Ste100Mark_LintFileAccessRefusesOutsideRoot");
+
+        try
+        {
+            using var tempDir = new TemporaryDirectory();
+            var workDir = PathHelpers.SafePathCombine(tempDir.DirectoryPath, "work");
+            Directory.CreateDirectory(workDir);
+            var logFile = PathHelpers.SafePathCombine(tempDir.DirectoryPath, "file-access-test.log");
+
+            File.WriteAllText(PathHelpers.SafePathCombine(workDir, "clean.md"), "# Clean Document\n\nThis is a short sentence.\n");
+            File.WriteAllText(
+                PathHelpers.SafePathCombine(workDir, ".ste100mark.yaml"),
+                "dictionary:\n  file: ../outside.yaml\n");
+            File.WriteAllText(
+                PathHelpers.SafePathCombine(tempDir.DirectoryPath, "outside.yaml"),
+                "froobnicate:\n  - pos: verb\n    alternatives: [configure]\n");
+
+            // Run the program with the current directory switched to the working folder, so the only default
+            // root is that folder and the dictionary is outside it
+            int exitCode;
+            var originalDirectory = Directory.GetCurrentDirectory();
+            Directory.SetCurrentDirectory(workDir);
+            try
+            {
+                using var testContext = Context.Create(["clean.md", "--file-access", "within", "--silent", "--log", logFile]);
+                Program.Run(testContext);
+                exitCode = testContext.ExitCode;
+            }
+            finally
+            {
+                Directory.SetCurrentDirectory(originalDirectory);
+            }
+
+            var logContent = File.Exists(logFile) ? File.ReadAllText(logFile) : string.Empty;
+            if (exitCode == 1 && logContent.Contains("outside.yaml", StringComparison.Ordinal))
+            {
+                test.Outcome = DemaConsulting.TestResults.TestOutcome.Passed;
+                context.WriteLine($"✓ Ste100Mark_LintFileAccessRefusesOutsideRoot - Passed");
+            }
+            else
+            {
+                test.Outcome = DemaConsulting.TestResults.TestOutcome.Failed;
+                test.ErrorMessage = exitCode == 1
+                    ? "The log does not name the refused dictionary file"
+                    : $"Program exited with code {exitCode}; expected 1 for a file outside the allowed roots";
+                context.WriteError($"✗ Ste100Mark_LintFileAccessRefusesOutsideRoot - Failed: {test.ErrorMessage}");
+            }
+        }
+        // Generic catch is justified here as this is a test framework - any exception should be
+        // recorded as a test failure to ensure robust test execution and reporting.
+        catch (Exception ex)
+        {
+            HandleTestException(test, context, "Ste100Mark_LintFileAccessRefusesOutsideRoot", ex);
         }
 
         FinalizeTestResult(test, startTime, testResults);

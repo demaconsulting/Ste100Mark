@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Cli;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
@@ -610,5 +611,77 @@ public class CliSubsystemTests
         Assert.True(answered);
         Assert.Equal(0, exitCode);
         Assert.Contains("# Command-line options", output.ToString());
+    }
+
+    /// <summary>
+    ///     Test that Context and Program work together to confine the files that the configuration names: with
+    ///     --file-access within a dictionary outside the working folder is refused and named in the log.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_FileAccessFlow_ContextAndProgram_ConfinesConfiguredFiles()
+    {
+        // Arrange: a working folder whose configuration names a dictionary in the sibling folder
+        using var scratch = ScratchDirectory.Create("ste100mark-cli-file-access-");
+        var work = scratch.CreateFolder("work");
+        scratch.WriteText("work/clean.md", "# Title\n\nOpen the panel.\n");
+        scratch.WriteText("work/.ste100mark.yaml", "dictionary:\n  file: ../outside/x.yaml\n");
+        scratch.WriteText("outside/x.yaml", "froobnicate:\n  - pos: verb\n    alternatives: [configure]\n");
+        var logFile = Path.Combine(scratch.Path, "run.log");
+        var originalDirectory = Directory.GetCurrentDirectory();
+
+        try
+        {
+            Directory.SetCurrentDirectory(work);
+
+            // Act: create the context with the option, and run the program logic
+            using (var context = Context.Create(["clean.md", "--file-access", "within", "--silent", "--log", logFile]))
+            {
+                Program.Run(context);
+
+                // Assert: the option is parsed, and the run failed with the refusal
+                Assert.Equal(LinkMode.Within, context.FileAccess.Mode);
+                Assert.Equal(1, context.ExitCode);
+            }
+
+            Assert.Contains("x.yaml", File.ReadAllText(logFile), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalDirectory);
+        }
+    }
+
+    /// <summary>
+    ///     Test that Context and Program work together to allow the folder that --allow-root names: the same
+    ///     configuration passes when the sibling folder is an allowed root.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_AllowRootFlow_ContextAndProgram_AllowsTheNamedFolder()
+    {
+        // Arrange: the same working folder and sibling folder
+        using var scratch = ScratchDirectory.Create("ste100mark-cli-file-access-");
+        var work = scratch.CreateFolder("work");
+        scratch.WriteText("work/clean.md", "# Title\n\nOpen the panel.\n");
+        scratch.WriteText("work/.ste100mark.yaml", "dictionary:\n  file: ../outside/x.yaml\n");
+        scratch.WriteText("outside/x.yaml", "froobnicate:\n  - pos: verb\n    alternatives: [configure]\n");
+        var originalDirectory = Directory.GetCurrentDirectory();
+
+        try
+        {
+            Directory.SetCurrentDirectory(work);
+
+            // Act: allow both folders
+            using var context = Context.Create(["clean.md", "--allow-root", ".", "--allow-root", "../outside", "--silent"]);
+            Program.Run(context);
+
+            // Assert: the roots are recorded, the mode is within, and the run passed
+            Assert.Equal(LinkMode.Within, context.FileAccess.Mode);
+            Assert.Equal([".", "../outside"], context.FileAccess.Roots);
+            Assert.Equal(0, context.ExitCode);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalDirectory);
+        }
     }
 }

@@ -44,6 +44,19 @@ examples:
     content: '{{tool}} --silent --unknown'
     exit: 1
     expect: "Error: Unsupported argument '--unknown'"
+  - name: file-access-within
+    kind: command
+    language: shell
+    description: Confine the files that the configuration names to the folder of the run.
+    content: '{{tool}} --file-access within "fixed*.md"'
+    expect: 'Checked 1 file(s)'
+  - name: file-access-legacy
+    kind: command
+    language: shell
+    description: An old value of --file-access is an error that names the value to write. Exits 1.
+    content: '{{tool}} --file-access roots fixed.md'
+    exit: 1
+    expect: 'write within instead of roots.'
 ---
 {{tool}} takes globs of the Markdown files to check and options, in any
 order. Every operation is an option; the only command is `{{tool}} help`.
@@ -86,6 +99,10 @@ with `!` in a shell with history expansion. More in [[configuration]].
 - --silent: Hide console output. Errors still set the exit code.
 - --log FILE: Also write the output to a file. A missing folder is created.
 - --config FILE: The configuration file (more in [[configuration]]).
+- --file-access MODE: follow (default), within, or block; how the files that
+  the configuration names are opened (more under File access below).
+- --allow-root FOLDER: A folder or file that those files may be in; repeat it
+  for more. It implies within.
 - --format NAME: text (default), json, or json-detailed (more in [[output]]).
 - --context-lines N: Context lines for json-detailed, 0 to 10; default 2.
 - --strict: Warnings also fail the run (exit 1).
@@ -94,6 +111,25 @@ with `!` in a shell with history expansion. More in [[configuration]].
 - --validate: Run the self-tests (more in [[self-validation]]).
 - --results FILE: Self-test results as .trx or .xml. --result also works.
 - --depth N: First heading level of the self-test report, 1 to 6.
+
+## File access
+
+A configuration names files: the dictionary, the glossary, the
+deprecated-terms files, and the `include` and `exclude` globs. With the
+default `follow`, any path works, as in earlier versions. With `within`, a
+path must be inside the allowed roots, and with `block` it must also not go
+through a link (example: [[#file-access-within]]). A path outside the roots,
+a hard-linked file, and a `${VAR}` reference in a glossary path are errors
+that name the path, and the run exits 1; it never checks fewer files without
+saying so. Without `--allow-root`, the roots are the current folder and the
+folder of the `--config` file. `--allow-root` replaces them, implies `within`,
+and cannot go with `--file-access follow`. The contained modes refuse
+roots on a network share and hard links; use `follow` for those.
+
+The paths that you type stay trusted: the globs, `--config` (and the default
+file of the current folder), `--log`, and `--results`. An old value
+(`any`, `roots`, `no-symlinks`) is an error that names the new one (example:
+[[#file-access-legacy]]).
 
 ## Order
 

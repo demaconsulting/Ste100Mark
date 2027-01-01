@@ -18,9 +18,9 @@ results file.
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
 - *Contract*: Accepts a `Context` argument. Prints a Markdown-formatted heading (depth
-  controlled by `context.HeadingDepth`) and a table of environment metadata, executes the five
+  controlled by `context.HeadingDepth`) and a table of environment metadata, executes the six
   test runners in this order (`RunVersionTest`, `RunHelpTest`, `RunLintCleanFileTest`,
-  `RunLintViolationFileTest`, and `RunLintJsonOutputTest`), prints aggregate totals
+  `RunLintViolationFileTest`, `RunLintJsonOutputTest`, and `RunLintFileAccessTest`), prints aggregate totals
   (`Total Tests:`, `Passed:`, `Failed:`), and writes a results file if `context.ResultsFile` is
   set. Calls
   `context.WriteError` for each failed test and for unsupported results file extensions,
@@ -56,9 +56,12 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
       not 0 and the log holds `STE100-4.1`, `STE100-8.1`, `STE100-4.2`, and `STE100-DICT`.
    5. `RunLintJsonOutputTest` (`Ste100Mark_LintJsonOutputIsValidJson`): lints a file with
       `--format json`; the log parses as one JSON document.
+   6. `RunLintFileAccessTest` (`Ste100Mark_LintFileAccessRefusesOutsideRoot`): lints with
+      `--file-access within` a project whose configuration names a dictionary outside the working
+      folder; the exit code is 1 and the log names the refused file.
 
-   The three lint runners switch the current directory to the temporary directory and restore it
-   afterward, so the glob is a relative file name.
+   The four lint runners switch the current directory to the temporary directory (or to its working folder) and restore
+   it afterward, so the glob is a relative file name.
 4. Totals are printed; `WriteError` is used for the failed count if any tests failed.
 5. If `context.ResultsFile` is set, `WriteResultsFile` serializes the results. An unsupported
    file extension causes `WriteError` to be called and no file is written.

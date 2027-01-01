@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Reflection;
+using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Cli;
 using DemaConsulting.Ste100Mark.Core.Linting;
 using DemaConsulting.Ste100Mark.SelfTest;
@@ -201,32 +202,43 @@ internal static class Program
     /// <param name="context">The context for output.</param>
     private static void PrintHelp(Context context)
     {
+        // The two file-access lines come from the shared FileScope helper, so every tool says the same words; the
+        // table pads every usage to one column, wide enough for the longest of them.
+        (string Usage, string Description)[] options =
+        [
+            ("-v, --version", "Display version information"),
+            ("-?, -h, --help", "Display this help message"),
+            ("--silent", "Suppress console output"),
+            ("--validate", "Run self-validation"),
+            ("--results <file>", "Write validation results to file (.trx or .xml)"),
+            ("--depth <#>", "Set heading depth for markdown output (default: 1)"),
+            ("--log <file>", "Write output to log file"),
+            ("--config <file>", "Path to lint configuration file (default: .ste100mark.yaml)"),
+            .. FileAccessCommandLine.HelpLines,
+            ("--format <text|json|json-detailed>", "Diagnostic output format (default: text); json-detailed adds evidence"),
+            ("--context-lines <#>", "Context lines per finding for json-detailed, 0 to 10 (default: 2)"),
+            ("--strict", "Promote warn-severity findings to errors for exit code"),
+            ("--allow-empty", $"Treat zero matched files as success (default: exit code {Context.NoFilesMatchedExitCode})"),
+            ("--list-rules", "Display the rule catalog as JSON and exit")
+        ];
+        var optionLines = string.Join('\n', options.Select(FormatOption));
+
         context.WriteLine(
             $"""
             Usage: {HelpCommand.ToolName} [globs...] [options]
                    {HelpCommand.ToolName} help [topic]
 
             Options:
-              -v, --version              Display version information
-              -?, -h, --help             Display this help message
-              --silent                   Suppress console output
-              --validate                 Run self-validation
-              --results <file>           Write validation results to file (.trx or .xml)
-              --depth <#>                Set heading depth for markdown output (default: 1)
-              --log <file>               Write output to log file
-              --config <file>            Path to lint configuration file (default: .ste100mark.yaml)
-              --format <text|json|json-detailed>
-                                         Diagnostic output format (default: text); json-detailed adds evidence
-              --context-lines <#>        Context lines per finding for json-detailed, 0 to 10 (default: 2)
-              --strict                   Promote warn-severity findings to errors for exit code
-              --allow-empty              Treat zero matched files as success (default: exit code {Context.NoFilesMatchedExitCode})
-              --list-rules               Display the rule catalog as JSON and exit
+            {optionLines}
 
             [globs...] are optional Markdown glob patterns to lint (e.g. "docs/**/*.md"); a
             literal file path is simply a pattern with no wildcard characters, so plain paths
             work the same way, and either form may be relative to the current directory or
             absolute.
             When omitted, the include/exclude patterns from the resolved configuration are used.
+            The files that the configuration names (dictionary, glossary, deprecated terms, include
+            and exclude) are confined by --file-access within or block; the globs, --config, --log,
+            and --results are paths that you name, so they stay trusted.
             Exit codes: 0 = success, 1 = lint or argument errors, {Context.NoFilesMatchedExitCode} = the file
             selection matched zero files (use --allow-empty to accept an intentionally empty
             selection).
@@ -236,39 +248,83 @@ internal static class Program
     }
 
     /// <summary>
+    ///     Formats one line of the option table: the usage padded to a fixed column, then the description.
+    /// </summary>
+    /// <param name="option">The usage and the description of the option.</param>
+    /// <returns>
+    ///     The line, indented by two spaces; a usage that is longer than the column takes a line of its own, and the
+    ///     description goes on the next line.
+    /// </returns>
+    private static string FormatOption((string Usage, string Description) option)
+    {
+        const int usageWidth = 30;
+        return option.Usage.Length <= usageWidth
+            ? $"  {option.Usage.PadRight(usageWidth)} {option.Description}"
+            : $"  {option.Usage}\n  {string.Empty.PadRight(usageWidth)} {option.Description}";
+    }
+
+    /// <summary>
     ///     Runs the main tool logic: lints Markdown files for ASD-STE100 Issue 9 compliance through the
     ///     public <see cref="Linter"/> API of the Core library, writes the report with
     ///     <see cref="DiagnosticReporter"/>, and maps the <see cref="LintResult"/> outcome to the exit code.
     /// </summary>
     /// <param name="context">The context containing command line arguments and program state.</param>
     /// <remarks>
-    ///     Configuration and dictionary loading failures (missing/invalid <c>--config</c> file,
-    ///     missing/invalid dictionary file, malformed file pattern) raise a
-    ///     <see cref="LintConfigurationException"/>; they are written as a plain error message and cause
-    ///     a non-zero exit code, and do not propagate, so that the top-level exception handling is
-    ///     reserved for genuinely unexpected failures. In the JSON formats no extra line is written on
-    ///     a failed run, so the JSON document stays the only content of the output.
+    ///     <para>
+    ///         Command-line paths are trusted: the configuration file (<c>--config</c>, or the default
+    ///         <c>.ste100mark.yaml</c> of the working directory) is read through a trusted scope, and so are the
+    ///         positional globs and the files that they select. The files that the configuration names
+    ///         (dictionary, glossary, deprecated-terms files, and the <c>include</c>/<c>exclude</c> patterns) are
+    ///         read through the content scope that <see cref="Context.FileAccess"/> creates: with
+    ///         <c>--file-access within</c> or <c>block</c>, or <c>--allow-root</c>, a path outside the roots is
+    ///         refused and named. By default (<c>follow</c>) the content scope is trusted, so the behavior is the
+    ///         one of earlier versions.
+    ///     </para>
+    ///     <para>
+    ///         Configuration and dictionary loading failures (missing/invalid <c>--config</c> file,
+    ///         missing/invalid dictionary file, a path outside the roots, malformed file pattern) raise a
+    ///         <see cref="LintConfigurationException"/>; they are written as a plain error message and cause
+    ///         a non-zero exit code, and do not propagate, so that the top-level exception handling is
+    ///         reserved for genuinely unexpected failures. A mistake of the file-access options that is found
+    ///         when the scope is created (a root that does not exist, <c>--allow-root</c> with
+    ///         <c>--file-access follow</c>, a root on a network share) raises a <c>PathException</c>, an
+    ///         argument error that <see cref="Main"/> prints as <c>Error: {message}</c>. In the JSON formats no
+    ///         extra line is written on a failed run, so the JSON document stays the only content of the output.
+    ///     </para>
     /// </remarks>
     private static void RunToolLogic(Context context)
     {
         try
         {
+            // The scope of the command line: the paths that the user named, which are trusted.
+            using var host = Scope.Trusted();
+
+            // Created before any input is read, so that every option mistake is reported first. The config file
+            // named with --config is the only source file; the default file is in the working directory, which is
+            // a default root.
+            string[] sourceFiles = context.ConfigFile is { } named ? [named] : [];
+            using var content = context.FileAccess.CreateContentScope(host.BaseDirectory, sourceFiles);
+
+            // The configuration file itself is a command-line path: the named file, else the default file of the
+            // current folder, read through the trusted scope even when the roots exclude it.
+            var (config, configDirectory) = LoadConfiguration(context, host);
+
+            // The files that the configuration names are read through the content scope.
             var options = new LinterOptions
             {
+                ConfigDirectory = configDirectory,
                 Strict = context.Strict,
                 AllowEmptySelection = context.AllowEmpty,
                 DetailedFindings = context.Format == OutputFormat.JsonDetailed,
-                ContextLines = context.ContextLines
+                ContextLines = context.ContextLines,
+                Scope = content
             };
+            var linter = new Linter(config, options);
 
-            // The configuration file named with --config, or else the default file of the current folder.
-            var linter = context.ConfigFile is { } configFile
-                ? Linter.FromConfigFile(configFile, options)
-                : Linter.FromDirectory(Directory.GetCurrentDirectory(), options);
-
-            // Positional globs replace the include/exclude patterns of the configuration.
+            // Positional globs replace the include/exclude patterns of the configuration, and are paths that the user
+            // named, so they are read through the trusted scope.
             var result = context.Globs.Count > 0
-                ? linter.LintFiles(context.Globs)
+                ? linter.LintFiles(host, context.Globs)
                 : linter.LintConfiguredFiles();
 
             // One call produces the whole report, so the output cannot drift from the library.
@@ -289,6 +345,28 @@ internal static class Program
             // the top-level unexpected-exception handling.
             context.WriteError(ex.Message);
         }
+    }
+
+    /// <summary>
+    ///     Loads the lint configuration that the command line names, or else the default file of the working
+    ///     directory, through the trusted scope of the command line.
+    /// </summary>
+    /// <param name="context">The context that holds the <c>--config</c> path.</param>
+    /// <param name="host">The trusted scope whose base folder is the working directory.</param>
+    /// <returns>The configuration, and the folder against which its relative paths resolve.</returns>
+    /// <exception cref="LintConfigurationException">The file does not exist or is not valid.</exception>
+    private static (LintConfig Config, string Directory) LoadConfiguration(Context context, Scope host)
+    {
+        if (context.ConfigFile is { } configFile)
+        {
+            var named = LintConfig.FromFile(host, configFile);
+            return (named, Path.GetDirectoryName(host.Resolve(configFile)) ?? host.BaseDirectory);
+        }
+
+        // Only the working directory is searched, never its parents; a missing file means the defaults.
+        var defaultPath = Path.Combine(host.BaseDirectory, LintConfig.DefaultFileName);
+        var config = host.FileExists(defaultPath) ? LintConfig.FromFile(host, defaultPath) : new LintConfig();
+        return (config, host.BaseDirectory);
     }
 
     /// <summary>

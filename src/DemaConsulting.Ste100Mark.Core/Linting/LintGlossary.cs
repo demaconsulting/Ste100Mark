@@ -132,17 +132,26 @@ internal sealed partial class LintGlossary
     /// </summary>
     /// <param name="config">The resolved lint configuration.</param>
     /// <param name="configPath">Path of the configuration file, or <see langword="null"/> when none was loaded.</param>
-    /// <param name="configScope">Scope rooted at the configuration directory; relative glossary paths resolve against it.</param>
+    /// <param name="configScope">
+    ///     The scope that reads every glossary and deprecated-terms file. It is trusted and rooted at the configuration
+    ///     directory by default, or the scope of the caller, which can be contained.
+    /// </param>
+    /// <param name="configDirectory">
+    ///     The folder that anchors relative glossary paths; <see langword="null"/> means <see cref="Scope.BaseDirectory"/>
+    ///     of <paramref name="configScope"/>. A path is anchored here, in the text, before the scope sees it, so a scope
+    ///     with another base still judges the same file.
+    /// </param>
     /// <returns>The merged, validated glossary; empty when no glossary keys are configured.</returns>
     /// <exception cref="LintConfigurationException">
-    ///     Thrown for missing or unreachable files, unmatched or malformed globs, undefined
-    ///     environment variables, invalid entries, and conflicts.
+    ///     Thrown for missing, unreachable, or refused files, unmatched or malformed globs, undefined
+    ///     environment variables, a <c>${VAR}</c> reference under a contained scope, invalid entries, and conflicts.
     /// </exception>
-    public static LintGlossary Load(LintConfig config, string? configPath, Scope configScope)
+    public static LintGlossary Load(LintConfig config, string? configPath, Scope configScope, string? configDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(configScope);
 
+        var directory = configDirectory ?? configScope.BaseDirectory;
         var dictionaryConfig = config.Dictionary;
         var approved = new List<GlossaryTerm>();
         var deprecated = new List<DeprecatedTerm>();
@@ -162,17 +171,17 @@ internal sealed partial class LintGlossary
             approved.Add(AttributeTo(configPath, () => ConvertEntry(rawTerm, entry, label)));
         }
 
-        foreach (var path in ResolveFiles(dictionaryConfig.GlossaryFiles, configScope, "Glossary file"))
+        foreach (var path in ResolveFiles(dictionaryConfig.GlossaryFiles, configScope, directory, "Glossary file"))
         {
-            foreach (var (term, value) in ReadMap(path))
+            foreach (var (term, value) in ReadMap(path, configScope))
             {
                 approved.Add(AttributeTo(path, () => ParseGlossaryEntry(term, value, path)));
             }
         }
 
-        foreach (var path in ResolveFiles(dictionaryConfig.DeprecatedFiles, configScope, "Deprecated-terms file"))
+        foreach (var path in ResolveFiles(dictionaryConfig.DeprecatedFiles, configScope, directory, "Deprecated-terms file"))
         {
-            foreach (var (term, value) in ReadMap(path))
+            foreach (var (term, value) in ReadMap(path, configScope))
             {
                 deprecated.Add(AttributeTo(path, () => ParseDeprecatedEntry(term, value, path)));
             }
@@ -308,13 +317,26 @@ internal sealed partial class LintGlossary
     ///     Expands <c>${VAR}</c> references from the environment.
     /// </summary>
     /// <param name="pattern">The configured pattern.</param>
+    /// <param name="refuse">
+    ///     Whether a reference is refused instead of expanded, as it is under a contained scope: the environment is
+    ///     not part of the configuration that a reviewer read.
+    /// </param>
     /// <returns>The pattern with every reference replaced.</returns>
-    /// <exception cref="LintConfigurationException">Thrown when a referenced variable is undefined or empty.</exception>
-    internal static string ExpandEnvironmentVariables(string pattern)
+    /// <exception cref="LintConfigurationException">
+    ///     Thrown when a referenced variable is undefined or empty, or when <paramref name="refuse"/> is set and the
+    ///     pattern has a reference.
+    /// </exception>
+    internal static string ExpandEnvironmentVariables(string pattern, bool refuse = false)
     {
         return EnvironmentVariableRegex().Replace(pattern, match =>
         {
             var name = match.Groups[1].Value;
+            if (refuse)
+            {
+                throw new LintConfigurationException(
+                    $"Environment variable '{name}' in glossary path '{pattern}' is refused, because the file access is contained; write the path without '${{...}}'.");
+            }
+
             var value = Environment.GetEnvironmentVariable(name);
             if (string.IsNullOrEmpty(value))
             {
@@ -330,25 +352,32 @@ internal sealed partial class LintGlossary
     ///     Resolves configured patterns to a sorted, de-duplicated list of existing file paths.
     /// </summary>
     /// <param name="patterns">Configured paths or globs.</param>
-    /// <param name="configScope">Scope rooted at the configuration directory; relative patterns resolve against it.</param>
+    /// <param name="scope">The scope that enumerates and probes the files; a contained scope refuses a path outside its roots.</param>
+    /// <param name="configDirectory">The folder that relative patterns resolve against.</param>
     /// <param name="kind">Description used in error messages.</param>
     /// <returns>Full file paths.</returns>
-    private static List<string> ResolveFiles(IEnumerable<string> patterns, Scope configScope, string kind)
+    private static List<string> ResolveFiles(IEnumerable<string> patterns, Scope scope, string configDirectory, string kind)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
+
+        // A scope with another base than the configuration folder cannot anchor the relative paths, so the text
+        // is anchored here, before the scope judges it; with the same base nothing is rewritten.
+        var anchor = !Linter.IsSameFolder(configDirectory, scope.BaseDirectory);
         foreach (var configured in patterns)
         {
-            var pattern = ExpandEnvironmentVariables(configured);
+            var pattern = ExpandEnvironmentVariables(configured, scope.IsContained);
             string full;
             try
             {
-                if (GlobPattern.Parse(pattern).HasWildcard)
+                var hasWildcard = GlobPattern.Parse(pattern).HasWildcard;
+                var anchored = anchor ? FsPath.Resolve(configDirectory, pattern) : pattern;
+                if (hasWildcard)
                 {
-                    var matches = Linter.ResolvePatterns([pattern], configScope);
+                    var matches = Linter.ResolvePatterns([anchored], scope);
                     if (matches.Count == 0)
                     {
                         throw new LintConfigurationException(
-                            $"{kind} pattern '{pattern}' (base directory '{configScope.BaseDirectory}') matched no files.");
+                            $"{kind} pattern '{pattern}' (base directory '{configDirectory}') matched no files.");
                     }
 
                     foreach (var match in matches)
@@ -359,55 +388,74 @@ internal sealed partial class LintGlossary
                     continue;
                 }
 
-                full = configScope.Resolve(pattern);
+                full = anchor ? anchored : scope.Resolve(pattern);
             }
             catch (PathException ex)
             {
                 throw new LintConfigurationException($"{kind} path '{pattern}' is not valid: {ex.Message}", ex);
             }
 
-            var directory = Path.GetDirectoryName(full);
-            if (directory is not null && !Directory.Exists(directory))
-            {
-                throw new LintConfigurationException(
-                    $"{kind} '{full}' is unreachable (directory '{directory}' does not exist or cannot be accessed).",
-                    full,
-                    null,
-                    null,
-                    null);
-            }
-
             try
             {
-                // File.Exists hides access failures as false, so probe by opening the file.
-                using var probe = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                if (scope.FileExists(full))
+                {
+                    files.Add(full);
+                    continue;
+                }
+
+                var directory = Path.GetDirectoryName(full);
+                if (directory is not null && !scope.FolderExists(directory))
+                {
+                    throw new LintConfigurationException(
+                        $"{kind} '{full}' is unreachable (directory '{directory}' does not exist or cannot be accessed).",
+                        full,
+                        null,
+                        null,
+                        null);
+                }
+
+                throw new LintConfigurationException($"{kind} '{full}' was not found.", full, null, null, null);
             }
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            catch (Exception ex) when (ex is PathException or PathAccessException)
             {
-                throw new LintConfigurationException($"{kind} '{full}' was not found.", full, null, null, ex);
+                throw Refused(kind, pattern, full, ex);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 throw new LintConfigurationException($"{kind} '{full}' is unreachable: {ex.Message}", full, null, null, ex);
             }
-
-            files.Add(full);
         }
 
         return files.Order(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
+    ///     Builds the error for a glossary or deprecated-terms file that the scope refuses.
+    /// </summary>
+    /// <param name="kind">Description used in error messages.</param>
+    /// <param name="configured">The path as the configuration wrote it.</param>
+    /// <param name="full">The fully qualified path.</param>
+    /// <param name="failure">The FileScope exception.</param>
+    /// <returns>The configuration error.</returns>
+    private static LintConfigurationException Refused(string kind, string configured, string full, Exception failure) =>
+        new($"{kind} '{configured}' ('{full}') is refused: {failure.Message}", full, null, null, failure);
+
+    /// <summary>
     ///     Reads a glossary or deprecated-terms file as a term-to-value map.
     /// </summary>
     /// <param name="path">Full path of the file.</param>
+    /// <param name="scope">The scope that reads the file.</param>
     /// <returns>The raw map; empty for an empty or comment-only file.</returns>
-    private static Dictionary<string, object?> ReadMap(string path)
+    private static Dictionary<string, object?> ReadMap(string path, Scope scope)
     {
         string yaml;
         try
         {
-            yaml = File.ReadAllText(path);
+            yaml = scope.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is PathException or PathAccessException)
+        {
+            throw new LintConfigurationException($"File '{path}' is refused: {ex.Message}", path, null, null, ex);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

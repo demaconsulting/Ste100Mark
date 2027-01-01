@@ -30,6 +30,8 @@ Ste100Mark provides:
 
 - 🔎 **ASD-STE100 Linting**: Checks Markdown sentences against configurable STE100 style rules
 - 🗂️ **Configurable File Scope**: Selects files with globs (`*`, `**`, `?`, `[...]`, `!`), includes, and overrides
+- 🔒 **Confined File Access**: `--file-access within|block` and `--allow-root` keep the files that a configuration names
+  (dictionary, glossary, deprecated terms, includes) inside the folders that you allow
 - 📦 **Reusable Library**: Lints Markdown in process from your own .NET program with the same findings and
   reports as the tool ([DemaConsulting.Ste100Mark.Core][link-nuget-core])
 - 🧾 **Text and JSON Output**: Produces readable diagnostics or structured CI-friendly output
@@ -73,6 +75,10 @@ ste100mark docs/**/*.md --config .ste100mark.yaml --format json
 
 # Fail the run on warnings too
 ste100mark docs/**/*.md --strict
+
+# Refuse any file that the configuration names outside the folders that you allow
+ste100mark docs/**/*.md --file-access within
+ste100mark docs/**/*.md --allow-root docs --allow-root ../shared
 
 # Show the machine-readable rule catalog
 ste100mark --list-rules
@@ -175,7 +181,9 @@ return (int)outcome;
 
 The outcome of a program that lints in several calls is the combination of the results: `Failed` when any result failed,
 `NoFilesMatched` only when every result is `NoFilesMatched`, and `Success` otherwise. A problem in a configuration,
-dictionary, or glossary raises a `LintConfigurationException`. The package ships its API
+dictionary, or glossary raises a `LintConfigurationException`. To keep the linter from reading any file outside some
+folders, pass a contained FileScope `Scope` once in `LinterOptions.Scope`; every read, the configuration files
+included, then goes through it. The package ships its API
 reference, with examples for every public item, in `api/api.md`. The [Library chapter][link-guide-library] of the
 User Guide explains the configuration, file selection, cancellation, reports, help topics, exceptions, and thread
 safety. It also has the table of every rule code with its default severity and setting, the rule for the writing mode

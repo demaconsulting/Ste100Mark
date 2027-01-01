@@ -62,7 +62,7 @@
          only to a project with a direct reference. -->
     <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.1" />
     <!-- FileScope's FileScopeBannedApis analyzer option is intentionally not enabled, because this library uses System.IO widely. -->
-    <PackageReference Include="DemaConsulting.FileScope" Version="0.3.0" />
+    <PackageReference Include="DemaConsulting.FileScope" Version="0.4.0" />
     <PackageReference Include="DemaConsulting.PartOfSpeech" Version="0.1.1" />
     <PackageReference Include="SharpYaml" Version="3.19.1" />
   </ItemGroup>

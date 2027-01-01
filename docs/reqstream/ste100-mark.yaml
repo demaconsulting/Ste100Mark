@@ -309,6 +309,32 @@ sections:
         tests:
           - Ste100Mark_LintWithMissingConfigFile_ReturnsNonZeroWithErrorMessage
 
+      - id: Ste100Mark-System-LintFileAccess
+        title: >-
+          The tool shall open the files that the configuration names (the dictionary, the glossary and
+          deprecated-term files, and the include and exclude patterns) as `--file-access` and
+          `--allow-root` say, shall refuse a file outside the allowed roots with an error that names the
+          path, shall keep the paths that the user types on the command line trusted, and shall open
+          every file as before when neither option is given.
+        justification: |
+          A user or a CI job that lints a repository that it does not own must be able to keep a
+          configuration file from making the tool read any other file. The options are the shared
+          file-access options of the DEMA Consulting tools, so they mean the same everywhere, and the
+          default must not change the behavior that existing users depend on.
+        tags: [system]
+        children:
+          - Ste100Mark-Cli-FileAccess
+          - Ste100Mark-Context-FileAccessArgumentParsing
+          - Ste100Mark-Program-FileAccess
+          - Ste100Mark-Program-FileAccessHelp
+          - Ste100Mark-Validation-LintFileAccessSelfCheck
+          - Ste100MarkCore-System-ConfinedFileAccess
+        tests:
+          - Ste100Mark_LintWithFileAccessWithin_RefusesDictionaryOutsideRoots
+          - Ste100Mark_LintWithFileAccessFollow_KeepsEarlierBehavior
+          - Ste100Mark_LintWithLegacyFileAccessValue_ReturnsErrorNamingReplacement
+          - Ste100Mark_Help_ListsFileAccessOptions
+
       - id: Ste100Mark-System-LintOutputFormat
         title: >-
           The tool shall report lint diagnostics in human-readable text format by default and in

@@ -41,6 +41,15 @@ zero-matched file selection back into a success exit code instead of the distinc
 **ListRules**: `bool` — `true` when `--list-rules` was present in the argument list; requests
 that `Program.Run` dispatch to the rule-catalog JSON output path instead of the main lint flow.
 
+**FileAccess**: `FileAccessCommandLine` — the file-access options of the run, parsed by the shared
+FileScope helper of that name. `--file-access <follow|within|block>` sets the mode, and
+`--allow-root <folder or file>` adds an allowed root, can be repeated, and implies `within`. The helper
+decides the values, the case and white-space tolerance, the default (`follow`, with no root), the
+conflict of a root with `follow`, the legacy values, and every message, so the `Context` holds no copy of
+them. `FileAccess.Mode`, `FileAccess.Roots`, and `FileAccess.IsContained` are the parsed state, and
+`FileAccess.CreateContentScope` creates the scope that `Program` reads the files of the configuration
+through.
+
 **Format**: `OutputFormat` — selected output format from `--format`: `Text` (default), `Json` or
 `JsonDetailed`. `OutputFormat` and the `OutputFormatExtensions.IsJson` helper belong to the public
 API of the Ste100MarkCore library (see the `DiagnosticReporter` unit design). The helper is true for
@@ -74,7 +83,11 @@ takes precedence so a genuine reported error is never masked by the zero-files e
   if `--log` was supplied.
 
 Delegates to the private `ArgumentParser` helper to parse flags, then opens the log file by
-calling `OpenLogFile` if `--log` was present. `OpenLogFile` first calls
+calling `OpenLogFile` if `--log` was present. The parser offers an argument that is `--file-access` or
+`--allow-root` (`FileAccessCommandLine.IsOption`) to `FileAccess.Consume`, which reads the option
+and its value, which is the next argument whatever it looks like, and returns the index after it; the two
+option names are also in the list of known options, so `--log --file-access` reports a missing value of `--log`.
+`OpenLogFile` first calls
 `PathHelpers.CreateParentDirectory` so that a log file in a folder that does not exist yet can
 be written. Throws `ArgumentException` for unknown or
 malformed arguments; throws `InvalidOperationException` if the folder cannot be created or the
@@ -139,16 +152,18 @@ with a stderr line (mirrors `MarkFailure`).
 
 #### Error Handling
 
-`Create` throws `ArgumentException` for any unrecognized flag ("Unsupported argument '{arg}'")
-or missing required value ("{option} requires {description}"). A token that is one of the
-tool's own option names (an exact match against the parser's list of known options) is treated
-as a missing value, so `--log --silent` is an error rather than a log file named `--silent`;
-any other value, including one that starts with `-`, is accepted. The exception is created
-without a parameter name, so its message is exactly the text above with no
-`(Parameter 'args')` suffix. It throws `InvalidOperationException`
-("Failed to open log file '{path}': {detail}") when the folder of the `--log` file cannot be
-created or the file cannot be opened. Both
-exceptions propagate to `Program.Main`.
+`Create` throws `ArgumentException` for any unrecognized flag ("Unsupported argument '{arg}'") or missing required value
+("{option} requires {description}"). A `PathException` (a subclass of `ArgumentException`) from `FileAccess.Consume`
+reports a legacy, invalid, or missing value of the two file-access options with the message of the shared helper, for
+example "Option value 'roots' is not valid; --file-access takes follow, within, or block: write within instead of
+roots." A conflict of `--allow-root` with `--file-access follow`, and a root that does not exist, are not found while
+the arguments are parsed: the helper raises them when `Program` creates the content scope. A token that is one of the
+tool's own option names (an exact match against the parser's list of known options) is treated as a missing value, so
+`--log --silent` is an error rather than a log file named `--silent`; any other value, including one that starts with
+`-`, is accepted. The exception is created without a parameter name, so its message is exactly the text above with no
+`(Parameter 'args')` suffix. It throws `InvalidOperationException` ("Failed to open log file '{path}': {detail}") when
+the folder of the `--log` file cannot be created or the file cannot be opened. Both exceptions propagate to
+`Program.Main`.
 
 `WriteLine` and `WriteError` do not throw; they write to whichever output channels are
 available. `MarkFailure` and `MarkNoFilesMatched` only set a state flag and cannot throw.
@@ -166,6 +181,8 @@ silently ignored.
   inputs that `Program` reads to create the `LinterOptions`, and `WriteLine`, `WriteError`,
   `WriteNoFilesMatchedError`, `MarkFailure`, and `MarkNoFilesMatched` as the output and failure
   channels that `Program` writes to. The library never sees the `Context`.
+- **FileScope** (OTS) — `FileAccessCommandLine` parses the two file-access options and holds their state; see
+  *FileScope*.
 - **.NET BCL** — `Console`, `StreamWriter`, and `Path`.
 
 #### Callers

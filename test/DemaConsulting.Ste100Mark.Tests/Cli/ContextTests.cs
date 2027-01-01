@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Cli;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
@@ -999,5 +1000,135 @@ public class ContextTests
         {
             File.Delete(blockingFile);
         }
+    }
+
+    /// <summary>
+    ///     Test that without a file-access option the mode is follow, with no roots, and the scope is not contained.
+    /// </summary>
+    [Fact]
+    public void Context_Create_NoFileAccessOptions_FollowsByDefault()
+    {
+        // Act
+        using var context = Context.Create(["docs/*.md"]);
+
+        // Assert: the default of earlier versions
+        Assert.Equal(LinkMode.Follow, context.FileAccess.Mode);
+        Assert.Empty(context.FileAccess.Roots);
+        Assert.False(context.FileAccess.IsContained);
+    }
+
+    /// <summary>
+    ///     Test that --file-access sets the mode, ignoring case and surrounding white space, and takes a value that
+    ///     looks like a glob as the mode.
+    /// </summary>
+    /// <param name="value">The value as written.</param>
+    /// <param name="expected">The mode that it selects.</param>
+    [Theory]
+    [InlineData("follow", LinkMode.Follow)]
+    [InlineData("within", LinkMode.Within)]
+    [InlineData("block", LinkMode.Block)]
+    [InlineData("  WITHIN ", LinkMode.Within)]
+    [InlineData("Block", LinkMode.Block)]
+    public void Context_Create_FileAccessValue_SetsMode(string value, LinkMode expected)
+    {
+        // Act
+        using var context = Context.Create(["--file-access", value, "a.md"]);
+
+        // Assert: the mode is set and the glob after it is still a glob
+        Assert.Equal(expected, context.FileAccess.Mode);
+        Assert.Equal(["a.md"], context.Globs);
+    }
+
+    /// <summary>
+    ///     Test that --allow-root implies the within mode, records every root in order as written, and can be given
+    ///     more than once.
+    /// </summary>
+    [Fact]
+    public void Context_Create_AllowRoot_ImpliesWithinAndRecordsRoots()
+    {
+        // Act
+        using var context = Context.Create(["--allow-root", "docs", "--allow-root", "../shared", "a.md"]);
+
+        // Assert
+        Assert.Equal(LinkMode.Within, context.FileAccess.Mode);
+        Assert.True(context.FileAccess.IsContained);
+        Assert.Equal(["docs", "../shared"], context.FileAccess.Roots);
+        Assert.Equal(["a.md"], context.Globs);
+    }
+
+    /// <summary>
+    ///     Test that a legacy value of --file-access is refused with the shared message that names the replacement.
+    /// </summary>
+    /// <param name="value">The legacy value.</param>
+    /// <param name="message">The exact message of the shared helper.</param>
+    [Theory]
+    [InlineData("any", "Option value 'any' is not valid; --file-access takes follow, within, or block: write follow instead of any.")]
+    [InlineData("roots", "Option value 'roots' is not valid; --file-access takes follow, within, or block: write within instead of roots.")]
+    [InlineData("no-symlinks", "Option value 'no-symlinks' is not valid; --file-access takes follow, within, or block: write block instead of no-symlinks (block also keeps files inside the allowed roots).")]
+    [InlineData("roots,no-symlinks", "Option value 'roots,no-symlinks' is not valid; --file-access takes follow, within, or block: write block instead of roots,no-symlinks.")]
+    [InlineData("no-symlinks,roots", "Option value 'no-symlinks,roots' is not valid; --file-access takes follow, within, or block: write block instead of no-symlinks,roots.")]
+    public void Context_Create_FileAccessLegacyValue_ThrowsPathExceptionWithReplacement(string value, string message)
+    {
+        // Act
+        var exception = Assert.Throws<PathException>(() => Context.Create(["--file-access", value]));
+
+        // Assert: an argument error with the exact shared text, which Program prints after 'Error: '
+        Assert.IsAssignableFrom<ArgumentException>(exception);
+        Assert.Equal(message, exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that an invalid mode, a missing mode, and a missing root are refused with the shared messages.
+    /// </summary>
+    [Fact]
+    public void Context_Create_FileAccessInvalidOrMissingValue_ThrowsSharedMessages()
+    {
+        // Act
+        var invalid = Assert.Throws<PathException>(() => Context.Create(["--file-access", "bogus"]));
+        var missingMode = Assert.Throws<PathException>(() => Context.Create(["--file-access"]));
+        var missingRoot = Assert.Throws<PathException>(() => Context.Create(["a.md", "--allow-root"]));
+
+        // Assert
+        Assert.Equal("Option value 'bogus' is not valid; --file-access takes follow, within, or block.", invalid.Message);
+        Assert.Equal("Option value '--file-access' is not valid; it needs a mode: follow, within, or block.", missingMode.Message);
+        Assert.Equal("Option value '--allow-root' is not valid; it needs a folder or file.", missingRoot.Message);
+    }
+
+    /// <summary>
+    ///     Test that a file-access option in place of the --log value is reported as a missing log value, like any other
+    ///     option of the tool.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_FollowedByFileAccessOption_ReportsMissingLogValue()
+    {
+        // Act
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(["--log", "--file-access", "within"]));
+
+        // Assert
+        Assert.Equal("--log requires a filename argument", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that --allow-root with --file-access follow is a conflict that the shared helper reports when the scope is
+    ///     created, in either order, and that the last mode wins.
+    /// </summary>
+    [Fact]
+    public void Context_Create_AllowRootWithFollow_FailsWhenScopeCreated()
+    {
+        // Arrange: the conflict in both orders, and a last mode that resolves it
+        using var rootFirst = Context.Create(["--allow-root", ".", "--file-access", "follow"]);
+        using var modeFirst = Context.Create(["--file-access", "follow", "--allow-root", "."]);
+        using var resolved = Context.Create(["--allow-root", ".", "--file-access", "follow", "--file-access", "within"]);
+        var workingDirectory = Directory.GetCurrentDirectory();
+
+        // Act
+        var first = Assert.Throws<PathException>(() => rootFirst.FileAccess.CreateContentScope(workingDirectory, []));
+        var second = Assert.Throws<PathException>(() => modeFirst.FileAccess.CreateContentScope(workingDirectory, []));
+        using var scope = resolved.FileAccess.CreateContentScope(workingDirectory, []);
+
+        // Assert: the parse accepted both, the scope creation refuses the conflict, and the last mode wins
+        Assert.Equal("Option value '--allow-root' is not valid; it cannot be used with --file-access follow.", first.Message);
+        Assert.Equal(first.Message, second.Message);
+        Assert.True(scope.IsContained);
     }
 }

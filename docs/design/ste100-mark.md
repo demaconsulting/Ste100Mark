@@ -83,8 +83,11 @@ library itself never writes to the console or to the log file.
   positional Markdown glob arguments `[globs...]` plus
   `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`,
   `--result <file>` (legacy alias for `--results`), `--depth <n>`, `--log <file>`,
-  `--config <file>`, `--format <text|json|json-detailed>`, `--context-lines <n>`, `--strict`,
-  `--allow-empty`, and `--list-rules`. `--format json-detailed` writes the JSON report with the
+  `--config <file>`, `--file-access <follow|within|block>`, `--allow-root <folder or file>`,
+  `--format <text|json|json-detailed>`, `--context-lines <n>`, `--strict`,
+  `--allow-empty`, and `--list-rules`. `--file-access` and `--allow-root` are the file-access options
+  of the shared FileScope command-line contract: they decide how the files that the configuration names are
+  opened (see *File Access* below). `--format json-detailed` writes the JSON report with the
   evidence of each dictionary finding added. `--context-lines` sets the number of source lines
   shown before and after a finding in that evidence, from 0 to 10 (default 2), and is accepted
   only together with `--format json-detailed`; any other use is an argument error. Returns exit
@@ -184,6 +187,24 @@ the tool.
   Relative dictionary-file paths inside the configuration are resolved from the configuration
   file's directory.
 
+**File Access**: The options `--file-access` and `--allow-root` and the scope that they select.
+
+- *Type*: CLI options, parsed by the `FileAccessCommandLine` helper of FileScope.
+- *Role*: Consumer.
+- *Contract*: The mode is `follow` (the default, which reads any path and follows every link, as earlier
+  versions did), `within` (a file must be inside the allowed roots), or `block` (the same, and no link
+  is followed). `--allow-root` adds an allowed root, can be repeated, and implies `within`. Without a root, the
+  roots of a contained mode are the working directory and the folder of the `--config` file. The contained scope
+  confines the files that the configuration names: the dictionary, the glossary and deprecated-terms files, and the
+  `include` and `exclude` patterns. The paths that the user types stay trusted: the positional globs and the files
+  that they select, `--config` and the default `.ste100mark.yaml` of the working directory, `--log`, and
+  `--results`. A `${VAR}` reference in a glossary path is refused in a contained mode.
+- *Constraints*: A path outside the roots, a path through a link in the `block` mode, and a hard-linked file are
+  configuration errors that name the path, with exit code 1; the run never checks fewer files without saying so.
+  The legacy values `any`, `roots`, and `no-symlinks` are refused with an error that names the replacement, and
+  `--allow-root` cannot go with `--file-access follow`. A root on a network share and hard links are refused in the
+  contained modes; use `follow` for them. The messages are those of the shared helper.
+
 **Project Dictionary File**: Optional YAML vocabulary file referenced by
 `dictionary.file`.
 
@@ -209,6 +230,9 @@ the tool.
   HelpCards; the tool references only the `YamlException` type of
   SharpYaml, in `Program.IsExpectedError`, through the package reference that the library
   provides. See *Ste100MarkCore*.
+- **DemaConsulting.FileScope**: the tool uses it directly, with an explicit package reference, for the
+  trusted scope of the command line, the content scope that the file-access options select, and the shared
+  help lines and messages of those options (`FileAccessCommandLine`). See *FileScope*.
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
   accumulating self-validation results, and `TrxSerializer` and `JUnitSerializer`
   (`DemaConsulting.TestResults.IO`) for writing results files. See *TestResults*.
@@ -240,15 +264,15 @@ N/A - not a safety-classified software item.
        then return.
      - `--validate` flag → `Validation.Run(context)`.
      - No action flag → `RunToolLogic(context)`.
-5. `RunToolLogic` creates a `LinterOptions` from the options of the `Context`, then a `Linter` with
-   `Linter.FromConfigFile` for `--config` or `Linter.FromDirectory` for the current folder. The
-   `Linter` (in Ste100MarkCore) loads `LintConfig`, loads the merged dictionary, resolves the
-   Markdown file set, extracts prose segments, and evaluates structural and dictionary rules.
-   `RunToolLogic` calls `LintFiles` when globs were given and `LintConfiguredFiles` otherwise,
-   writes `DiagnosticReporter.Format` of the `LintResult` as the only report text, and maps
-   `LintResult.Outcome` to the exit code and, in text mode, to the closing error line. A
-   `LintConfigurationException` is an expected error: it is written through `Context.WriteError`
-   and causes exit code 1.
+5. `RunToolLogic` creates the trusted scope of the command line and, from the file-access options, the content scope,
+   loads the configuration through the trusted scope, creates a `LinterOptions` from the options of the `Context` with
+   the content scope, and then a `Linter`. The `Linter` (in Ste100MarkCore) loads the merged dictionary through the
+   content scope, resolves the Markdown file set, extracts prose segments, and evaluates structural and dictionary
+   rules. `RunToolLogic` calls `LintFiles` with the trusted scope when globs were given and `LintConfiguredFiles`
+   otherwise, writes `DiagnosticReporter.Format` of the `LintResult` as the only report text, and maps
+   `LintResult.Outcome` to the exit code and, in text mode, to the closing error line. A `LintConfigurationException`,
+   which includes a file that the content scope refuses, is an expected error: it is written through
+   `Context.WriteError` and causes exit code 1.
 6. `Validation.Run` or `RunToolLogic` drives `Context.ExitCode` by calling `WriteError`,
    `WriteNoFilesMatchedError`, `MarkFailure`, or `MarkNoFilesMatched` when a failure condition is
    detected.
@@ -278,3 +302,5 @@ N/A - not a safety-classified software item.
 - File selection semantics: include, exclude, and override pattern matching uses the glob syntax
   of FileScope, relative to the current working directory or configuration directory, as
   applicable; the tool passes the glob arguments to the library unchanged.
+- File access: the paths that the user types are read through a trusted scope, and the files that the
+  configuration names through the content scope of the file-access options, which is trusted by default.

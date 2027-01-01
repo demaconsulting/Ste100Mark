@@ -243,3 +243,21 @@ every card is run against the built tool in a
 scratch folder that holds the example Markdown files; each run gives the exit code and output
 fragment that its card states, and at least one command example exists. This scenario is tested by
 `Ste100Mark_HelpExamples_AllCommandExamples_GiveStatedResults`.
+
+**Ste100Mark_LintWithFileAccessWithin_RefusesDictionaryOutsideRoots**: The published tool is run in a working folder
+whose configuration names a dictionary in a sibling folder, with `clean.md --file-access within`; the exit code is 1,
+and the combined output names the dictionary and says that it is outside the allowed roots. This scenario is tested by
+`Ste100Mark_LintWithFileAccessWithin_RefusesDictionaryOutsideRoots`.
+
+**Ste100Mark_LintWithFileAccessFollow_KeepsEarlierBehavior**: The same project is run without an option, with
+`--file-access follow`, and with `--allow-root .` and `--allow-root ../outside`; each run reads the dictionary outside
+the working folder and exits with 0. This scenario is tested by
+`Ste100Mark_LintWithFileAccessFollow_KeepsEarlierBehavior`.
+
+**Ste100Mark_LintWithLegacyFileAccessValue_ReturnsErrorNamingReplacement**: The published tool is run with
+`--file-access no-symlinks`; the exit code is 1 and the output is exactly the error line of the shared helper that says
+to write `block`. This scenario is tested by `Ste100Mark_LintWithLegacyFileAccessValue_ReturnsErrorNamingReplacement`.
+
+**Ste100Mark_Help_ListsFileAccessOptions**: The published tool is run with `--help`; the usage lists
+`--file-access <mode>` and `--allow-root <folder or file>` with the words of the shared help lines. This scenario is
+tested by `Ste100Mark_Help_ListsFileAccessOptions`.

@@ -59,11 +59,15 @@ The default tool path runs the Markdown linter:
 
 ```bash
 ste100mark [globs...] [--config <file>] [--format text|json|json-detailed] [--strict]
+           [--file-access follow|within|block] [--allow-root <folder or file>]
 ```
 
 When no positional globs are supplied, Ste100Mark uses `include` and `exclude` patterns from
 the resolved configuration file. If no configuration file is present, the tool falls back to
-`**/*.md` in the current working directory.
+`**/*.md` in the current working directory. The `include` and `exclude` patterns are relative to the folder of the
+configuration file, so with `--config ../shared/ste100mark.yaml` the pattern `docs/*.md` selects the files of
+`../shared/docs`; for the default `.ste100mark.yaml` that folder is the current working directory. The paths in the
+report, and the `glob` of a profile, are relative to the current working directory.
 
 ## Lint Markdown Files
 
@@ -168,6 +172,8 @@ matched, so nothing changed there. These changes can affect an existing configur
   drive.
 - An absolute pattern is matched as written. It no longer matches the same folder under a different
   spelling, such as a symbolic link to the working directory.
+- A path with a name that is not valid, or a name that is longer than 255 characters, is an error that
+  names the path. It used to be read as it was written.
 - A profile `glob` is checked when the configuration loads. An empty, malformed, or absolute glob
   is an error.
 - A `glob` in a profile can start with `../`, and a double separator (`docs//x.md`) is accepted.
@@ -333,9 +339,11 @@ dictionary:
 
 Configuration fields:
 
-- `include` - file-selection globs used when no positional globs are supplied; see "File Selection
+- `include` - file-selection globs used when no positional globs are supplied, relative to the folder of the
+  configuration file; see "File Selection
   and Glob Syntax" above
-- `exclude` - exclusions applied after `include`; an entry always wins over every `include` entry,
+- `exclude` - exclusions applied after `include`, relative to the folder of the configuration file; an entry
+  always wins over every `include` entry,
   and must not start with `!`
 - `default-mode` - `descriptive` or `procedure`
 - `profiles` - glob-scoped mode/rules/dictionary tuning; see "Profiles" below
@@ -369,6 +377,44 @@ YAML 1.2 with the Core schema, and no relaxed input is accepted. These rules app
 - An error gives the reason, then the line and the column, counted from 1, for example `(line 3, column 5)`. A value of
   the wrong type also gives the YAML line that holds it.
 - A control character (for example U+0001) is an error, and a tab cannot indent a line.
+
+## Confining the Files That the Configuration Names
+
+A configuration file names other files: the dictionary file, the glossary and deprecated-terms files, and the
+`include` and `exclude` patterns. When you lint a repository that you do not own, or run the tool in a CI job for
+other people's pull requests, you can keep the configuration from making the tool read any other file. The tool
+has two options for this, and their values, defaults, and messages are the shared file-access options of the DEMA
+Consulting tools (the file-access contract in `docs/user_guide/cli-contract.md` of the FileScope package):
+
+- `--file-access follow|within|block` - `follow` (the default) opens any path and follows every link, as earlier
+  versions did. `within` refuses a path outside the allowed roots. `block` does the same and also refuses a path
+  that goes through a symbolic link or a junction.
+- `--allow-root <folder or file>` - adds an allowed root. You can repeat it. It implies `within`, and it cannot go with
+  `--file-access follow`.
+
+```bash
+ste100mark --file-access within
+ste100mark docs/**/*.md --allow-root docs --allow-root ../shared
+```
+
+The roots of a contained mode are the current folder and the folder of the `--config` file, unless you give
+`--allow-root`, which replaces them. A file that is outside the roots is a configuration error that names the path,
+and the exit code is `1`; the tool never checks fewer files without saying so. The same happens for a path that goes
+through a link to a folder outside the roots, for a file that is a hard link (its content can belong to a file
+outside the roots), and for a `${VAR}` reference in a glossary or deprecated-terms path, because the environment is
+not part of the configuration that a reviewer read. A root on a network share and hard links are refused in the
+contained modes; use `--file-access follow` for them.
+
+```text
+Dictionary file '../shared/dictionary.yaml' ('/work/shared/dictionary.yaml') is refused: Path '/work/shared/dictionary.yaml' is outside the allowed roots; add a folder that contains it to the allowed roots.
+```
+
+The paths that you type on the command line stay trusted. The positional globs and the files that they select, the
+`--config` file (and the default `.ste100mark.yaml` of the current folder), `--log`, and `--results` are not confined,
+because you chose them. Only the files that a configuration file names are confined.
+
+The old values of `--file-access` (`any`, `roots`, `no-symlinks`) are errors that name the value to write instead, for
+example `write within instead of roots`.
 
 ## Profiles
 
@@ -832,9 +878,10 @@ Example validation report:
 ✓ Ste100Mark_LintCleanFileNoDiagnostics - Passed
 ✓ Ste100Mark_LintViolationFileDetectsIssues - Passed
 ✓ Ste100Mark_LintJsonOutputIsValidJson - Passed
+✓ Ste100Mark_LintFileAccessRefusesOutsideRoot - Passed
 
-Total Tests: 5
-Passed: 5
+Total Tests: 6
+Passed: 6
 Failed: 0
 ```
 
@@ -849,6 +896,8 @@ Each test proves specific functionality works correctly:
 - **`Ste100Mark_LintViolationFileDetectsIssues`** - linting a file with deliberate
   violations detects each expected rule code and returns a non-zero exit code.
 - **`Ste100Mark_LintJsonOutputIsValidJson`** - `--format json` output parses as valid JSON.
+- **`Ste100Mark_LintFileAccessRefusesOutsideRoot`** - `--file-access within` refuses a dictionary
+  that the configuration names outside the allowed roots, with exit code 1, and names the file.
 
 ## Silent Mode
 
@@ -920,11 +969,17 @@ The following command-line options are supported:
 | `--depth <#>` | Set heading depth for markdown output (default: 1) |
 | `--log <file>` | Write output to log file |
 | `--config <file>` | Path to lint configuration file (default lookup: `.ste100mark.yaml`) |
+| `--file-access <mode>` | How configuration-named files are opened: `follow` (default), `within`, or `block` |
+| `--allow-root <folder or file>` | A folder or file that those files may be in (repeatable; implies `within`) |
 | `--format <text\|json\|json-detailed>` | Diagnostic output format for linting (default: `text`) |
 | `--context-lines <#>` | Context lines for `json-detailed` (0-10, default: 2; only with `json-detailed`) |
 | `--strict` | Promote warn-severity lint findings to a failing exit code |
 | `--allow-empty` | Treat a file selection that matches zero files as success (default: exit code 2) |
 | `--list-rules` | Display the rule catalog as a JSON array and exit |
+
+The configuration-named files are the dictionary, the glossary and deprecated-terms files, and the `include` and
+`exclude` patterns. The globs that you type on the command line stay trusted, as do `--config`, `--log`, and
+`--results`.
 
 # Examples
 
@@ -956,6 +1011,13 @@ ste100mark --validate --results validation-results.trx
 
 ```bash
 ste100mark --silent --log tool-output.log
+```
+
+## Example 6: Confine the Files That the Configuration Names
+
+```bash
+ste100mark docs/**/*.md --file-access within
+ste100mark docs/**/*.md --allow-root docs --allow-root ../shared
 ```
 
 ## References

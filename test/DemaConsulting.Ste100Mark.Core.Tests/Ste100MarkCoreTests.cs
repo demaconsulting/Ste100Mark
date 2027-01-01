@@ -730,6 +730,39 @@ public sealed class Ste100MarkCoreTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a host can confine the whole run with one scope in the options: the configuration, the
+    ///     dictionary, and the documents inside the roots are read, and a dictionary that the configuration names
+    ///     outside the roots is refused with an error that names the path; the default access is unchanged.
+    /// </summary>
+    [Fact]
+    public void Ste100MarkCore_ConfinedLinter_OptionsScope_ReadsInsideAndRefusesDictionaryOutside()
+    {
+        // Arrange: a project folder with a configuration, a dictionary, and a document, and a dictionary outside it
+        WriteFile("project/.ste100mark.yaml", "dictionary:\n  use-embedded: false\n  file: dict.yaml\n");
+        WriteFile("project/dict.yaml", "perform:\n  - pos: verb\n    alternatives: [carry out]\n");
+        WriteFile("project/docs/a.md", "# A\n\nWe perform the check.\n");
+        WriteFile("shared/dict.yaml", "perform:\n  - pos: verb\n    alternatives: [carry out]\n");
+        WriteFile("project/escape/.ste100mark.yaml", "dictionary:\n  use-embedded: false\n  file: ../../shared/dict.yaml\n");
+        var project = Path.Combine(_tempDirectory.FullName, "project");
+        var escape = Path.Combine(project, "escape");
+        using var scope = Scope.Contained(project, [project]);
+        var options = new LinterOptions { Scope = scope };
+
+        // Act: lint inside the roots, try the configuration that names a file outside them, and lint with the default access
+        var linter = Linter.FromDirectory(project, options);
+        var result = linter.LintFiles(["docs/*.md"], cancellationToken: TestContext.Current.CancellationToken);
+        var refused = Assert.Throws<LintConfigurationException>(() => Linter.FromDirectory(escape, options));
+        var unconfined = Linter.FromDirectory(escape);
+
+        // Assert: the finding came from the dictionary inside the roots; the outside file was refused by name, and
+        // the linter without a scope read it
+        Assert.Equal(RuleCodes.Dictionary, Assert.Single(result.Diagnostics).RuleCode);
+        Assert.Contains("refused", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("../../shared/dict.yaml", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(unconfined.Lint("We perform the check.").Diagnostics, d => d.RuleCode == RuleCodes.Dictionary);
+    }
+
+    /// <summary>
     ///     Test that the configuration built in code, the YAML text, and the YAML file give the same
     ///     diagnostics for the same settings.
     /// </summary>

@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Text.Json;
+using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Cli;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
@@ -585,6 +586,473 @@ public class ProgramTests
         // Assert: the library and the tool agree
         Assert.Equal(expected, outcome);
         Assert.Equal((int)outcome, context.ExitCode);
+    }
+
+    /// <summary>
+    ///     Test that Main prints a legacy value of --file-access as exactly one 'Error:' line that names the replacement,
+    ///     and returns exit code 1, before any input is read.
+    /// </summary>
+    [Fact]
+    public void Program_Main_LegacyFileAccessValue_PrintsErrorAndReturnsOne()
+    {
+        // Act: invoke Main with the legacy value 'roots'
+        var (exitCode, output, error) = RunMain("--file-access", "roots");
+
+        // Assert: the exact catalog message after 'Error: ', on the error stream only
+        Assert.Equal(1, exitCode);
+        Assert.Equal(
+            "Error: Option value 'roots' is not valid; --file-access takes follow, within, or block: write within instead of roots.",
+            error.Trim());
+        Assert.DoesNotContain("Ste100Mark version", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the help text lists the two shared help lines of the file-access options, word for word.
+    /// </summary>
+    [Fact]
+    public void Program_Run_Help_ListsFileAccessHelpLines()
+    {
+        // Act
+        var output = RunTool("--help");
+
+        // Assert: each shared line is there, with its usage and its description on one line
+        foreach (var (usage, description) in FileAccessCommandLine.HelpLines)
+        {
+            Assert.Contains(output.ReplaceLineEndings("\n").Split('\n'), line =>
+                line.TrimStart().StartsWith(usage, StringComparison.Ordinal) &&
+                line.EndsWith(description, StringComparison.Ordinal));
+        }
+
+        Assert.Contains("--file-access", output, StringComparison.Ordinal);
+        Assert.Contains("--allow-root", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a root that does not exist is reported with the shared message, exit code 1, and no lint run.
+    /// </summary>
+    [Fact]
+    public void Program_Main_AllowRootMissing_ReportsErrorAndReturnsOne()
+    {
+        // Arrange
+        using var fixture = new ConfinedFixture();
+        fixture.Write("work/clean.md", CleanDocument);
+
+        // Act
+        var (exitCode, output, error) = RunMain("clean.md", "--allow-root", "missing-root");
+
+        // Assert: one 'Error:' line from the shared helper, and nothing was linted
+        Assert.Equal(1, exitCode);
+        Assert.StartsWith("Error: Path ", error, StringComparison.Ordinal);
+        Assert.Contains("missing-root", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Checked", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that --allow-root with --file-access follow is reported with the shared message, exit code 1.
+    /// </summary>
+    [Fact]
+    public void Program_Main_AllowRootWithFollow_ReportsConflictAndReturnsOne()
+    {
+        // Arrange
+        using var fixture = new ConfinedFixture();
+        fixture.Write("work/clean.md", CleanDocument);
+
+        // Act
+        var (exitCode, _, error) = RunMain("clean.md", "--allow-root", ".", "--file-access", "follow");
+
+        // Assert
+        Assert.Equal(1, exitCode);
+        Assert.Equal(
+            "Error: Option value '--allow-root' is not valid; it cannot be used with --file-access follow.",
+            error.Trim());
+    }
+
+    /// <summary>
+    ///     Test that a contained mode refuses a dictionary, glossary, deprecated-terms file, or include pattern that
+    ///     the configuration names outside the roots, naming the path, and that the default mode still reads them.
+    /// </summary>
+    /// <param name="kind">What the configuration names: dictionary, glossary, deprecated, or include.</param>
+    /// <param name="mode">The file-access mode.</param>
+    [Theory]
+    [InlineData("dictionary", "within")]
+    [InlineData("dictionary", "block")]
+    [InlineData("glossary", "within")]
+    [InlineData("deprecated", "within")]
+    [InlineData("include", "within")]
+    [InlineData("include", "block")]
+    public void Program_Main_ContainedModeConfigNamesFileOutside_ReportsRefusalNamingPath(string kind, string mode)
+    {
+        // Arrange: a working folder whose configuration names a file in the sibling folder
+        using var fixture = new ConfinedFixture();
+        fixture.WriteConfig(kind, "../outside/x.yaml", "../outside/*.md");
+        string[] positional = kind == "include" ? [] : ["clean.md"];
+
+        // Act: run confined, and run with the default mode
+        var (confinedExit, confinedOut, confinedError) = RunMain([.. positional, "--file-access", mode]);
+        var (followExit, _, followError) = RunMain(positional);
+
+        // Assert: confined, a refusal that names the path and exit code 1 (not the no-files code); default, success
+        Assert.Equal(1, confinedExit);
+        var text = confinedOut + confinedError;
+        Assert.Contains("outside", text, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, followError.Trim());
+        Assert.Equal(0, followExit);
+    }
+
+    /// <summary>
+    ///     Test that --allow-root names the folder that the configuration may use, so a dictionary inside it is read,
+    ///     and that the roots replace the default roots.
+    /// </summary>
+    [Fact]
+    public void Program_Main_WithinAllowRootCoversDictionary_Succeeds()
+    {
+        // Arrange: a dictionary in the sibling folder, named by the configuration
+        using var fixture = new ConfinedFixture();
+        fixture.WriteConfig("dictionary", "../outside/x.yaml", "");
+
+        // Act: allow the working folder and the sibling folder, and then only the working folder
+        var (allowedExit, _, allowedError) = RunMain("clean.md", "--allow-root", ".", "--allow-root", "../outside");
+        var (narrowExit, narrowOut, narrowError) = RunMain("clean.md", "--allow-root", ".");
+
+        // Assert: read with both roots, refused with one
+        Assert.Equal(string.Empty, allowedError.Trim());
+        Assert.Equal(0, allowedExit);
+        Assert.Equal(1, narrowExit);
+        Assert.Contains("outside", narrowOut + narrowError, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the documents named on the command line stay trusted: a glob outside the roots is linted in a
+    ///     contained mode.
+    /// </summary>
+    [Fact]
+    public void Program_Main_WithinHostGlobOutsideRoots_StillLints()
+    {
+        // Arrange: a clean document in the sibling folder, named by an absolute glob
+        using var fixture = new ConfinedFixture();
+        var document = fixture.Write("outside/doc.md", CleanDocument);
+
+        // Act
+        var (exitCode, output, _) = RunMain(document, "--file-access", "within");
+
+        // Assert: the file outside the roots was checked
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Checked 1 file(s)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the default configuration file of the working folder is a command-line path: it is loaded even
+    ///     when the only allowed root is another folder, and the files that it names are confined to that root.
+    /// </summary>
+    [Fact]
+    public void Program_Main_AllowRootOnlyDocs_DefaultConfigInWorkingFolderStillLoads()
+    {
+        // Arrange: a configuration in the working folder that selects the files of 'docs'
+        using var fixture = new ConfinedFixture();
+        fixture.Write("work/.ste100mark.yaml", "include: ['docs/*.md']\n");
+        fixture.Write("work/docs/a.md", CleanDocument);
+        fixture.Write("work/other/b.md", CleanDocument);
+
+        // Act
+        var (exitCode, output, error) = RunMain("--allow-root", "docs");
+
+        // Assert: the configuration was read although its folder is not a root, and it selected the file inside
+        Assert.Equal(string.Empty, error.Trim());
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Checked 1 file(s)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a configuration file named with --config is a command-line path, wherever it is, and that its
+    ///     folder is a default root for the files that it names.
+    /// </summary>
+    [Fact]
+    public void Program_Main_WithinConfigArgumentOutsideWorkingFolder_LoadsAndDefaultRootIsConfigFolder()
+    {
+        // Arrange: a configuration and its dictionary in a folder beside the working folder
+        using var fixture = new ConfinedFixture();
+        fixture.Write("work/clean.md", CleanDocument);
+        fixture.Write("outside/cfg.yaml", "dictionary:\n  file: x.yaml\n");
+        fixture.Write("outside/x.yaml", DictionaryFile);
+
+        // Act
+        var (exitCode, output, error) = RunMain("clean.md", "--config", "../outside/cfg.yaml", "--file-access", "within");
+
+        // Assert: the configuration and the dictionary in its folder were read
+        Assert.Equal(string.Empty, error.Trim());
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Checked 1 file(s)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the include patterns of a configuration that is named with --config are relative to the folder of
+    ///     that configuration and not to the working folder, in the default and the contained modes.
+    /// </summary>
+    /// <param name="mode">The file-access mode: follow, within, or block.</param>
+    [Theory]
+    [InlineData("follow")]
+    [InlineData("within")]
+    [InlineData("block")]
+    public void Program_Main_ConfigArgumentInOtherFolder_IncludePatternsRelativeToConfigFolder(string mode)
+    {
+        // Arrange: a configuration beside the working folder that selects the documents of its own 'docs' folder,
+        // while the working folder has a 'docs' folder of its own with a document that must not be selected
+        using var fixture = new ConfinedFixture();
+        fixture.Write("outside/cfg.yaml", "include: ['docs/*.md']\nexclude: ['docs/skip.md']\n");
+        fixture.Write("outside/docs/a.md", CleanDocument);
+        fixture.Write("outside/docs/skip.md", "# Title\n\nOpen the panel; then close it.\n");
+        fixture.Write("work/docs/other.md", "# Title\n\nOpen the panel; then close it.\n");
+
+        // Act
+        var (exitCode, output, error) = RunMain("--config", "../outside/cfg.yaml", "--file-access", mode);
+
+        // Assert: only the document of the configuration folder was checked, and it passed
+        Assert.Equal(string.Empty, error.Trim());
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Checked 1 file(s)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the include patterns of a configuration in another folder are still refused outside the roots:
+    ///     the folder of the configuration is a root, and another folder is not.
+    /// </summary>
+    [Fact]
+    public void Program_Main_ConfigArgumentInOtherFolder_IncludeOutsideRootsStillRefused()
+    {
+        // Arrange: a configuration that selects a document of a third folder, which is not a root
+        using var fixture = new ConfinedFixture();
+        fixture.Write("outside/cfg.yaml", "include: ['../third/*.md']\n");
+        fixture.Write("third/doc.md", CleanDocument);
+
+        // Act: confined, and with the default mode
+        var (withinExit, withinOut, withinError) = RunMain("--config", "../outside/cfg.yaml", "--file-access", "within");
+        var (followExit, followOut, _) = RunMain("--config", "../outside/cfg.yaml");
+
+        // Assert: refused and named when confined, read by default
+        Assert.Equal(1, withinExit);
+        Assert.Contains("third", withinOut + withinError, StringComparison.Ordinal);
+        Assert.Equal(0, followExit);
+        Assert.Contains("Checked 1 file(s)", followOut, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a contained mode refuses a dictionary, glossary, or deprecated-terms file that the configuration
+    ///     names by an absolute path outside the roots, naming the path, and that the default mode still reads it.
+    /// </summary>
+    /// <param name="kind">What the configuration names: dictionary, glossary, or deprecated.</param>
+    /// <param name="mode">The file-access mode.</param>
+    [Theory]
+    [InlineData("dictionary", "within")]
+    [InlineData("dictionary", "block")]
+    [InlineData("glossary", "within")]
+    [InlineData("glossary", "block")]
+    [InlineData("deprecated", "within")]
+    [InlineData("deprecated", "block")]
+    public void Program_Main_ContainedModeConfigNamesAbsolutePathOutside_ReportsRefusalNamingPath(string kind, string mode)
+    {
+        // Arrange: a configuration of the working folder that names the file of the sibling folder by its full path
+        using var fixture = new ConfinedFixture();
+        var absolute = System.IO.Path.Combine(fixture.Scratch.Path, "outside", "x.yaml");
+        fixture.WriteConfig(kind, absolute, string.Empty);
+
+        // Act: run confined, and run with the default mode
+        var (confinedExit, confinedOut, confinedError) = RunMain("clean.md", "--file-access", mode);
+        var (followExit, _, followError) = RunMain("clean.md");
+
+        // Assert: confined, a refusal that names the path and exit code 1; default, success
+        Assert.Equal(1, confinedExit);
+        Assert.Contains(absolute, confinedOut + confinedError, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, followError.Trim());
+        Assert.Equal(0, followExit);
+    }
+
+    /// <summary>
+    ///     Test that a link and a hard link that lead outside the roots are refused in the contained modes.
+    /// </summary>
+    /// <param name="hardLink">Whether the file is a hard link instead of a file below a link to a folder.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Program_Main_BlockDictionaryThroughLink_Refused(bool hardLink)
+    {
+        // Arrange: a dictionary outside the working folder, reached through a link or a hard link inside it
+        using var fixture = new ConfinedFixture();
+        fixture.Write("work/clean.md", CleanDocument);
+        fixture.Write("outside/x.yaml", DictionaryFile);
+        var folderLink = OperatingSystem.IsWindows() ? LinkKind.Junction : LinkKind.SymbolicLinkFolder;
+        var kind = hardLink ? LinkKind.HardLink : folderLink;
+        Assert.SkipUnless(fixture.Scratch.CanCreateLink(kind, out var reason), reason);
+        var created = hardLink
+            ? fixture.Scratch.TryCreateLink(kind, "work/hard.yaml", "outside/x.yaml", out _, out var failure)
+            : fixture.Scratch.TryCreateLink(kind, "work/lnk", "outside", out _, out failure);
+        Assert.SkipUnless(created, failure);
+        var path = hardLink ? "hard.yaml" : "lnk/x.yaml";
+        fixture.Write("work/.ste100mark.yaml", $"dictionary:\n  file: {path}\n");
+
+        // Act
+        var (blockExit, blockOut, blockError) = RunMain("clean.md", "--file-access", "block");
+        var (followExit, _, _) = RunMain("clean.md");
+
+        // Assert: refused and named in the contained mode, read by default
+        Assert.Equal(1, blockExit);
+        Assert.Contains(path, blockOut + blockError, StringComparison.Ordinal);
+        Assert.Equal(0, followExit);
+    }
+
+    /// <summary>
+    ///     Test that a <c>${VAR}</c> reference in a glossary path is refused in a contained mode, naming the variable.
+    /// </summary>
+    [Fact]
+    public void Program_Main_WithinEnvironmentVariableInGlossaryPath_Refused()
+    {
+        // Arrange: a glossary inside the working folder, named through an environment variable
+        const string variable = "STE100MARK_PROGRAM_TEST_DIR";
+        using var fixture = new ConfinedFixture();
+        fixture.Write("work/clean.md", CleanDocument);
+        fixture.Write("work/terms/terms.yaml", "Zorbix: A made-up term.\n");
+        fixture.Write("work/.ste100mark.yaml", "dictionary:\n  glossary-file: '${" + variable + "}/terms.yaml'\n");
+        var original = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, Path.Combine(fixture.Scratch.Path, "work", "terms"));
+        try
+        {
+            // Act
+            var (withinExit, withinOut, withinError) = RunMain("clean.md", "--file-access", "within");
+            var (followExit, _, _) = RunMain("clean.md");
+
+            // Assert: refused naming the variable in a contained mode, expanded by default
+            Assert.Equal(1, withinExit);
+            Assert.Contains(variable, withinOut + withinError, StringComparison.Ordinal);
+            Assert.Equal(0, followExit);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, original);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a refused include glob is an error and not an empty selection, so the exit code is 1 and not 2.
+    /// </summary>
+    [Fact]
+    public void Program_Main_RefusedGlob_DoesNotShrinkSelectionSilently()
+    {
+        // Arrange: an include pattern outside the roots, in a tree with a file inside the roots
+        using var fixture = new ConfinedFixture();
+        fixture.Write("work/inside.md", CleanDocument);
+        fixture.Write("outside/doc.md", CleanDocument);
+        fixture.Write("work/.ste100mark.yaml", "include: ['*.md', '../outside/*.md']\n");
+
+        // Act
+        var (exitCode, output, error) = RunMain("--file-access", "within");
+
+        // Assert: the whole run failed with the refusal, and the file inside was not reported as the whole selection
+        Assert.Equal(1, exitCode);
+        Assert.NotEqual(Context.NoFilesMatchedExitCode, exitCode);
+        Assert.Contains("outside", output + error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Checked 1 file(s)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Runs Main with the given arguments and returns the exit code and what it wrote to each stream.
+    /// </summary>
+    /// <param name="args">Command-line arguments.</param>
+    /// <returns>The exit code, the standard output, and the standard error.</returns>
+    private static (int ExitCode, string Output, string Error) RunMain(params string[] args)
+    {
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        try
+        {
+            using var outWriter = new StringWriter();
+            using var errWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            Console.SetError(errWriter);
+            var exitCode = Program.Main(args);
+            return (exitCode, outWriter.ToString(), errWriter.ToString());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
+    ///     A clean document.
+    /// </summary>
+    private const string CleanDocument = "# Title\n\nOpen the panel.\n";
+
+    /// <summary>
+    ///     A valid dictionary file.
+    /// </summary>
+    private const string DictionaryFile = "froobnicate:\n  - pos: verb\n    alternatives: [configure]\n";
+
+    /// <summary>
+    ///     A scratch folder with a working folder <c>work</c> (the current directory while the fixture exists) and a
+    ///     sibling folder <c>outside</c>.
+    /// </summary>
+    private sealed class ConfinedFixture : IDisposable
+    {
+        private readonly string _originalDirectory = Directory.GetCurrentDirectory();
+
+        /// <summary>
+        ///     Creates the folders and makes <c>work</c> the current directory.
+        /// </summary>
+        public ConfinedFixture()
+        {
+            Scratch = ScratchDirectory.Create("ste100mark-confined-program-");
+            Scratch.CreateFolder("work");
+            Scratch.CreateFolder("outside");
+            Directory.SetCurrentDirectory(System.IO.Path.Combine(Scratch.Path, "work"));
+        }
+
+        /// <summary>
+        ///     Gets the scratch folder.
+        /// </summary>
+        public ScratchDirectory Scratch { get; }
+
+        /// <summary>
+        ///     Writes a file below the scratch folder and returns its full path.
+        /// </summary>
+        /// <param name="relative">The path below the scratch folder.</param>
+        /// <param name="content">The text.</param>
+        /// <returns>The full path.</returns>
+        public string Write(string relative, string content) => Scratch.WriteText(relative, content);
+
+        /// <summary>
+        ///     Writes the files of a scenario in which the configuration of the working folder names a file outside it:
+        ///     a clean document, the named file, and <c>.ste100mark.yaml</c>.
+        /// </summary>
+        /// <param name="kind">What the configuration names: dictionary, glossary, deprecated, or include.</param>
+        /// <param name="file">The path that the configuration names for the three kinds of vocabulary file.</param>
+        /// <param name="include">The include pattern that the configuration names for the kind include.</param>
+        public void WriteConfig(string kind, string file, string include)
+        {
+            Write("work/clean.md", CleanDocument);
+            Write("outside/x.yaml", kind switch
+            {
+                "glossary" => "Zorbix: A made-up term.\n",
+                "deprecated" => "old thing:\n  use: new thing\n",
+                _ => DictionaryFile
+            });
+            Write("outside/doc.md", CleanDocument);
+            Write("work/.ste100mark.yaml", kind switch
+            {
+                "dictionary" => $"dictionary:\n  file: '{file}'\n",
+                "glossary" => $"dictionary:\n  glossary-file: '{file}'\n",
+                "deprecated" => $"dictionary:\n  deprecated-file: '{file}'\n",
+                _ => $"include: ['{include}']\n"
+            });
+        }
+
+        /// <summary>
+        ///     Restores the current directory and deletes the folders.
+        /// </summary>
+        public void Dispose()
+        {
+            Directory.SetCurrentDirectory(_originalDirectory);
+            Scratch.Dispose();
+        }
     }
 
     /// <summary>

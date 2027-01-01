@@ -167,3 +167,71 @@ Existing tests cover the version path (`Program_Run_WithVersionFlag_DisplaysVers
 (`Program_Run_WithValidateFlag_RunsValidation`), and default lint-path entry
 (`Program_Run_NoArguments_DisplaysDefaultBehavior`), but no current test exercises combined-flag
 precedence such as `--help --format json` or `--validate --format json`.
+
+**Program_Main_LegacyFileAccessValue_PrintsErrorAndReturnsOne**: `Program.Main` is invoked with `--file-access roots`;
+the exit code is 1, standard error holds exactly `Error: ` and the message of the shared helper that says to write
+`within` instead of `roots`, and nothing is linted. This scenario is tested by
+`Program_Main_LegacyFileAccessValue_PrintsErrorAndReturnsOne`.
+
+**Program_Run_Help_ListsFileAccessHelpLines**: `Program.Run` prints the usage; each of the two help lines of the shared
+helper is in it, with its usage and its description word for word on one line. This scenario is tested by
+`Program_Run_Help_ListsFileAccessHelpLines`.
+
+**Program_Main_AllowRootMissing_ReportsErrorAndReturnsOne** and
+**Program_Main_AllowRootWithFollow_ReportsConflictAndReturnsOne**: `Program.Main` is invoked with a root that does not
+exist, and with `--allow-root` and `--file-access follow`; the exit code is 1, and standard error holds one `Error: `
+line with the message of the helper. No file is linted. These scenarios are tested by
+`Program_Main_AllowRootMissing_ReportsErrorAndReturnsOne` and
+`Program_Main_AllowRootWithFollow_ReportsConflictAndReturnsOne`.
+
+**Program_Main_ContainedModeConfigNamesFileOutside_ReportsRefusalNamingPath**: A working folder has a configuration that
+names a dictionary, a glossary, a deprecated-terms file, or an include pattern in a sibling folder. With `--file-access
+within` or `block` the run exits with 1 and the output names the outside path; without the option the same run succeeds,
+so the default is unchanged. This scenario is tested by
+`Program_Main_ContainedModeConfigNamesFileOutside_ReportsRefusalNamingPath`.
+
+**Program_Main_ContainedModeConfigNamesAbsolutePathOutside_ReportsRefusalNamingPath**: A working folder has a
+configuration that names a dictionary, a glossary, or a deprecated-terms file by a full path in a sibling folder. With
+`--file-access within` or `block` the run exits with 1 and the output names the full path; without the option the same
+run succeeds. This scenario is tested by
+`Program_Main_ContainedModeConfigNamesAbsolutePathOutside_ReportsRefusalNamingPath`.
+
+**Program_Main_ConfigArgumentInOtherFolder_IncludePatternsRelativeToConfigFolder** and
+**Program_Main_ConfigArgumentInOtherFolder_IncludeOutsideRootsStillRefused**: A `--config` file in a sibling folder has
+`include: ['docs/*.md']` and an `exclude`; the working folder has a `docs` folder of its own. In the default mode and
+with `--file-access within` and `block`, the run checks the one document of the `docs` folder beside the configuration
+file, not the one of the working folder, because the patterns are relative to the folder of the configuration. A
+configuration in that folder whose include pattern names a third folder is refused with `within` (exit code 1, the
+folder named) and read by default, so the decision to refuse stays with the scope. These scenarios are tested by
+`Program_Main_ConfigArgumentInOtherFolder_IncludePatternsRelativeToConfigFolder` and
+`Program_Main_ConfigArgumentInOtherFolder_IncludeOutsideRootsStillRefused`.
+
+**Program_Main_WithinAllowRootCoversDictionary_Succeeds**: `--allow-root` for the working folder and the sibling folder
+lets the dictionary in the sibling folder be read; with the working folder alone it is refused. This scenario is tested
+by `Program_Main_WithinAllowRootCoversDictionary_Succeeds`.
+
+**Program_Main_WithinHostGlobOutsideRoots_StillLints**: A document outside the roots, named by an absolute glob on the
+command line, is linted in the `within` mode, because the command line is trusted. This scenario is tested by
+`Program_Main_WithinHostGlobOutsideRoots_StillLints`.
+
+**Program_Main_AllowRootOnlyDocs_DefaultConfigInWorkingFolderStillLoads** and
+**Program_Main_WithinConfigArgumentOutsideWorkingFolder_LoadsAndDefaultRootIsConfigFolder**: The default
+`.ste100mark.yaml` of the working folder is loaded although the only allowed root is its `docs` folder, and the files
+that it names inside that folder are selected. A `--config` file in another folder is loaded, and the files that it
+names in its own folder are inside the default roots. These scenarios are tested by
+`Program_Main_AllowRootOnlyDocs_DefaultConfigInWorkingFolderStillLoads` and
+`Program_Main_WithinConfigArgumentOutsideWorkingFolder_LoadsAndDefaultRootIsConfigFolder`.
+
+**Program_Main_BlockDictionaryThroughLink_Refused**: A dictionary outside the working folder is reached through a folder
+link, and as a hard link; with `--file-access block` each run exits with 1 and names the path, and by default it
+succeeds. The scenario is skipped, with a reason, when the machine cannot create the link. It is tested by
+`Program_Main_BlockDictionaryThroughLink_Refused`.
+
+**Program_Main_WithinEnvironmentVariableInGlossaryPath_Refused**: A glossary path uses a `${VAR}` reference; with
+`--file-access within` the run exits with 1 and names the variable, and by default the reference is expanded. This
+scenario is tested by `Program_Main_WithinEnvironmentVariableInGlossaryPath_Refused`.
+
+**Program_Main_RefusedGlob_DoesNotShrinkSelectionSilently**: The configuration has one include pattern inside and one
+outside the roots. The run exits with 1, not with the no-files code 2, names the outside path, and does not report the
+one file inside as the whole selection. This scenario is tested by
+`Program_Main_RefusedGlob_DoesNotShrinkSelectionSilently`.

@@ -72,8 +72,11 @@ namespace DemaConsulting.Ste100Mark.Core.Linting;
 ///     <b>Side effects.</b> The factory methods and the constructor read files (configuration,
 ///     dictionary, glossary, deprecated terms) and expand <c>${VAR}</c> references in glossary and
 ///     deprecated-terms paths from the environment. The file-linting methods read the selected
-///     Markdown files. Nothing is ever written, and no state outside the instance is changed. The
-///     process working directory is read only when a base directory is omitted.
+///     Markdown files. Every read goes through a <see cref="Scope"/>: the one in
+///     <see cref="LinterOptions.Scope"/> when it is set, which a host can contain so that no file outside
+///     its roots is read, else a trusted scope that reads any path. Nothing is ever written, and no
+///     state outside the instance is changed. The process working directory is read only when a base
+///     directory is omitted.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -145,7 +148,7 @@ public sealed class Linter
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="Linter"/> class for a configuration built in
-    ///     code or loaded with <see cref="LintConfig.FromFile"/> or <see cref="LintConfig.FromYaml"/>.
+    ///     code or loaded with <see cref="LintConfig.FromFile(string)"/> or <see cref="LintConfig.FromYaml"/>.
     /// </summary>
     /// <param name="config">The configuration. Must not be null. It is copied; later changes do not affect this linter.</param>
     /// <param name="options">
@@ -156,7 +159,9 @@ public sealed class Linter
     ///     Reads the dictionary file, glossary files, and deprecated-terms files that
     ///     <paramref name="config"/> names, resolving relative paths against
     ///     <see cref="LinterOptions.ConfigDirectory"/> (the current directory when it is
-    ///     <see langword="null"/>), and expands <c>${VAR}</c> references in glossary paths. All
+    ///     <see langword="null"/>), and expands <c>${VAR}</c> references in glossary paths; the reads go through
+    ///     <see cref="LinterOptions.Scope"/> when it is set, and a contained scope refuses a path outside its roots
+    ///     and a <c>${VAR}</c> reference. All
     ///     validation happens here. The first construction that enables the dictionary check does
     ///     not itself load the part-of-speech data; the first lint does. Thread-safe: instances are
     ///     independent.
@@ -185,12 +190,13 @@ public sealed class Linter
             return;
         }
 
-        using var configScope = CreateScope(configDirectory);
+        using var ownedScope = _options.Scope is null ? CreateScope(configDirectory) : null;
+        var configScope = _options.Scope ?? ownedScope!;
 
         // The project glossary (approved and deprecated terms) only feeds the dictionary check, so
         // it is loaded and validated only when that check is enabled.
-        _glossary = LintGlossary.Load(_config, _config.SourcePath, configScope);
-        _dictionary = LintDictionary.Load(_config, configDirectory, _glossary.Deprecated);
+        _glossary = LintGlossary.Load(_config, _config.SourcePath, configScope, configDirectory);
+        _dictionary = LintDictionary.Load(_config, configDirectory, _glossary.Deprecated, configScope);
         _glossary.ValidateAgainst(_dictionary);
         if (_glossary.Tagging is not null)
         {
@@ -228,7 +234,8 @@ public sealed class Linter
     /// <returns>A new linter.</returns>
     /// <remarks>
     ///     Reads the configuration file and every dictionary, glossary, and deprecated-terms file it
-    ///     names. Thread-safe.
+    ///     names, through <see cref="LinterOptions.Scope"/> when it is set (a relative <paramref name="path"/>
+    ///     is then relative to the scope base folder). Thread-safe.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty or white space.</exception>
@@ -237,8 +244,12 @@ public sealed class Linter
     /// </exception>
     public static Linter FromConfigFile(string path, LinterOptions? options = null)
     {
-        var config = LintConfig.FromFile(path);
-        var directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? Directory.GetCurrentDirectory();
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        using var ownedScope = options?.Scope is null ? Scope.Trusted() : null;
+        var scope = options?.Scope ?? ownedScope!;
+        var config = LintConfig.FromFile(scope, path);
+        var directory = Path.GetDirectoryName(scope.Resolve(path)) ?? scope.BaseDirectory;
         return new Linter(config, Copy(options ?? new LinterOptions(), directory));
     }
 
@@ -252,20 +263,36 @@ public sealed class Linter
     /// <remarks>
     ///     This is the discovery rule of the command-line tool: only the named folder is searched,
     ///     never its parents. A missing configuration file is not an error. Reads the configuration
-    ///     file when it exists and every file it names. Thread-safe.
+    ///     file when it exists and every file it names, through <see cref="LinterOptions.Scope"/> when it is set.
+    ///     Thread-safe.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="directory"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="directory"/> is empty or white space.</exception>
     /// <exception cref="LintConfigurationException">
-    ///     The file exists but is malformed, or the data it names is missing or inconsistent.
+    ///     The file exists but is malformed, or the data it names is missing or inconsistent, or the scope refuses a path.
     /// </exception>
     public static Linter FromDirectory(string directory, LinterOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
 
-        var fullDirectory = Path.GetFullPath(directory);
-        var configPath = Path.Combine(fullDirectory, LintConfig.DefaultFileName);
-        var config = File.Exists(configPath) ? LintConfig.FromFile(configPath) : new LintConfig();
+        using var ownedScope = options?.Scope is null ? Scope.Trusted() : null;
+        var scope = options?.Scope ?? ownedScope!;
+        string fullDirectory;
+        string configPath;
+        bool exists;
+        try
+        {
+            fullDirectory = scope.Resolve(directory);
+            configPath = Path.Combine(fullDirectory, LintConfig.DefaultFileName);
+            exists = scope.FileExists(configPath);
+        }
+        catch (Exception ex) when (ex is PathException or PathAccessException)
+        {
+            throw new LintConfigurationException(
+                $"The folder '{directory}' is refused for the lint configuration: {ex.Message}", directory, null, null, ex);
+        }
+
+        var config = exists ? LintConfig.FromFile(scope, configPath) : new LintConfig();
         return new Linter(config, Copy(options ?? new LinterOptions(), fullDirectory));
     }
 
@@ -352,15 +379,20 @@ public sealed class Linter
     ///     <see cref="LinterOptions.AllowEmptySelection"/> is set.
     /// </returns>
     /// <remarks>
-    ///     Reads the selected files as UTF-8 text through the default file access, and reads the
-    ///     process working directory when <paramref name="baseDirectory"/> is <see langword="null"/>.
-    ///     Links inside the tree are not entered unless a pattern names them. To restrict which
-    ///     folders can be read, use <see cref="LintFiles(Scope, IEnumerable{string}, CancellationToken)"/>.
+    ///     Reads the selected files as text through <see cref="LinterOptions.Scope"/> when it is set, else through a
+    ///     trusted scope for <paramref name="baseDirectory"/>, and reads the
+    ///     process working directory when <paramref name="baseDirectory"/> is <see langword="null"/> and the options
+    ///     have no scope. With a scope in the options, <paramref name="baseDirectory"/> must be <see langword="null"/>
+    ///     or name the base folder of that scope. Links inside the tree are not entered unless a pattern names them. To use another
+    ///     scope for one call, use <see cref="LintFiles(Scope, IEnumerable{string}, CancellationToken)"/>.
     ///     Thread-safe.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="patterns"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="patterns"/> is empty or has a null or empty item.</exception>
-    /// <exception cref="LintConfigurationException">A pattern is malformed, or part of the tree cannot be read.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="patterns"/> is empty or has a null or empty item, or the options have a scope and
+    ///     <paramref name="baseDirectory"/> names another folder than its base folder.
+    /// </exception>
+    /// <exception cref="LintConfigurationException">A pattern is malformed or refused by a contained scope, a file is refused, or part of the tree cannot be read.</exception>
     /// <exception cref="IOException">A selected file cannot be read.</exception>
     /// <exception cref="UnauthorizedAccessException">A selected file cannot be read for lack of permission.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
@@ -370,8 +402,9 @@ public sealed class Linter
         CancellationToken cancellationToken = default)
     {
         var list = RequirePatterns(patterns);
-        using var scope = CreateScope(baseDirectory ?? Directory.GetCurrentDirectory());
-        return LintSelection(scope, list, readThroughScope: false, cancellationToken);
+        var scope = SelectScope(baseDirectory, out var owned);
+        using var ownedScope = owned;
+        return LintSelection(scope, list, cancellationToken);
     }
 
     /// <summary>
@@ -389,7 +422,9 @@ public sealed class Linter
     /// <returns>The result for all selected files.</returns>
     /// <remarks>
     ///     Display paths and profile globs are written relative to <see cref="Scope.BaseDirectory"/>.
-    ///     Thread-safe as far as the supplied scope is.
+    ///     This scope is used for this call instead of <see cref="LinterOptions.Scope"/>, so a host can read the
+    ///     documents from the command line through a trusted scope while the files that the configuration names stay
+    ///     confined. Thread-safe as far as the supplied scope is.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="scope"/> or <paramref name="patterns"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="patterns"/> is empty or has a null or empty item.</exception>
@@ -399,7 +434,7 @@ public sealed class Linter
     {
         ArgumentNullException.ThrowIfNull(scope);
         var list = RequirePatterns(patterns);
-        return LintSelection(scope, list, readThroughScope: true, cancellationToken);
+        return LintSelection(scope, list, cancellationToken);
     }
 
     /// <summary>
@@ -414,19 +449,32 @@ public sealed class Linter
     /// <remarks>
     ///     The include patterns are used in order (<c>**/*.md</c> when the list is empty), followed
     ///     by every exclude pattern prefixed with <c>!</c>, so an excluded file stays excluded
-    ///     whatever the includes are. Reads the selected files; thread-safe.
+    ///     whatever the includes are. Reads the selected files through <see cref="LinterOptions.Scope"/> when it is
+    ///     set (then <paramref name="baseDirectory"/> must be <see langword="null"/> or name its base folder), else through a
+    ///     trusted scope; thread-safe. With a scope in the options and no <paramref name="baseDirectory"/>, the patterns
+    ///     are relative to the
+    ///     <see cref="LinterOptions.ConfigDirectory"/> when it is set and is not the base folder of the scope, so the
+    ///     files of a configuration in another folder are selected from that folder; the scope still decides whether
+    ///     a path is allowed. When a <paramref name="baseDirectory"/> is given, it anchors the patterns whatever the
+    ///     scope is, and so does the current directory without a scope in the options and without a base directory.
     /// </remarks>
+    /// <exception cref="ArgumentException">The options have a scope and <paramref name="baseDirectory"/> names another folder than its base folder.</exception>
     /// <exception cref="LintConfigurationException">
-    ///     An exclude pattern starts with <c>!</c>, a pattern is malformed, or part of the tree cannot be read.
+    ///     An exclude pattern starts with <c>!</c>, a pattern is malformed or refused by a contained scope, a file is
+    ///     refused, or part of the tree cannot be read.
     /// </exception>
     /// <exception cref="IOException">A selected file cannot be read.</exception>
     /// <exception cref="UnauthorizedAccessException">A selected file cannot be read for lack of permission.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public LintResult LintConfiguredFiles(string? baseDirectory = null, CancellationToken cancellationToken = default)
     {
-        var patterns = BuildConfiguredPatterns();
-        using var scope = CreateScope(baseDirectory ?? Directory.GetCurrentDirectory());
-        return LintSelection(scope, patterns, readThroughScope: false, cancellationToken);
+        var scope = SelectScope(baseDirectory, out var owned);
+        using var ownedScope = owned;
+
+        // A base directory that the caller gave anchors the patterns (it is the base folder of the scope here); only
+        // without one do the patterns of a configuration in another folder anchor at that folder.
+        var patterns = BuildConfiguredPatterns(scope, baseDirectory is null && owned is null);
+        return LintSelection(scope, patterns, cancellationToken);
     }
 
     /// <summary>
@@ -436,14 +484,14 @@ public sealed class Linter
     /// <param name="scope">The scope that anchors the patterns, enumerates, and reads the files; see <see cref="LintFiles(Scope, IEnumerable{string}, CancellationToken)"/>. Must not be null.</param>
     /// <param name="cancellationToken">Cancels the run between files.</param>
     /// <returns>The result for all selected files.</returns>
-    /// <remarks>Thread-safe as far as the supplied scope is.</remarks>
+    /// <remarks>Relative patterns are anchored at <see cref="LinterOptions.ConfigDirectory"/> when it is set and is not the base folder of the scope, as described for <see cref="LintConfiguredFiles(string?, CancellationToken)"/>. Thread-safe as far as the supplied scope is.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="scope"/> is <see langword="null"/>.</exception>
     /// <exception cref="LintConfigurationException">An exclude pattern starts with <c>!</c>, a pattern is malformed or refused by the scope, or part of the tree cannot be read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public LintResult LintConfiguredFiles(Scope scope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return LintSelection(scope, BuildConfiguredPatterns(), readThroughScope: true, cancellationToken);
+        return LintSelection(scope, BuildConfiguredPatterns(scope, true), cancellationToken);
     }
 
     /// <summary>
@@ -497,11 +545,55 @@ public sealed class Linter
         new()
         {
             ConfigDirectory = configDirectory,
+            Scope = source.Scope,
             Strict = source.Strict,
             AllowEmptySelection = source.AllowEmptySelection,
             DetailedFindings = source.DetailedFindings,
             ContextLines = source.ContextLines
         };
+
+    /// <summary>
+    ///     Chooses the scope of a file method that takes no scope: the scope of the options when there is one, else a
+    ///     trusted scope for the base directory.
+    /// </summary>
+    /// <param name="baseDirectory">The base directory argument of the caller, or <see langword="null"/> for the current directory.</param>
+    /// <param name="owned">The scope that this method created and the caller must dispose, or <see langword="null"/> when the scope is the one of the options.</param>
+    /// <returns>The scope to use.</returns>
+    /// <exception cref="ArgumentException">
+    ///     The options have a scope and <paramref name="baseDirectory"/> names another folder than its
+    ///     <see cref="Scope.BaseDirectory"/>.
+    /// </exception>
+    /// <exception cref="LintConfigurationException">The base directory is not valid for a scope.</exception>
+    private Scope SelectScope(string? baseDirectory, out Scope? owned)
+    {
+        owned = null;
+        if (_options.Scope is { } optionsScope)
+        {
+            if (baseDirectory is not null && !IsSameFolder(baseDirectory, optionsScope.BaseDirectory))
+            {
+                throw new ArgumentException(
+                    $"The base directory '{baseDirectory}' is not the base directory '{optionsScope.BaseDirectory}' of the scope in the options; pass null, or use the overload that takes a scope.",
+                    nameof(baseDirectory));
+            }
+
+            return optionsScope;
+        }
+
+        owned = CreateScope(baseDirectory ?? Directory.GetCurrentDirectory());
+        return owned;
+    }
+
+    /// <summary>
+    ///     Decides whether two folder paths name the same folder, comparing the text with the case rule of the platform.
+    /// </summary>
+    /// <param name="first">The first folder.</param>
+    /// <param name="second">The second folder.</param>
+    /// <returns><see langword="true"/> when both name the same folder.</returns>
+    internal static bool IsSameFolder(string first, string second) =>
+        string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)),
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>
     ///     Creates a trusted scope rooted at a folder, reporting a folder problem as a configuration error.
@@ -545,15 +637,39 @@ public sealed class Linter
     ///     (<c>**/*.md</c> when empty), followed by every exclude pattern prefixed with <c>!</c>.
     /// </summary>
     /// <remarks>
-    ///     Because the exclusions come last and the last matching entry wins, an exclude pattern
-    ///     always removes the files it matches. An exclude pattern that itself starts with <c>!</c> is
-    ///     rejected, because it would otherwise silently become the exclusion of a literal name.
+    ///     <para>
+    ///         Because the exclusions come last and the last matching entry wins, an exclude pattern
+    ///         always removes the files it matches. An exclude pattern that itself starts with <c>!</c> is
+    ///         rejected, because it would otherwise silently become the exclusion of a literal name.
+    ///     </para>
+    ///     <para>
+    ///         The patterns of a configuration are relative to the configuration folder when the patterns are selected
+    ///         through a scope of the caller (the scope in the options, or a scope passed to the call) and the caller
+    ///         gave no base directory: when the
+    ///         <see cref="LinterOptions.ConfigDirectory"/> is set and is not the base folder of that scope, the entries
+    ///         are anchored at it in the text with <see cref="FsPath.Resolve(string, string)"/>, before the scope judges
+    ///         them; the decision to allow or refuse a path stays with the scope. A base directory that the caller gave
+    ///         anchors the patterns instead, and so does the base directory of a scope that the linter created.
+    ///     </para>
     /// </remarks>
+    /// <param name="scope">The scope that selects the files.</param>
+    /// <param name="anchorAtConfigDirectory">
+    ///     <see langword="false"/> when the caller gave a base directory, or the scope was created for the base
+    ///     directory of the call, which then anchors the patterns.
+    /// </param>
     /// <returns>The ordered patterns.</returns>
-    /// <exception cref="LintConfigurationException">An exclude pattern starts with <c>!</c>.</exception>
-    private List<string> BuildConfiguredPatterns()
+    /// <exception cref="LintConfigurationException">An exclude pattern starts with <c>!</c>, or an entry is not valid.</exception>
+    private List<string> BuildConfiguredPatterns(Scope scope, bool anchorAtConfigDirectory)
     {
-        var patterns = _config.Include.Count > 0 ? [.. _config.Include] : new List<string> { LintConfig.DefaultIncludePattern };
+        var anchor = anchorAtConfigDirectory
+            && _options.ConfigDirectory is { } configured
+            && !IsSameFolder(configured, scope.BaseDirectory)
+                ? Path.GetFullPath(configured)
+                : null;
+
+        var patterns = _config.Include.Count > 0
+            ? _config.Include.Select(include => AnchorPattern(include, anchor)).ToList()
+            : [AnchorPattern(LintConfig.DefaultIncludePattern, anchor)];
         foreach (var exclude in _config.Exclude)
         {
             if (exclude.StartsWith('!'))
@@ -562,10 +678,36 @@ public sealed class Linter
                     $"The exclude pattern '{exclude}' starts with '!'. List the pattern without the '!'; every exclude entry is already an exclusion.");
             }
 
-            patterns.Add("!" + exclude);
+            patterns.Add("!" + AnchorPattern(exclude, anchor));
         }
 
         return patterns;
+    }
+
+    /// <summary>
+    ///     Anchors one configured pattern at the configuration folder, keeping a leading <c>!</c> in front.
+    /// </summary>
+    /// <param name="pattern">The pattern as written in the configuration.</param>
+    /// <param name="configDirectory">The configuration folder, or <see langword="null"/> to leave the pattern as written.</param>
+    /// <returns>The pattern, anchored when a folder is given.</returns>
+    /// <exception cref="LintConfigurationException">The pattern is not valid for a path.</exception>
+    private static string AnchorPattern(string pattern, string? configDirectory)
+    {
+        if (configDirectory is null)
+        {
+            return pattern;
+        }
+
+        var negated = pattern.StartsWith('!');
+        try
+        {
+            var anchored = FsPath.Resolve(configDirectory, negated ? pattern[1..] : pattern);
+            return negated ? "!" + anchored : anchored;
+        }
+        catch (PathException ex)
+        {
+            throw new LintConfigurationException($"Invalid file pattern: {ex.Message}", ex);
+        }
     }
 
     /// <summary>
@@ -573,13 +715,11 @@ public sealed class Linter
     /// </summary>
     /// <param name="scope">The scope that anchors relative patterns and enumerates files.</param>
     /// <param name="patterns">The ordered patterns.</param>
-    /// <param name="readThroughScope">Whether the files are read through <paramref name="scope"/> (a caller-supplied scope) or directly.</param>
     /// <param name="cancellationToken">Cancels the run between files.</param>
     /// <returns>The result.</returns>
     private LintResult LintSelection(
         Scope scope,
         IReadOnlyList<string> patterns,
-        bool readThroughScope,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -592,7 +732,7 @@ public sealed class Linter
             cancellationToken.ThrowIfCancellationRequested();
             var relativePath = Path.GetRelativePath(scope.BaseDirectory, file).Replace('\\', '/');
             relativePaths.Add(relativePath);
-            LintDocument(relativePath, ReadFile(scope, file, readThroughScope), diagnostics);
+            LintDocument(relativePath, ReadFile(scope, file), diagnostics);
         }
 
         // A file selection that matches zero files is indistinguishable from a genuine clean pass
@@ -603,25 +743,19 @@ public sealed class Linter
     }
 
     /// <summary>
-    ///     Reads the text of a selected file.
+    ///     Reads the text of a selected file through the scope, so a contained scope is enforced.
     /// </summary>
     /// <param name="scope">The scope the file was selected in.</param>
     /// <param name="file">The absolute path of the file.</param>
-    /// <param name="readThroughScope">Whether to read through the scope, so a contained scope is enforced.</param>
     /// <returns>The file text.</returns>
     /// <exception cref="LintConfigurationException">The scope refuses the file.</exception>
-    private static string ReadFile(Scope scope, string file, bool readThroughScope)
+    private static string ReadFile(Scope scope, string file)
     {
-        if (!readThroughScope)
-        {
-            return File.ReadAllText(file);
-        }
-
         try
         {
             return scope.ReadAllText(file);
         }
-        catch (PathException ex)
+        catch (Exception ex) when (ex is PathException or PathAccessException)
         {
             throw new LintConfigurationException($"Cannot read file '{file}': {ex.Message}", file, null, null, ex);
         }

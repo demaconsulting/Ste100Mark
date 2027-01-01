@@ -5,7 +5,8 @@ are identical.
 Use it in five steps: build a `LintConfig` in code or load a `.ste100mark.yaml`, create one `Linter`, lint a Markdown
 string or files, write the report with `DiagnosticReporter`, and use `LintResult.Outcome` as the pass or fail decision.
 A `Linter` is immutable and safe to share across threads, so create it once and reuse it. A problem in a configuration,
-dictionary, or glossary raises a `LintConfigurationException`.
+dictionary, or glossary raises a `LintConfigurationException`. A host that must not read outside some folders passes a
+contained FileScope `Scope` in `LinterOptions.Scope`, and the linter reads every file through it.
 
 Where to find the answers to common questions: the remarks of `LintResult` say how to combine several results into one
 pass or fail decision and one report; `LintConfig.DefaultMode` and `Profile` say which writing mode applies to a

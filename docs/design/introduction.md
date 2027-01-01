@@ -57,7 +57,7 @@ composition, including the runtime OTS items. `docs/sysml2/model/ots.sysml` hold
 definitions (SharpYaml, PartOfSpeech, FileScope, HelpCards, and TestResults), and the system model
 files hold the part usages: in `ste100-mark-core.sysml`, SharpYaml, PartOfSpeech, FileScope, and
 HelpCards (its help source) are parts of Ste100MarkCore, and in `ste100-mark.sysml`, HelpCards (its
-help command) and TestResults are parts of Ste100Mark. The OTS tools that build,
+help command), TestResults, and FileScope (its file-access options) are parts of Ste100Mark. The OTS tools that build,
 test, and document the tool and the library never ship; they are parts of the `Toolchain` in
 `docs/sysml2/model/tools.sysml`, shown by the `ToolchainView` diagram in `docs/design/ots.md`.
 

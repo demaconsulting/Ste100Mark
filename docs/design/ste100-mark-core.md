@@ -72,7 +72,9 @@ its own package. Everything that is not part of the public API stays `internal`.
 - *Contract*: A host creates a `Linter` once, with a `LintConfig` and optional `LinterOptions`, and
   reuses it. The `Lint` method checks one Markdown string, `LintFiles` checks the files that glob
   patterns select, and `LintConfiguredFiles` checks the files that the configuration selects. The
-  file methods accept a base directory, a `CancellationToken`, and an optional FileScope `Scope`. A
+  file methods accept a base directory, a `CancellationToken`, and an optional FileScope `Scope`, and
+  `LinterOptions.Scope` lets a host confine every file that the linter reads, the configuration file
+  included, to the roots of one contained scope. A
   `LintResult` gives the diagnostics, the display paths of the checked files, the error and warning
   counts, and a `LintOutcome` of success, failure, or no files matched, whose values equal the exit
   codes of the tool. `DiagnosticReporter.Format` and `DiagnosticReporter.Write` produce the same text
@@ -96,10 +98,12 @@ its own package. Everything that is not part of the public API stays `internal`.
 
 - *Type*: Files.
 - *Role*: Consumer.
-- *Contract*: The library reads the files that the glob patterns of the caller, or the configured
-  `include` and `exclude` patterns, select. Relative patterns are anchored at the base directory of
-  the call, which is the current directory when the caller gives none, and the files are read as
-  UTF-8 text.
+- *Contract*: The library reads the files that the glob patterns of the caller, or the configured `include` and
+  `exclude` patterns, select. Relative patterns are anchored at the base directory of the call, which is the current
+  directory when the caller gives none, except that the configured patterns are relative to the configuration folder
+  when a scope of the caller has another base folder and the caller gives no base directory, and the files are read as
+  text (UTF-8 unless a byte-order mark says otherwise) through a FileScope scope: a contained scope in the options of
+  the linter confines the reads to its roots, and a trusted scope, the default, reads any path.
 - *Constraints*: A selection that matches no file is reported as a distinct outcome unless the
   options accept an empty selection. A part of the tree that exists but cannot be read is an error.
 
@@ -164,7 +168,8 @@ configuration references.
 - **DemaConsulting.PartOfSpeech**: provides the part-of-speech tagger that resolves the role of a
   dictionary term in its sentence. See *PartOfSpeech*.
 - **FileScope**: selects the files of a pattern list, matches profile globs, resolves paths against
-  the base directory, and supplies the `Scope` type that appears in the public API. The package
+  the base directory, reads every file through a trusted or contained scope, and supplies the `Scope`
+  type that appears in the public API. The package
   reference is a plain (minimum) version. See *FileScope*.
 - **HelpCards**: reads, validates, links, filters, and renders the help cards. Its `HelpSource` and
   `HelpCatalog` types appear in the public API of `Ste100MarkHelp`, so it is a normal dependency of

@@ -24,7 +24,7 @@ package OtsDependencies {
     }
 
     part def FileScope {
-        doc /* File selection and path resolution library (DemaConsulting.FileScope) used to select files from ordered glob patterns, to match profile globs, to resolve paths against a base folder, and, through its public Scope type, to read the files of a lint run. */
+        doc /* File selection, path resolution, and file access library (DemaConsulting.FileScope) used to select files from ordered glob patterns, to match profile globs, to resolve paths against a base folder, to read every file of a lint run through a trusted or a contained Scope, and to parse and apply the shared file-access command-line options. */
 
         metadata info : SoftwareInfo {
             designFiles = ("docs/design/ots/file-scope.md");

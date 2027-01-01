@@ -24,8 +24,10 @@ contains two units: `Context` and `HelpCommand`.
   lines from `--context-lines` (0-10, default 2, accepted only with `--format json-detailed`),
   records whether `--strict` was requested,
   records whether `--allow-empty` was requested, and records whether `--list-rules` was
-  requested.
-- *Constraints*: Throws `ArgumentException` for unknown or malformed arguments; throws
+  requested. The two file-access options, `--file-access` and `--allow-root`, are read by the
+  `FileAccessCommandLine` helper of FileScope, which decides the values, the defaults, and the messages.
+- *Constraints*: Throws `ArgumentException` for unknown or malformed arguments, and a `PathException`
+  (an `ArgumentException`) for a legacy, invalid, or missing value of the file-access options; throws
   `InvalidOperationException` when the folder of the log file cannot be created or the log file
   cannot be opened.
 
@@ -129,22 +131,25 @@ normal banner so stdout can
 remain a single parseable JSON document; help and self-validation still emit the banner even if a
 JSON format argument is present.
 
-The lint path uses `Context.ConfigFile`, `Context.Format`, `Context.ContextLines`, `Context.Strict`,
-`Context.Globs`, and `Context.AllowEmpty` exactly as parsed: `Program.RunToolLogic` turns them into
-the `LinterOptions` and the arguments of the public `Linter` API of the Ste100MarkCore library
-(see *Program*). `Context.ListRules` is consumed only by `Program.Run`'s
-dispatch decision, not by the lint path itself.
-The `Linter` of the library passes an explicit `--config` path through to configuration loading and
-defaults to `.ste100mark.yaml` only when no explicit path was supplied. `DiagnosticReporter`
-reports diagnostics in the selected text or JSON format. `--strict` is an exit-code policy that
-promotes warn-severity findings to failure without changing the severities reported in diagnostic
-output, and a zero-matched file selection is a distinct failure (exit code 2) unless
-`--allow-empty` was specified. The `Context` only records the result that `Program` derives from
+The lint path uses `Context.ConfigFile`, `Context.FileAccess`, `Context.Format`, `Context.ContextLines`,
+`Context.Strict`, `Context.Globs`, and `Context.AllowEmpty` exactly as parsed: `Program.RunToolLogic` turns them into
+the `LinterOptions` and the arguments of the public `Linter` API of the Ste100MarkCore library (see *Program*).
+`Context.ListRules` is consumed only by `Program.Run`'s dispatch decision, not by the lint path itself. The file-access
+options give the scope through which the files that the configuration names are read: `Program.RunToolLogic` creates it
+with `Context.FileAccess.CreateContentScope` and passes it in `LinterOptions.Scope`, while the paths that the user typed
+(the positional globs, `--config`, `--log`, and `--results`) stay trusted. The `--file-access` and `--allow-root`
+options, their values, their defaults, and their messages are those of the shared FileScope helper, so `Context` holds
+no copy of them. `Program.RunToolLogic` loads the configuration file itself and passes its folder as the configuration
+directory, and the default file is `.ste100mark.yaml` of the working directory. `DiagnosticReporter` reports diagnostics
+in the selected text or JSON format. `--strict` is an exit-code policy that promotes warn-severity findings to failure
+without changing the severities reported in diagnostic output, and a zero-matched file selection is a distinct failure
+(exit code 2) unless `--allow-empty` was specified. The `Context` only records the result that `Program` derives from
 the `LintResult`.
 
-Error handling flows from `Context.Create` to `Program.Main`: argument parsing errors propagate
-as `ArgumentException`; log-file errors propagate as `InvalidOperationException`. Both are
-caught and handled in `Program.Main`, which writes the error to stderr and returns exit code 1.
+Error handling flows from `Context.Create` to `Program.Main`: argument parsing errors propagate as `ArgumentException`
+(a legacy, invalid, or missing value of a file-access option is a `PathException`, which is one); log-file errors
+propagate as `InvalidOperationException`. Both are caught and handled in `Program.Main`, which writes the error to
+stderr and returns exit code 1.
 
 When `--log` is active, `Context` holds an open `StreamWriter` for the duration of the
 invocation. The `Program.Main` call site wraps the `Context` in a `using` statement to ensure

@@ -36,25 +36,39 @@ of them, the `GlossaryFiles` and `DeprecatedFiles` lists), and `dictionary.gloss
 
 #### Key Methods
 
-**Load**: `Load(LintConfig, string? configPath, Scope configScope)` reads inline and
-file entries and returns a `LintGlossary`. `configScope` is a FileScope scope whose base folder is
+**Load**: `Load(LintConfig, string? configPath, Scope configScope, string? configDirectory = null)` reads inline and
+file entries and returns a `LintGlossary`. `configScope` is the FileScope scope through which every glossary and
+deprecated-terms file is read: by default a trusted scope whose base folder is
 the configuration directory of the linter (the folder of the configuration file, the base directory
-that the caller gave, or the working directory), created by the `Linter` constructor. A shape error
+that the caller gave, or the working directory), created by the `Linter` constructor, or the scope in
+the `LinterOptions` of the caller, which can be contained. `configDirectory` is the folder that anchors relative
+paths and defaults to `configScope.BaseDirectory`. A shape error
 in the glossary keys that the YAML loader kept (`DictionaryConfig.DeferredError`) is raised here, so
 it matters only when the dictionary check is enabled. `configPath` labels the inline entries in
 messages (`the configuration` when the configuration was built in code).
 
-- *Path rules*: `${VAR}` references are expanded first (an undefined variable is an error). A
+- *Path rules*: `${VAR}` references are expanded first (an undefined variable is an error); when the
+  scope is contained (`Scope.IsContained`), a reference is refused instead, with an error that names the
+  variable and the path, because the environment is not part of the configuration that a reviewer read
+  (the rule of the FileScope command-line contract for the contained modes). A path is anchored at `configDirectory`
+  with `FsPath.Resolve` when that folder differs from the base folder of the scope, and is left as written
+  otherwise, so the default behavior does not change; a glob is parsed with `GlobPattern.Parse` on the text as
+  written first, so a `..` after a wildcard is still refused. A
   value that has a wildcard (the test is `GlobPattern.HasWildcard`, so the `?` of an
   extended-length `\\?\` prefix is not a wildcard) is a glob that `Linter.ResolvePatterns`
   resolves through `configScope`, with the glob syntax of FileScope: `*`, `**`, `?`, `[...]`,
-  and names compared ignoring case. Any other value is a literal path that `configScope.Resolve`
-  resolves: a relative path against the base folder of the scope, and an absolute or UNC path as
+  and names compared ignoring case. Any other value is a literal path: a relative path against the
+  configuration directory, and an absolute or UNC path as
   written. A malformed value is an error that names the path (`<kind> path '<value>' is not
   valid: ...`). A pattern that matches nothing, a missing file, and an unreachable directory are
-  errors with distinct messages. The literal check opens the file with a `FileStream` probe,
-  because FileScope has no equal that tells a missing file from an unreachable folder and
-  tolerates a file that another process holds open.
+  errors with distinct messages. The literal check asks `Scope.FileExists`; when the answer is
+  no, `Scope.FolderExists` on the folder tells a missing file (`was not found`) from an unreachable
+  folder (`is unreachable (directory ... does not exist or cannot be accessed)`), and an `IOException` or
+  `UnauthorizedAccessException` (a file that another process holds open exclusively) is
+  `is unreachable: ...`. A path that the scope refuses (outside the roots, through a link, or a hard link,
+  for a literal path, a glob, or a file that a glob matched) is a `LintConfigurationException` that names the path
+  (`<kind> '<configured>' ('<full path>') is refused: ...`). A name that is not valid, or longer than 255
+  characters, is refused in every scope.
 - *Merge rules*: terms compare case-insensitively after whitespace normalization. Identical
   duplicates collapse into one. A term whose fields differ between two sources, a term that is
   both approved (or a variant of an approved term) and deprecated, and a deprecated term that is
@@ -90,7 +104,7 @@ and it does not fail a later lint call. A glossary is not loaded when `dictionar
 - **LintConfigurationException** - the exception type for every glossary problem.
 - **LintDictionary** - the effective dictionary for conflict checks.
 - **YamlLoader** - reads glossary files.
-- **FileScope** (OTS) - resolves globs and literal paths; see *FileScope*.
+- **FileScope** (OTS) - resolves globs and literal paths and reads the files through the scope; see *FileScope*.
 - **PartOfSpeech** (OTS) - the `Glossary` type.
 
 #### Callers
