@@ -874,10 +874,33 @@ public sealed class LintGlossaryTests : IDisposable
     [Fact]
     public void Load_LockedFile_ThrowsUnreachable()
     {
-        // Arrange: hold the file open exclusively so opening it fails with an IO error
+        // Arrange: make opening the file fail. Windows locks are mandatory, so an exclusive handle blocks the read.
+        // Unix locks are only advisory and a read ignores them, so remove the read permission instead.
         var path = Path.Combine(_dir.FullName, "locked.yaml");
         File.WriteAllText(path, "A Term: Something\n");
-        using var hold = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        FileStream? hold = null;
+        if (OperatingSystem.IsWindows())
+        {
+            hold = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        else
+        {
+            File.SetUnixFileMode(path, UnixFileMode.None);
+            var readable = true;
+            try
+            {
+                using var probe = new FileStream(path, FileMode.Open, FileAccess.Read);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                readable = false;
+            }
+
+            // A privileged user (for example root) still reads the file, so the condition cannot be produced
+            Assert.SkipWhen(readable, "The file is still readable; running as a privileged user.");
+        }
+
+        using var holdGuard = hold;
 
         // Act / Assert
         var ex = Assert.Throws<LintConfigurationException>(() => Load("  glossary-file: locked.yaml\n"));
