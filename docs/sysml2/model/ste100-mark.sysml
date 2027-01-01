@@ -29,6 +29,7 @@ package Ste100Mark {
         part utilities : UtilitiesSubsystem;
         part helpCards : HelpCards;
         part testResults : TestResults;
+        part fileScope : FileScope;
     }
 
     // The tool runs the lint engine of the Ste100MarkCore system in process. The facade of that

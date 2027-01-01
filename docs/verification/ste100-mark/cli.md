@@ -160,3 +160,12 @@ This scenario verifies `Ste100Mark-Cli-ListRules`.
 **CliSubsystem_HelpCommand_TopicRequested_PrintsTopic**: Arguments `["help", "command-line"]` are
 offered to `HelpCommand.TryRun`, which answers with the command-line topic and exit code 0. This
 scenario is tested by `CliSubsystem_HelpCommand_TopicRequested_PrintsTopic`.
+
+**CliSubsystem_FileAccessFlow_ContextAndProgram_ConfinesConfiguredFiles**: Arguments
+`clean.md --file-access within --silent --log <file>` are parsed through `Context.Create` in a working folder whose
+configuration names a dictionary in a sibling folder; `Context.FileAccess.Mode` is `within`, `Program.Run` fails with
+`ExitCode` 1, and the log names the refused dictionary. This scenario verifies `Ste100Mark-Cli-FileAccess`.
+
+**CliSubsystem_AllowRootFlow_ContextAndProgram_AllowsTheNamedFolder**: The same project is run with
+`--allow-root .` and `--allow-root ../outside`; the roots are recorded in order, the mode is `within`, and the run
+succeeds with `ExitCode` 0. This scenario verifies `Ste100Mark-Cli-FileAccess`.

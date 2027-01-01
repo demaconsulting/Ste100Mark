@@ -159,6 +159,33 @@ sections:
               - Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
               - Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess
 
+          - id: Ste100Mark-OTS-FileScope-CommandLine
+            title: >-
+              FileScope shall parse the `--file-access` and `--allow-root` options with their shared values,
+              defaults, and messages, shall refuse a legacy value with the value to write, and shall create
+              the content scope of a run from them, trusted for the mode that follows links and contained for
+              the others.
+            justification: |
+              DemaConsulting.FileScope (FileAccessCommandLine) is the shared command-line contract of the
+              DEMA Consulting tools for the files that documents and configuration files name. Passing tests
+              confirm that the helper sets the mode and the roots from the options, refuses the legacy values,
+              an invalid value, a missing value, and the conflict of a root with the mode that follows links,
+              prints its help lines, and creates a content scope that confines the files that the configuration
+              names while the paths that the user types stay trusted.
+            tags: [ots]
+            tests:
+              - Context_Create_NoFileAccessOptions_FollowsByDefault
+              - Context_Create_FileAccessValue_SetsMode
+              - Context_Create_AllowRoot_ImpliesWithinAndRecordsRoots
+              - Context_Create_FileAccessLegacyValue_ThrowsPathExceptionWithReplacement
+              - Context_Create_FileAccessInvalidOrMissingValue_ThrowsSharedMessages
+              - Context_Create_AllowRootWithFollow_FailsWhenScopeCreated
+              - Program_Run_Help_ListsFileAccessHelpLines
+              - Program_Main_ContainedModeConfigNamesFileOutside_ReportsRefusalNamingPath
+              - Program_Main_WithinAllowRootCoversDictionary_Succeeds
+              - Program_Main_AllowRootMissing_ReportsErrorAndReturnsOne
+              - CliSubsystem_FileAccessFlow_ContextAndProgram_ConfinesConfiguredFiles
+
           - id: Ste100Mark-OTS-FileScope-ContainedAccess
             title: >-
               FileScope shall refuse, for the reads of a contained scope, a path outside its roots that is

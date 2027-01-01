@@ -56,6 +56,13 @@ examples:
     content: '{{tool}} help no-such-topic'
     exit: 2
     expect: 'no-such-topic'
+  - name: missing-root
+    kind: command
+    language: shell
+    description: A root that does not exist. Exits 1.
+    content: '{{tool}} --allow-root no-such-root fixed.md'
+    exit: 1
+    expect: 'does not exist'
 ---
 Find the exit code or the message you see, then apply the fix.
 
@@ -86,6 +93,12 @@ Argument and configuration errors exit 1.
 - `Dictionary file ... was not found`: The message names the full path; paths in `dictionary` are relative to the
   configuration file.
 - `matched no files`, a missing `definition`, or a `Conflict`: A glossary or deprecated file has a problem.
+- `... is outside the allowed roots`: With --file-access within or block, the configuration names a file that is
+  outside the roots. The message names the path. Move the file inside, add its folder with --allow-root, or run with
+  --file-access follow. The same message covers a link and a hard link in those modes (more in
+  [[command-line]]).
+- `Option value '...' is not valid`: A wrong value of --file-access or --allow-root. The message names the fix, such as
+  `write within instead of roots`. A root that does not exist is also reported this way (example: [[#missing-root]]).
 
 ## Other symptoms
 

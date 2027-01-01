@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Core.Linting;
 using DemaConsulting.Ste100Mark.Utilities;
 
@@ -155,6 +156,16 @@ internal sealed class Context : IDisposable
     public bool ListRules { get; private init; }
 
     /// <summary>
+    ///     Gets the file-access options given on the command line (<c>--file-access</c> and
+    ///     <c>--allow-root</c>), parsed by the shared FileScope helper.
+    /// </summary>
+    /// <remarks>
+    ///     With neither option the mode is <c>follow</c>, which reads any path as earlier versions did.
+    ///     The program creates the scope for the files that the configuration names from this object.
+    /// </remarks>
+    public FileAccessCommandLine FileAccess { get; private init; } = new();
+
+    /// <summary>
     ///     Exit code returned by <see cref="ExitCode"/> when the file selection matched zero files
     ///     and <see cref="AllowEmpty"/> was not specified.
     /// </summary>
@@ -226,7 +237,8 @@ internal sealed class Context : IDisposable
             ContextLines = parser.ContextLines,
             Strict = parser.Strict,
             AllowEmpty = parser.AllowEmpty,
-            ListRules = parser.ListRules
+            ListRules = parser.ListRules,
+            FileAccess = parser.FileAccess
         };
 
         // Open log file if specified
@@ -295,7 +307,9 @@ internal sealed class Context : IDisposable
             "--context-lines",
             "--strict",
             "--allow-empty",
-            "--list-rules"
+            "--list-rules",
+            FileAccessCommandLine.ModeOption,
+            FileAccessCommandLine.RootOption
         };
 
         /// <summary>
@@ -372,6 +386,11 @@ internal sealed class Context : IDisposable
         ///     Gets a value indicating whether the <c>--list-rules</c> flag was specified.
         /// </summary>
         public bool ListRules { get; private set; }
+
+        /// <summary>
+        ///     Gets the file-access options (<c>--file-access</c> and <c>--allow-root</c>) that were given.
+        /// </summary>
+        public FileAccessCommandLine FileAccess { get; } = new();
 
         /// <summary>
         ///     Parses command-line arguments
@@ -467,6 +486,14 @@ internal sealed class Context : IDisposable
                     return index;
 
                 default:
+                    // The two file-access options belong to the shared FileScope command-line contract: the
+                    // helper reads the option and its value, and refuses a missing, invalid, or legacy value
+                    // with the shared message.
+                    if (FileAccessCommandLine.IsOption(arg))
+                    {
+                        return FileAccess.Consume(args, index - 1);
+                    }
+
                     // Unrecognized tokens beginning with '-' are unsupported flags and are rejected
                     // outright. Tokens that do not begin with '-' are treated as positional glob
                     // patterns for the linter (e.g. "docs/**/*.md") rather than an error, since the

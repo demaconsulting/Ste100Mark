@@ -1561,4 +1561,122 @@ public class IntegrationTests
             Directory.Delete(workDir, true);
         }
     }
+
+    /// <summary>
+    ///     Creates a working folder whose configuration names a dictionary in a sibling folder, for the file-access tests.
+    /// </summary>
+    /// <param name="root">The folder that holds the working folder <c>work</c> and the sibling folder <c>outside</c>.</param>
+    /// <returns>The full path of the working folder.</returns>
+    private static string CreateFileAccessProject(string root)
+    {
+        var work = Path.Combine(root, "work");
+        Directory.CreateDirectory(work);
+        Directory.CreateDirectory(Path.Combine(root, "outside"));
+        File.WriteAllText(Path.Combine(work, "clean.md"), "# Title\n\nOpen the panel.\n");
+        File.WriteAllText(Path.Combine(work, ".ste100mark.yaml"), "dictionary:\n  file: ../outside/x.yaml\n");
+        File.WriteAllText(
+            Path.Combine(root, "outside", "x.yaml"),
+            "froobnicate:\n  - pos: verb\n    alternatives: [configure]\n");
+        return work;
+    }
+
+    /// <summary>
+    ///     Test that the published tool refuses a dictionary that the configuration names outside the allowed roots when
+    ///     it runs with --file-access within, and names the path.
+    /// </summary>
+    [Fact]
+    public void Ste100Mark_LintWithFileAccessWithin_RefusesDictionaryOutsideRoots()
+    {
+        // Arrange: a working folder whose configuration names a dictionary in a sibling folder
+        var root = Directory.CreateTempSubdirectory("ste100mark-file-access-").FullName;
+        try
+        {
+            var work = CreateFileAccessProject(root);
+
+            // Act
+            var exitCode = Runner.RunInDirectory(
+                out var output, work, "dotnet", _dllPath, "clean.md", "--file-access", "within");
+
+            // Assert: exit code 1, and the refusal names the dictionary file
+            Assert.Equal(1, exitCode);
+            Assert.Contains("x.yaml", output, StringComparison.Ordinal);
+            Assert.Contains("outside the allowed roots", output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the published tool keeps the behavior of earlier versions by default and with --file-access
+    ///     follow, and that --allow-root names the folder that the configuration may use.
+    /// </summary>
+    [Fact]
+    public void Ste100Mark_LintWithFileAccessFollow_KeepsEarlierBehavior()
+    {
+        // Arrange: the same project
+        var root = Directory.CreateTempSubdirectory("ste100mark-file-access-").FullName;
+        try
+        {
+            var work = CreateFileAccessProject(root);
+
+            // Act: the default, follow, and the allowed roots
+            var byDefault = Runner.RunInDirectory(out _, work, "dotnet", _dllPath, "clean.md", "--silent");
+            var follow = Runner.RunInDirectory(
+                out _, work, "dotnet", _dllPath, "clean.md", "--silent", "--file-access", "follow");
+            var allowed = Runner.RunInDirectory(
+                out _, work, "dotnet", _dllPath, "clean.md", "--silent", "--allow-root", ".", "--allow-root", "../outside");
+
+            // Assert: all three read the dictionary outside the working folder and pass
+            Assert.Equal(0, byDefault);
+            Assert.Equal(0, follow);
+            Assert.Equal(0, allowed);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the published tool refuses a legacy value of --file-access with an error that names the replacement.
+    /// </summary>
+    [Fact]
+    public void Ste100Mark_LintWithLegacyFileAccessValue_ReturnsErrorNamingReplacement()
+    {
+        // Arrange: an empty working folder
+        var workDir = Directory.CreateTempSubdirectory("ste100mark-file-access-").FullName;
+        try
+        {
+            // Act
+            var exitCode = Runner.RunInDirectory(out var output, workDir, "dotnet", _dllPath, "--file-access", "no-symlinks");
+
+            // Assert: exit code 1 and the shared message
+            Assert.Equal(1, exitCode);
+            Assert.Equal(
+                "Error: Option value 'no-symlinks' is not valid; --file-access takes follow, within, or block: write block instead of no-symlinks (block also keeps files inside the allowed roots).",
+                output.Trim());
+        }
+        finally
+        {
+            Directory.Delete(workDir, true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the help output of the published tool lists the two file-access options.
+    /// </summary>
+    [Fact]
+    public void Ste100Mark_Help_ListsFileAccessOptions()
+    {
+        // Act
+        var exitCode = Runner.Run(out var output, "dotnet", _dllPath, "--help");
+
+        // Assert: both options, with the words of the shared help lines
+        Assert.Equal(0, exitCode);
+        Assert.Contains("--file-access <mode>", output, StringComparison.Ordinal);
+        Assert.Contains("--allow-root <folder or file>", output, StringComparison.Ordinal);
+        Assert.Contains("implies within", output, StringComparison.Ordinal);
+    }
 }

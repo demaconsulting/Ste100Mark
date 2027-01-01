@@ -45,8 +45,10 @@
          which both packages use. -->
   </PropertyGroup>
 
-  <!-- Runtime Dependencies: the linting library and its dependencies come from the Core project reference. -->
+  <!-- Runtime Dependencies: the linting library and its dependencies come from the Core project reference;
+       FileScope is also referenced directly, because the tool uses it for the file-access options and scopes. -->
   <ItemGroup>
+    <PackageReference Include="DemaConsulting.FileScope" Version="0.4.0" />
     <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.1" />
     <PackageReference Include="DemaConsulting.TestResults" Version="1.11.1" />
   </ItemGroup>

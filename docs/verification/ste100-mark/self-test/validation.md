@@ -20,9 +20,9 @@ N/A - standard test environment.
 - The header, separator, and every row of the validation information table have the same width.
 - A missing folder of the results file is created; a folder that cannot be created is reported
   as an error with exit code 1.
-- `context.ExitCode` is 0 when all five self-check runners pass.
+- `context.ExitCode` is 0 when all six self-check runners pass.
 - The self-validation suite exercises `RunVersionTest`, `RunHelpTest`, `RunLintCleanFileTest`,
-  `RunLintViolationFileTest`, and `RunLintJsonOutputTest`.
+  `RunLintViolationFileTest`, `RunLintJsonOutputTest`, and `RunLintFileAccessTest`.
 - TRX and JUnit XML result files are created with the correct XML root elements.
 - An unsupported result file extension produces no file and an error message on the context.
 
@@ -93,3 +93,10 @@ expected failure. This scenario is tested by
 JSON. The scenario passes when the self-validation summary indicates all self-checks passed,
 demonstrating that the JSON-output lint runner produced parseable machine-readable output. This
 scenario is tested by `Validation_Run_WithSilentContext_PassesLintJsonOutputSelfCheck`.
+
+**Ste100Mark-Validation-LintFileAccessSelfCheck**: `Validation.Run` invokes `RunLintFileAccessTest`, which lints a
+compliant Markdown file with `--file-access within` in a working folder whose configuration names a dictionary beside
+the folder, and expects exit code 1 and the name of the refused file in the log. The scenario passes when the
+self-validation summary indicates all six self-checks passed, demonstrating that the deployed tool refuses a file
+outside the allowed roots. This scenario is tested by
+`Validation_Run_WithSilentContext_PassesLintFileAccessSelfCheck`.

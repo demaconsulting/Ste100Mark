@@ -80,10 +80,15 @@ logic via `RunToolLogic(context)`. Exactly one path runs per invocation.
 
 **PrintHelp**: Writes the usage synopsis (including `ste100mark help [topic]`) and the umbrella
 CLI options table to `context`,
-including the lint-related options `--config`, `--format` (`text`, `json`, or `json-detailed`),
+including the lint-related options `--config`, `--file-access`, `--allow-root`, `--format` (`text`,
+`json`, or `json-detailed`),
 `--context-lines`, `--strict`, `--allow-empty`, `--list-rules`, and the
 optional input glob arguments used by the main lint workflow, plus a summary of the three exit
-codes (0/1/2) and when `--allow-empty` changes that outcome. It ends with
+codes (0/1/2) and when `--allow-empty` changes that outcome. The two file-access lines are
+`FileAccessCommandLine.HelpLines` of the shared helper, word for word. The table pads every usage to one
+column (30 characters, which holds the longest help line) and puts an option whose usage is longer, such as
+`--format <text|json|json-detailed>`, on a line of its own. A paragraph states which paths are
+confined and which stay trusted. It ends with
 `HelpCommand.Default.Footer`, the pointer to the help command.
 
 The help text states that `json-detailed` adds evidence to the JSON report, and that
@@ -103,23 +108,34 @@ library and turns the result into the report and the exit code.
 - *Postconditions*: The report is written to the context, and the context holds the exit state
   that matches `LintResult.Outcome`.
 
-The method runs five steps:
+The method runs six steps:
 
-1. It creates a `LinterOptions` from the context: `Strict`, `AllowEmptySelection` (from
-   `AllowEmpty`), `DetailedFindings` (true for the `json-detailed` format), and `ContextLines`
+1. It creates the two scopes of the run. The trusted scope `host` (`Scope.Trusted()`, at the working
+   directory) reads the paths that the user typed. The content scope is
+   `Context.FileAccess.CreateContentScope(host.BaseDirectory, sourceFiles)`, where `sourceFiles` is the
+   `--config` path when it was given. It is created before any input is read, so every mistake of the
+   options is reported first. With the default mode `follow` it is a trusted scope, and with `within`, `block`, or
+   `--allow-root` it is a contained scope over the roots: the ones given, else the working directory and the
+   folder of the `--config` file.
+2. It loads the configuration through `host`, not through the content scope: the named `--config` file,
+   or else `.ste100mark.yaml` of the working directory when that file exists, with
+   `LintConfig.FromFile(host, path)`. The configuration file is a path that the user typed, so it stays
+   readable even when the roots exclude its folder. The folder of the file, or the working directory,
+   is the `ConfigDirectory` of the options, which is what `Linter.FromConfigFile` and `Linter.FromDirectory` do.
+3. It creates a `LinterOptions` from the context: `Strict`, `AllowEmptySelection` (from
+   `AllowEmpty`), `DetailedFindings` (true for the `json-detailed` format), `ContextLines`
    (0 to 10, default 2; only the `json-detailed` evidence uses it, and `Context.Create` has
-   already rejected `--context-lines` with any other format).
-2. It creates a `Linter` with `Linter.FromConfigFile` when `--config` was given, and with
-   `Linter.FromDirectory` for the current folder otherwise, which loads `.ste100mark.yaml` only
-   when that file exists.
-3. It calls `Linter.LintFiles` with the glob arguments when there are any, and
-   `Linter.LintConfiguredFiles` otherwise, so the positional globs replace the configured
-   `include` and `exclude` patterns.
-4. It writes the string from `DiagnosticReporter.Format` as the only report text, with the
+   already rejected `--context-lines` with any other format), the `ConfigDirectory`, and the content scope as
+   `Scope`. It creates the `Linter` with them, so the dictionary, glossary, and deprecated-terms files are
+   read through the content scope.
+4. It calls `Linter.LintFiles(host, globs)` with the glob arguments when there are any, so the positional
+   globs replace the configured `include` and `exclude` patterns and the files that they select are read through
+   the trusted scope, and `Linter.LintConfiguredFiles()` otherwise, which uses the content scope of the options.
+5. It writes the string from `DiagnosticReporter.Format` as the only report text, with the
    `OutputFormat` of the context and the `--allow-empty` advice of the tool for an empty
    selection. The tool does no formatting of its own, so the output equals the library report for
    the same result.
-5. It maps `LintResult.Outcome` to the exit state. `NoFilesMatched` calls
+6. It maps `LintResult.Outcome` to the exit state. `NoFilesMatched` calls
    `Context.MarkNoFilesMatched` in the JSON formats and `Context.WriteNoFilesMatchedError` in
    text mode (exit code 2). `Failed` calls `Context.MarkFailure` in the JSON formats; in text
    mode it writes the closing line "Ste100Mark found linting issues" with the number of errors,
@@ -127,9 +143,14 @@ The method runs five steps:
    (exit code 1). `Success` leaves the exit code 0. The numeric values of `LintOutcome` equal the
    exit codes.
 
-A `LintConfigurationException` from steps 2 and 3 is an expected, user-correctable error: the
+A `LintConfigurationException` from steps 2 to 4 is an expected, user-correctable error: the
 method catches it and writes its message through `Context.WriteError`, so the message goes to
-stderr and the log file as any other lint failure, and the exit code is 1.
+stderr and the log file as any other lint failure, and the exit code is 1. This includes a file that
+the content scope refuses: the message names the path, and the run is an error and not an empty selection, so
+a refused file never makes the tool check fewer files without saying so. A mistake that the helper finds in
+step 1 (a root that does not exist, `--allow-root` with `--file-access follow`, a root on a network share) is a
+`PathException` or a `PathAccessException`, which `Main` prints as `Error: {message}` like any
+argument error.
 
 ### Error Handling
 
@@ -153,10 +174,13 @@ through `Context.WriteError` so that `--silent` and `--log` apply.
   is set.
 - **Validation** — `Program.Run` calls `Validation.Run(context)` when the `--validate` flag is
   set.
-- **Linter**, **DiagnosticReporter**, **LintResult**, and **LinterOptions** (Ste100MarkCore) —
-  `Program.RunToolLogic` creates the `Linter` from the options, calls its lint methods, formats
-  the result with `DiagnosticReporter`, and reads `LintResult.Outcome`. Only the public API of
-  the library is used, and `Context` is never passed to the library.
+- **Linter**, **DiagnosticReporter**, **LintResult**, **LintConfig**, and **LinterOptions** (Ste100MarkCore) —
+  `Program.RunToolLogic` loads the configuration with `LintConfig.FromFile(Scope, string)`, creates the `Linter` from
+  the options, calls its lint methods, formats the result with `DiagnosticReporter`, and reads `LintResult.Outcome`.
+  Only the public API of the library is used, and `Context` is never passed to the library.
+- **FileScope** (OTS) — the trusted `Scope` for the command line, the content scope that
+  `FileAccessCommandLine.CreateContentScope` creates, and `FileAccessCommandLine.HelpLines` for the usage text; see
+  *FileScope*.
 - **LintConfigurationException** (Ste100MarkCore) — an expected error of the lint path.
 
 ### Callers

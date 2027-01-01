@@ -37,6 +37,12 @@ current folder, so run the tool from the repository root. Globs on the
 command line replace `include`, and `exclude` is then not applied. The syntax
 of the globs is the same on the command line (more in [[command-line]]).
 
+The files that the configuration names (the dictionary, the glossary, the
+deprecated terms, and the `include` and `exclude` globs) can be confined to
+some folders with --file-access within or block, and --allow-root. A path
+outside them is an error that names it, and a `${VAR}` reference in a
+glossary path is refused in those modes (more in [[command-line]]).
+
 A profile puts a file in procedure mode (example: [[#procedure]]), and the
 `rules` of a profile apply in order (example: [[#profile-rules]]). A missing
 file named by --config is an error (example: [[#missing]]).

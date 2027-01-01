@@ -44,6 +44,28 @@ sections:
                   - Context_Create_NoArguments_ReturnsLintingDefaults
                   - Context_Create_ConfigFlag_SetsConfigFile
 
+              - id: Ste100Mark-Context-FileAccessArgumentParsing
+                title: >-
+                  The Context class shall parse the --file-access and --allow-root options with the shared
+                  file-access helper, shall expose the parsed options, and shall refuse a legacy, invalid,
+                  or missing value with the message of the helper, and a file-access option in place of
+                  the value of another option as a missing value of that option.
+                justification: |
+                  The two options belong to a shared command-line contract, so the values, the defaults,
+                  the conflicts, and the error messages must come from the shared helper and not from
+                  code of this tool. The default with neither option must be the mode that follows every
+                  link, which is the behavior of earlier versions.
+                children:
+                  - Ste100Mark-OTS-FileScope-CommandLine
+                tests:
+                  - Context_Create_NoFileAccessOptions_FollowsByDefault
+                  - Context_Create_FileAccessValue_SetsMode
+                  - Context_Create_AllowRoot_ImpliesWithinAndRecordsRoots
+                  - Context_Create_FileAccessLegacyValue_ThrowsPathExceptionWithReplacement
+                  - Context_Create_FileAccessInvalidOrMissingValue_ThrowsSharedMessages
+                  - Context_Create_LogFlag_FollowedByFileAccessOption_ReportsMissingLogValue
+                  - Context_Create_AllowRootWithFollow_FailsWhenScopeCreated
+
               - id: Ste100Mark-Context-FormatArgumentParsing
                 title: The Context class shall parse the --format option and expose the selected diagnostic output format.
                 justification: |

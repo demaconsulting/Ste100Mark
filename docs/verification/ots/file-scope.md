@@ -6,7 +6,8 @@ Software Requirements document.
 
 ### Required Functionality
 
-FileScope is the file selection, path resolution, and file access library used by the Linting subsystem, and its `Scope`
+FileScope is the file selection, path resolution, and file access library used by the Linting subsystem and, for the
+file-access options of the command line, by the Cli subsystem and the Program unit of the tool, and its `Scope`
 is part of the public API of the library through the scope in the options of the `Linter` and the file methods that take
 a scope. It selects the files of a lint run from an ordered list of include and `!` exclude globs, matches the profile
 globs against relative paths in memory, refuses malformed patterns, resolves configuration-relative paths, and gives a
@@ -408,3 +409,73 @@ contained scope.
 
 **Expected**: FileScope refuses the name as too long, which is a behavior of FileScope 0.4.0, and the library reports a
 `LintConfigurationException`.
+
+#### CommandLine (`Ste100Mark-OTS-FileScope-CommandLine`)
+
+The scenarios of this section use the `FileAccessCommandLine` helper through the `Context` and `Program` units of the
+tool, so they verify the shared options where the tool uses them.
+
+##### Context_Create_FileAccessValue_SetsMode
+
+**Scenario**: `--file-access` is given with each mode, in upper case, and with white space, and with a glob after it.
+
+**Expected**: FileScope sets the mode, and the glob stays a glob. With no option the mode is `follow`, as
+`Context_Create_NoFileAccessOptions_FollowsByDefault` shows.
+
+##### Context_Create_AllowRoot_ImpliesWithinAndRecordsRoots
+
+**Scenario**: `--allow-root` is given twice.
+
+**Expected**: FileScope records the roots in order and sets the mode `within`.
+
+##### Context_Create_FileAccessLegacyValue_ThrowsPathExceptionWithReplacement
+
+**Scenario**: `--file-access` is given with each legacy value.
+
+**Expected**: FileScope refuses it with a `PathException` whose message says which value to write.
+
+##### Context_Create_FileAccessInvalidOrMissingValue_ThrowsSharedMessages
+
+**Scenario**: `--file-access` has an invalid or no value, and `--allow-root` has no value.
+
+**Expected**: FileScope refuses each with its message.
+
+##### Context_Create_AllowRootWithFollow_FailsWhenScopeCreated
+
+**Scenario**: `--allow-root` and `--file-access follow` are given in both orders, and then a later
+`--file-access within`.
+
+**Expected**: FileScope raises the conflict when the content scope is created, and the last mode wins.
+
+##### Program_Run_Help_ListsFileAccessHelpLines
+
+**Scenario**: The tool prints its usage.
+
+**Expected**: Each help line of FileScope is in the usage, word for word.
+
+##### Program_Main_ContainedModeConfigNamesFileOutside_ReportsRefusalNamingPath
+
+**Scenario**: A configuration names files outside the allowed roots, and the tool runs with `within` and `block`.
+
+**Expected**: The content scope that FileScope creates refuses each one, the tool reports the path, and without the
+options the files are read.
+
+##### Program_Main_WithinAllowRootCoversDictionary_Succeeds
+
+**Scenario**: `--allow-root` names the folders of the working folder and of the sibling folder, and then only the
+working folder.
+
+**Expected**: FileScope allows the dictionary in the first case and refuses it in the second.
+
+##### Program_Main_AllowRootMissing_ReportsErrorAndReturnsOne
+
+**Scenario**: `--allow-root` names a folder that does not exist.
+
+**Expected**: FileScope refuses it when it creates the content scope, with its message.
+
+##### CliSubsystem_FileAccessFlow_ContextAndProgram_ConfinesConfiguredFiles
+
+**Scenario**: The options are parsed by `Context.Create` and the run is made by `Program.Run` in a project whose
+configuration names a dictionary outside the working folder.
+
+**Expected**: The mode is `within` and the run fails with the name of the refused dictionary in the log.

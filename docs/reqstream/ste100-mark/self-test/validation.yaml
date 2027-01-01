@@ -91,3 +91,15 @@ sections:
                   emit machine-readable lint diagnostics for automation workflows.
                 tests:
                   - Validation_Run_WithSilentContext_PassesLintJsonOutputSelfCheck
+
+              - id: Ste100Mark-Validation-LintFileAccessSelfCheck
+                title: >-
+                  The Validation class shall self-check the tool's file-access options by linting with
+                  `--file-access within` a project whose configuration names a dictionary outside the
+                  allowed roots and confirming that the run fails and names the refused file.
+                justification: |
+                  A self-check of the confinement provides observable evidence that the deployed tool
+                  refuses a file outside the allowed roots, so an operator can qualify the option in the
+                  environment where the tool runs.
+                tests:
+                  - Validation_Run_WithSilentContext_PassesLintFileAccessSelfCheck

@@ -55,6 +55,44 @@ sections:
             tests:
               - Program_Run_WithHelpFlag_DisplaysUsageInformation
 
+          - id: Ste100Mark-Program-FileAccess
+            title: >-
+              The Program class shall read the files that the configuration names through the content
+              scope that the file-access options select, shall read the paths that the user types on the
+              command line (the positional globs, the configuration file, and the default configuration
+              file of the current folder) through a trusted scope, and shall report a file that the scope
+              refuses as a configuration error that names the path, with exit code 1.
+            justification: |
+              The files that a configuration names are the ones that a reviewer of a repository cannot
+              trust, so they are confined. The paths that the user types are chosen by the user, so
+              confining them would make the tool refuse its own command line. A refusal must never
+              shrink the selection silently, so it is an error and not an empty selection.
+            children:
+              - Ste100Mark-OTS-FileScope-CommandLine
+              - Ste100MarkCore-Linter-OptionsScope
+            tests:
+              - Program_Main_ContainedModeConfigNamesFileOutside_ReportsRefusalNamingPath
+              - Program_Main_WithinAllowRootCoversDictionary_Succeeds
+              - Program_Main_WithinHostGlobOutsideRoots_StillLints
+              - Program_Main_AllowRootOnlyDocs_DefaultConfigInWorkingFolderStillLoads
+              - Program_Main_WithinConfigArgumentOutsideWorkingFolder_LoadsAndDefaultRootIsConfigFolder
+              - Program_Main_BlockDictionaryThroughLink_Refused
+              - Program_Main_WithinEnvironmentVariableInGlossaryPath_Refused
+              - Program_Main_RefusedGlob_DoesNotShrinkSelectionSilently
+              - Program_Main_AllowRootMissing_ReportsErrorAndReturnsOne
+              - Program_Main_AllowRootWithFollow_ReportsConflictAndReturnsOne
+              - Program_Main_LegacyFileAccessValue_PrintsErrorAndReturnsOne
+
+          - id: Ste100Mark-Program-FileAccessHelp
+            title: >-
+              The Program class shall list the two file-access options in its usage information with the
+              help lines of the shared file-access helper.
+            justification: |
+              The help lines are part of the shared contract, so every tool describes the options in
+              the same words.
+            tests:
+              - Program_Run_Help_ListsFileAccessHelpLines
+
           - id: Ste100Mark-Program-ExitCode-Success
             title: The Program class shall leave the exit code at 0 when a requested command completes successfully.
             justification: |

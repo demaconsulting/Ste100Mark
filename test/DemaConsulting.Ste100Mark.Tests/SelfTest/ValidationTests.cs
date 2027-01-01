@@ -180,6 +180,37 @@ public class ValidationTests
     }
 
     /// <summary>
+    ///     Test that Run reports the file-access self-check as passed.
+    /// </summary>
+    [Fact]
+    public void Validation_Run_WithSilentContext_PassesLintFileAccessSelfCheck()
+    {
+        // Arrange: setup unique log file path to capture silent context output
+        var logFile = Path.Combine(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
+        try
+        {
+            using (var context = Context.Create(["--silent", "--log", logFile]))
+            {
+                // Act: run validation with silent context and log file
+                Validation.Run(context);
+            }
+
+            // Assert: verify the file-access self-check passed and no failure was reported
+            var logContent = File.ReadAllText(logFile);
+            Assert.Contains("✓ Ste100Mark_LintFileAccessRefusesOutsideRoot - Passed", logContent);
+            Assert.DoesNotContain("✗ Ste100Mark_LintFileAccessRefusesOutsideRoot", logContent);
+            Assert.Contains("Total Tests: 6", logContent);
+        }
+        finally
+        {
+            if (File.Exists(logFile))
+            {
+                File.Delete(logFile);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Test that Run writes a valid TRX file when the results path ends with .trx.
     /// </summary>
     [Fact]

@@ -127,6 +127,21 @@ sections:
               - CliSubsystem_ConfigFlow_ContextAndProgram_AcceptsExplicitConfigPath
               - Run_MissingExplicitConfigFile_ReportsErrorWithoutThrowing
 
+          - id: Ste100Mark-Cli-FileAccess
+            title: >-
+              The Cli subsystem shall support the `--file-access` and `--allow-root` options of the shared
+              file-access command line, so that the files that the configuration names are opened through
+              a scope that the options select, and shall refuse a file outside the allowed roots.
+            justification: |
+              A user who lints a repository that it does not own needs the tool to confine the files
+              that the configuration names. The options, the values, the messages, and the defaults come
+              from one shared helper, so the tool behaves as every other DEMA Consulting tool does.
+            children:
+              - Ste100Mark-OTS-FileScope-CommandLine
+            tests:
+              - CliSubsystem_FileAccessFlow_ContextAndProgram_ConfinesConfiguredFiles
+              - CliSubsystem_AllowRootFlow_ContextAndProgram_AllowsTheNamedFolder
+
           - id: Ste100Mark-Cli-Format
             title: >-
               The Cli subsystem shall support --format flag with `text` and `json` values to select

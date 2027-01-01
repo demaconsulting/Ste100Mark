@@ -27,9 +27,9 @@ the information table.
   file has been written or an error has been recorded for an unsupported extension.
 
 Calls `PrintValidationHeader`, constructs a `TestResults` object named
-`"Ste100Mark Self-Validation"`, runs five self-check runners in this order (`RunVersionTest`,
-`RunHelpTest`, `RunLintCleanFileTest`, `RunLintViolationFileTest`, and
-`RunLintJsonOutputTest`), prints totals (using `WriteError` if any tests failed), and calls
+`"Ste100Mark Self-Validation"`, runs six self-check runners in this order (`RunVersionTest`,
+`RunHelpTest`, `RunLintCleanFileTest`, `RunLintViolationFileTest`,
+`RunLintJsonOutputTest`, and `RunLintFileAccessTest`), prints totals (using `WriteError` if any tests failed), and calls
 `WriteResultsFile` if `context.ResultsFile` is set.
 
 **Invocation contract of the runners**: `Program.Run` takes a `Context` and returns `void`; only
@@ -129,6 +129,19 @@ checked),
 reads the log content, and parses it with `System.Text.Json.JsonDocument.Parse`. A
 `JsonException` on a parse failure is caught by the broad `catch (Exception)` and recorded via
 `HandleTestException` like any other test failure.
+
+**RunLintFileAccessTest**: Verifies that `--file-access within` refuses a file that the configuration
+names outside the allowed roots. Expected outcome: the self-check passes when the run exits with 1 and the log names
+the refused file; it fails when the exit code is another value, the log does not name the file, or an exception occurs.
+
+- *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
+- *Returns*: `void`.
+
+Creates a temporary folder with a working folder `work` and a valid dictionary `outside.yaml` beside it. The
+working folder holds a compliant Markdown file and a `.ste100mark.yaml` that names `../outside.yaml` as the
+dictionary file. It switches the current directory to `work`, so the only default root is the working folder, and
+creates a `Context` with `--file-access within`, `--silent`, and `--log`, passes it to `Program.Run`, and reads
+`Context.ExitCode` and the log. The exit code must be 1 and the log must contain `outside.yaml`.
 
 **WriteResultsFile**: Serializes `testResults` to `context.ResultsFile`.
 

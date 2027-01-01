@@ -39,6 +39,13 @@ configuration file. One library defines the glob syntax for every path setting o
   qualified, extended-length, network, device, drive-relative, or root-relative)
 - `PathException` and `PathAccessException` - the exceptions for a malformed pattern or a path form that the platform
   does not allow (`PathException`), and for a path that a contained scope refuses (`PathAccessException`)
+- `FileAccessCommandLine` - the shared parser, help text, message set, and content-scope factory of the options
+  `--file-access` and `--allow-root`, used by the tool. `IsOption` and `Consume` read an option and its value from the
+  argument list, `Mode`, `Roots`, and `IsContained` hold the parsed state, `HelpLines` gives the two help lines, and
+  `CreateContentScope(workingDirectory, sourceFiles)` creates the scope for the files that the configuration names: a
+  trusted scope for the mode `follow`, and otherwise a contained scope over the roots (the working directory and the
+  folder of each source file when the user gave none). The helper refuses the legacy values, a missing or invalid value,
+  a root that does not exist, and the conflict of a root with `follow`, with its own messages.
 
 The design is written for FileScope 0.4.0, the minimum version. Two behavior changes of that release reach this
 project. Every name in a path is checked before any decision, so a name that is empty, a lone `.` or `..` as a name,
@@ -54,9 +61,11 @@ not limited.
 
 ### Integration Pattern
 
-The package is consumed as a NuGet package reference in the Ste100MarkCore library project, and the tool project reaches
-it through its project reference to the library, so it is a runtime dependency of the Ste100Mark tool package. It is
-also a dependency of the library package, because `Scope` is part of the public API of the library: the `Linter` has
+The package is consumed as a NuGet package reference in the Ste100MarkCore library project and, because the
+tool uses it directly for the file-access options, also in the Ste100Mark tool project, with the same plain
+(minimum) version. It is
+also a dependency of the library package, because `Scope` is part of the public API of the library: the `LinterOptions`
+has a `Scope` and the `Linter` has
 `LintFiles` and `LintConfiguredFiles` overloads that take a `Scope`. The reference is a plain (minimum) version, so a
 new release arrives through the weekly dependency update. The package is before version 1.0 and its API can change in
 a minor release, so the OTS tests and the build catch a break, and the code is then fixed in the same change as the
@@ -124,3 +133,12 @@ The following decisions are recorded here because they set what the tool accepts
   even when the path is inside the base folder, it returns a normalized fully qualified path where
   `SafePathCombine` keeps the text of `Path.Combine`, and it adds reserved-name checks. The helper
   guards the self-test and test paths and never a user glob.
+- **Two scopes in the tool.** `Program` reads the paths that the user types (the configuration file, the
+  positional globs, and the files that they select) through a trusted scope, and the files that the
+  configuration names through the content scope that `FileAccessCommandLine.CreateContentScope` creates. The
+  `--log` and `--results` files are written with the file system of the platform, as before, because they are
+  output paths that the user types and the tool never writes through a scope. The configuration file is loaded by
+  the tool and not by `Linter.FromConfigFile` or `Linter.FromDirectory`, because those read it through the
+  scope in the options, and `--allow-root docs` must not stop the tool from reading its own configuration file.
+- **Options are not configuration.** The file-access options are parsed with the helper and never read from the
+  configuration file or the environment, so a configuration file cannot widen its own roots.

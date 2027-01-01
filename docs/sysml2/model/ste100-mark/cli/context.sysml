@@ -17,8 +17,10 @@ package Ste100Mark_Context {
     // Context creates the folder of the log file through PathHelpers before opening it. It
     // reads the context-line limits of the LinterOptions of the Linter unit and selects the
     // OutputFormat declared with the DiagnosticReporter unit, both in the Ste100MarkCore system,
-    // so those are qualified. It implements no interface of the library.
+    // so those are qualified. It implements no interface of the library. It parses the file-access
+    // options with the FileAccessCommandLine helper of the FileScope OTS library.
     dependency Context to PathHelpers;
     dependency Context to Ste100MarkCore_Linter::Linter;
     dependency Context to Ste100MarkCore_DiagnosticReporter::DiagnosticReporter;
+    dependency Context to OtsDependencies::FileScope;
 }
