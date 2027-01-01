@@ -62,11 +62,14 @@ loader straight into `DictionarySense` values, and `ConvertSenses` validates bot
 **Load**: Produces the effective merged dictionary for one lint run.
 
 - *Parameters*: `LintConfig config` - effective lint configuration; `string configDirectory`
-  - base directory for resolving a relative `dictionary.file` path. `Load` resolves the path
+  - base directory for resolving a relative `dictionary.file` path; `Scope? scope` - the scope that
+  reads the dictionary file, or `null` for a trusted scope at `configDirectory` that lasts for the call.
+  `Load` resolves the path
   with `FsPath.Resolve(Path.GetFullPath(configDirectory), file)` of FileScope: a relative path
   resolves against the base directory (`Path.GetFullPath` reads the working directory only when
   `configDirectory` is itself relative), and an absolute or
-  UNC path is used as written (normalized).
+  UNC path is used as written (normalized). The resolved, fully qualified path is what the scope
+  judges, so a scope with another base folder still decides on the right file.
 - *Returns*: `LintDictionary` - merged dictionary ready for lookups.
 - *Preconditions*: Both arguments are non-null.
 - *Postconditions*: Merge order is embedded dictionary (unless disabled), project dictionary
@@ -96,11 +99,16 @@ path). `LintGlossary.ValidateAgainst` uses it to name the conflicting source.
 - *Postconditions*: Throws if the resource is missing because that indicates a packaging
   defect rather than user input.
 
-**LoadDictionaryFile**: Reads a project-supplied dictionary file from disk and parses it.
+**LoadDictionaryFile**: Reads a project-supplied dictionary file through a scope and parses it.
 
-- *Parameters*: `string path` - resolved file path.
+- *Parameters*: `string path` - resolved, fully qualified file path; the path as configured, for messages;
+  the configuration directory; the scope or `null`.
 - *Returns*: `IEnumerable<DictionaryEntry>` - parsed project entries.
-- *Postconditions*: The file must exist and conform to the dictionary YAML schema.
+- *Postconditions*: `Scope.FileExists` decides that the file exists (a folder or a missing file gives
+  `Dictionary file '...' was not found.`), and `Scope.ReadAllText` reads it, so no read bypasses the scope.
+  A path that a contained scope refuses (outside the roots, through a link, or a hard link) is a
+  `LintConfigurationException` (`Dictionary file '<configured>' ('<path>') is refused: ...`). The file must
+  conform to the dictionary YAML schema.
 
 **ParseDictionaryYaml**: Converts raw YAML text into `DictionaryEntry` records.
 
@@ -133,8 +141,9 @@ can serve several threads.
 - **LintConfig** - supplies `DictionaryConfig` settings.
 - **LintConfigurationException** - the exception type for every load problem.
 - **YamlLoader** - reads the dictionary YAML schema.
-- **FileScope** (OTS) - `FsPath.Resolve` resolves the project dictionary file path; see *FileScope*.
-- **.NET BCL** - uses `File`, `Path`, `StreamReader`, and assembly manifest-resource APIs.
+- **FileScope** (OTS) - `FsPath.Resolve` resolves the project dictionary file path, and `Scope.FileExists` and
+  `Scope.ReadAllText` read it; see *FileScope*.
+- **.NET BCL** - uses `Path`, `StreamReader`, and assembly manifest-resource APIs.
 - **DictionaryChecker** - consumes the merged entries during lint evaluation.
 
 #### Callers

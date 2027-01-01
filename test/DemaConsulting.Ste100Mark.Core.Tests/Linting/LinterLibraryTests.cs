@@ -34,6 +34,11 @@ namespace DemaConsulting.Ste100Mark.Core.Tests.Linting;
 [Collection("Sequential")]
 public sealed class LinterLibraryTests : IDisposable
 {
+    private const string PerformDictionary = "perform:\n  - pos: verb\n    alternatives: [carry out]\n";
+    private const string ZorbixGlossary = "Zorbix: A made-up term.\n";
+    private const string OldThingDeprecated = "old thing:\n  use: new thing\n";
+    private const string CleanDocument = "# Title\n\nOpen the panel.\n";
+
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("ste100mark-library-test-");
 
     /// <summary>
@@ -445,6 +450,7 @@ public sealed class LinterLibraryTests : IDisposable
         Assert.False(options.AllowEmptySelection);
         Assert.False(options.DetailedFindings);
         Assert.Null(options.ConfigDirectory);
+        Assert.Null(options.Scope);
         Assert.Equal(LinterOptions.DefaultContextLines, options.ContextLines);
         Assert.Equal(2, LinterOptions.DefaultContextLines);
         Assert.Equal(10, LinterOptions.MaxContextLines);
@@ -588,6 +594,431 @@ public sealed class LinterLibraryTests : IDisposable
 
         // Assert
         Assert.All(results, r => Assert.Equal(expected, r));
+    }
+
+    /// <summary>
+    ///     Test that a contained scope in the options refuses a dictionary, glossary, or deprecated-terms file
+    ///     that the configuration names by an absolute path or with <c>..</c> outside the roots, and that the
+    ///     error names the path; without the scope the same file is read.
+    /// </summary>
+    /// <param name="kind">The kind of file: dictionary, glossary, or deprecated.</param>
+    /// <param name="form">How the path is written: absolute or parent.</param>
+    [Theory]
+    [InlineData("dictionary", "absolute")]
+    [InlineData("dictionary", "parent")]
+    [InlineData("glossary", "absolute")]
+    [InlineData("glossary", "parent")]
+    [InlineData("deprecated", "absolute")]
+    [InlineData("deprecated", "parent")]
+    public void Linter_FromYaml_ContainedScopeFileOutsideRoots_ThrowsNamingPath(string kind, string form)
+    {
+        // Arrange: a file outside the only root, and a contained scope
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        var outside = scratch.WriteText("outside/x.yaml", ContentOf(kind));
+        var path = form == "absolute" ? outside : "../outside/x.yaml";
+        using var scope = Scope.Contained(root, [root]);
+
+        // Act: create a linter with the scope, and one without
+        var ex = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromYaml(YamlFor(kind, path), root, new LinterOptions { Scope = scope }));
+        var trusted = Linter.FromYaml(YamlFor(kind, path), root);
+
+        // Assert: the scope refused the path and named it; the default access read the file
+        Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+        Assert.Contains("refused", ex.Message, StringComparison.Ordinal);
+        Assert.NotNull(trusted);
+    }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a glob outside the roots for a glossary or deprecated-terms file,
+    ///     written as an absolute path or with <c>..</c>.
+    /// </summary>
+    /// <param name="kind">The kind of file: glossary or deprecated.</param>
+    /// <param name="form">How the glob is written: absolute or parent.</param>
+    [Theory]
+    [InlineData("glossary", "absolute")]
+    [InlineData("glossary", "parent")]
+    [InlineData("deprecated", "absolute")]
+    [InlineData("deprecated", "parent")]
+    public void Linter_FromYaml_ContainedScopeGlobOutsideRoots_ThrowsNamingFolder(string kind, string form)
+    {
+        // Arrange: a file outside the only root, and a glob that selects it
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        var outsideFile = scratch.WriteText("outside/x.yaml", ContentOf(kind));
+        var glob = form == "absolute" ? Path.Combine(Path.GetDirectoryName(outsideFile)!, "*.yaml") : "../outside/*.yaml";
+        using var scope = Scope.Contained(root, [root]);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromYaml(YamlFor(kind, glob), root, new LinterOptions { Scope = scope }));
+        var trusted = Linter.FromYaml(YamlFor(kind, glob), root);
+
+        // Assert: the refusal names the outside folder; the default access read the file
+        Assert.Contains("outside", ex.Message, StringComparison.Ordinal);
+        Assert.NotNull(trusted);
+    }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a dictionary, glossary, or deprecated-terms file that
+    ///     the configuration names through a link to a folder outside the roots, in both contained modes.
+    /// </summary>
+    /// <param name="kind">The kind of file: dictionary, glossary, or deprecated.</param>
+    /// <param name="mode">The link mode of the scope.</param>
+    [Theory]
+    [InlineData("dictionary", LinkMode.Within)]
+    [InlineData("dictionary", LinkMode.Block)]
+    [InlineData("glossary", LinkMode.Within)]
+    [InlineData("glossary", LinkMode.Block)]
+    [InlineData("deprecated", LinkMode.Within)]
+    [InlineData("deprecated", LinkMode.Block)]
+    public void Linter_FromYaml_ContainedScopeFileThroughFolderLink_ThrowsNamingPath(string kind, LinkMode mode)
+    {
+        // Arrange: a link inside the root to a folder outside it
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("outside/x.yaml", ContentOf(kind));
+        CreateLinkOrSkip(scratch, FolderLinkKind(), "root/lnk", "outside");
+        using var scope = Scope.Contained(root, [root], mode);
+
+        // Act: name the file through the link, as a literal path and as a glob
+        var literal = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromYaml(YamlFor(kind, "lnk/x.yaml"), root, new LinterOptions { Scope = scope }));
+        var trusted = Linter.FromYaml(YamlFor(kind, "lnk/x.yaml"), root);
+
+        // Assert: the scope refused the path and named it; the default access followed the link
+        Assert.Contains("lnk/x.yaml", literal.Message, StringComparison.Ordinal);
+        Assert.NotNull(trusted);
+        if (kind != "dictionary")
+        {
+            Assert.Throws<LintConfigurationException>(
+                () => Linter.FromYaml(YamlFor(kind, "lnk/*.yaml"), root, new LinterOptions { Scope = scope }));
+        }
+    }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a dictionary, glossary, or deprecated-terms file that is a hard link,
+    ///     although it is inside the roots, because the content can belong to a file outside them.
+    /// </summary>
+    /// <param name="kind">The kind of file: dictionary, glossary, or deprecated.</param>
+    [Theory]
+    [InlineData("dictionary")]
+    [InlineData("glossary")]
+    [InlineData("deprecated")]
+    public void Linter_FromYaml_ContainedScopeFileHardLinkedOutside_ThrowsNamingPath(string kind)
+    {
+        // Arrange: a second name inside the root for a file that is outside it
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("outside/x.yaml", ContentOf(kind));
+        CreateLinkOrSkip(scratch, LinkKind.HardLink, "root/hard.yaml", "outside/x.yaml");
+        using var scope = Scope.Contained(root, [root]);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromYaml(YamlFor(kind, "hard.yaml"), root, new LinterOptions { Scope = scope }));
+        var trusted = Linter.FromYaml(YamlFor(kind, "hard.yaml"), root);
+
+        // Assert: the scope refused the path and named it; the default access read the file
+        Assert.Contains("hard.yaml", ex.Message, StringComparison.Ordinal);
+        Assert.NotNull(trusted);
+    }
+
+    /// <summary>
+    ///     Test that the configured include patterns are confined by the scope in the options: a pattern outside
+    ///     the roots is refused, and the default access selects the file.
+    /// </summary>
+    /// <param name="form">How the pattern is written: absolute or parent.</param>
+    [Theory]
+    [InlineData("absolute")]
+    [InlineData("parent")]
+    public void Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder(string form)
+    {
+        // Arrange: a document outside the only root, and an include pattern that names it
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        var outsideDocument = scratch.WriteText("outside/doc.md", CleanDocument);
+        var pattern = form == "absolute" ? outsideDocument : "../outside/doc.md";
+        var yaml = $"include: ['{pattern}']\n";
+        using var scope = Scope.Contained(root, [root]);
+        var confined = Linter.FromYaml(yaml, root, new LinterOptions { Scope = scope });
+        var trusted = Linter.FromYaml(yaml, root);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(
+            () => confined.LintConfiguredFiles(cancellationToken: TestContext.Current.CancellationToken));
+        var result = trusted.LintConfiguredFiles(root, TestContext.Current.CancellationToken);
+
+        // Assert: the refusal names the outside folder; the default access lints the file
+        Assert.Contains("outside", ex.Message, StringComparison.Ordinal);
+        Assert.Single(result.Files);
+    }
+
+    /// <summary>
+    ///     Test that the configured include patterns are refused when they select files through a link to a folder
+    ///     outside the roots, and when they select a hard-linked document.
+    /// </summary>
+    /// <param name="mode">The link mode of the scope.</param>
+    [Theory]
+    [InlineData(LinkMode.Within)]
+    [InlineData(LinkMode.Block)]
+    public void Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeThroughLinks_Throws(LinkMode mode)
+    {
+        // Arrange: a folder link and a hard link inside the root, both to content outside it
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("outside/doc.md", CleanDocument);
+        CreateLinkOrSkip(scratch, FolderLinkKind(), "root/lnk", "outside");
+        CreateLinkOrSkip(scratch, LinkKind.HardLink, "root/hard.md", "outside/doc.md");
+        using var scope = Scope.Contained(root, [root], mode);
+        var options = new LinterOptions { Scope = scope };
+
+        // Act
+        var byLink = Linter.FromYaml("include: ['lnk/*.md']\n", root, options);
+        var byHardLink = Linter.FromYaml("include: ['hard.md']\n", root, options);
+
+        // Assert: both runs are refused
+        Assert.Throws<LintConfigurationException>(
+            () => byLink.LintConfiguredFiles(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<LintConfigurationException>(
+            () => byHardLink.LintConfiguredFiles(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Test that the discovery of the configuration file goes through the scope in the options: a folder
+    ///     outside the roots is refused, a hard-linked configuration file is refused, and a file inside is loaded.
+    /// </summary>
+    [Fact]
+    public void Linter_FromDirectory_ContainedScope_ConfinesDiscoveryAndLoad()
+    {
+        // Arrange: a root with a configuration file of its own, a folder outside it, and a hard-linked configuration
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        var other = scratch.CreateFolder("other");
+        var outside = scratch.CreateFolder("outside");
+        scratch.WriteText("root/.ste100mark.yaml", "dictionary:\n  use-embedded: false\n  file: dict.yaml\n");
+        scratch.WriteText("root/dict.yaml", PerformDictionary);
+        scratch.WriteText("outside/.ste100mark.yaml", "rules:\n  max-words-procedure: 18\n");
+        scratch.WriteText("other/real.yaml", "rules:\n  max-words-procedure: 18\n");
+        using var scope = Scope.Contained(root, [root]);
+        var options = new LinterOptions { Scope = scope };
+
+        // Act
+        var inside = Linter.FromDirectory(root, options);
+        var folderOutside = Assert.Throws<LintConfigurationException>(() => Linter.FromDirectory(outside, options));
+        var fileOutside = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromConfigFile(Path.Combine(other, "real.yaml"), options));
+        var trusted = Linter.FromDirectory(outside);
+
+        // Assert: the file inside was discovered and its dictionary read; the others were refused
+        Assert.Contains(inside.Lint("We perform the check.").Diagnostics, d => d.RuleCode == RuleCodes.Dictionary);
+        Assert.Contains("outside", folderOutside.Message, StringComparison.Ordinal);
+        Assert.Contains("real.yaml", fileOutside.Message, StringComparison.Ordinal);
+        Assert.NotNull(trusted);
+    }
+
+    /// <summary>
+    ///     Test that a hard-linked configuration file is refused by a contained scope.
+    /// </summary>
+    [Fact]
+    public void Linter_FromDirectory_ContainedScopeConfigHardLinked_Throws()
+    {
+        // Arrange: a configuration file inside the root that is a second name for a file outside it
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("outside/config.yaml", "rules:\n  max-words-procedure: 18\n");
+        CreateLinkOrSkip(scratch, LinkKind.HardLink, "root/.ste100mark.yaml", "outside/config.yaml");
+        using var scope = Scope.Contained(root, [root]);
+
+        // Act / Assert
+        var ex = Assert.Throws<LintConfigurationException>(
+            () => Linter.FromDirectory(root, new LinterOptions { Scope = scope }));
+        Assert.Contains(".ste100mark.yaml", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that every file that the configuration names is read when it is inside the roots of a contained
+    ///     scope, in both contained modes, and that the documents are linted through the scope.
+    /// </summary>
+    /// <param name="mode">The link mode of the scope.</param>
+    [Theory]
+    [InlineData(LinkMode.Within)]
+    [InlineData(LinkMode.Block)]
+    public void Linter_FromYaml_ContainedScopeInside_LoadsAndLints(LinkMode mode)
+    {
+        // Arrange: a dictionary, a glossary, a deprecated-terms file, and a document, all inside the root
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("root/dict.yaml", PerformDictionary);
+        scratch.WriteText("root/terms/terms.yaml", ZorbixGlossary);
+        scratch.WriteText("root/dep.yaml", OldThingDeprecated);
+        scratch.WriteText("root/docs/a.md", "# A\n\nWe perform the check on the old thing. Zorbix is fine.\n");
+        using var scope = Scope.Contained(root, [root], mode);
+        const string yaml = "include: ['docs/*.md']\ndictionary:\n  use-embedded: false\n  file: dict.yaml\n  glossary-file: 'terms/*.yaml'\n  deprecated-file: dep.yaml\n";
+
+        // Act
+        var linter = Linter.FromYaml(yaml, root, new LinterOptions { Scope = scope });
+        var result = linter.LintConfiguredFiles(cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the document was read and all three files took part
+        Assert.Equal(["docs/a.md"], result.Files);
+        Assert.Contains(result.Diagnostics, d => d.Message.Contains("perform", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, d => d.Message.Contains("old thing", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Message.Contains("Zorbix", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a trusted scope in the options gives the same report as no scope, and that with no scope a path
+    ///     outside the configuration folder is still read: the default behavior is unchanged.
+    /// </summary>
+    [Fact]
+    public void Linter_LintFiles_TrustedOptionsScope_GivesSameReportAsNoScope()
+    {
+        // Arrange: a document with a BOM and findings, and a dictionary file outside the configuration folder
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        var outside = scratch.WriteText("outside/dict.yaml", PerformDictionary);
+        File.WriteAllText(
+            Path.Combine(root, "bom.md"),
+            "# Title\r\n\r\nWe perform the check; close it.\r\n",
+            new System.Text.UTF8Encoding(true));
+        var yaml = $"dictionary:\n  use-embedded: false\n  file: '{outside}'\n";
+        using var scope = Scope.Trusted(root);
+        var withScope = Linter.FromYaml(yaml, root, new LinterOptions { Scope = scope });
+        var withoutScope = Linter.FromYaml(yaml, root);
+
+        // Act
+        var scoped = withScope.LintFiles(["*.md"], cancellationToken: TestContext.Current.CancellationToken);
+        var plain = withoutScope.LintFiles(["*.md"], root, TestContext.Current.CancellationToken);
+
+        // Assert: the reports are identical and have both findings
+        Assert.Equal(
+            DiagnosticReporter.Format(plain, new ReportOptions { Format = OutputFormat.Json }),
+            DiagnosticReporter.Format(scoped, new ReportOptions { Format = OutputFormat.Json }));
+        Assert.Equal(2, scoped.Diagnostics.Count);
+    }
+
+    /// <summary>
+    ///     Test that an explicit scope wins over the scope in the options, so a host can read the documents that it
+    ///     names itself through a trusted scope, and that a base directory that differs from the base of the scope in
+    ///     the options is refused.
+    /// </summary>
+    [Fact]
+    public void Linter_LintFiles_ExplicitTrustedScope_OverridesContainedOptionsScope()
+    {
+        // Arrange: a linter with a contained scope, and a document outside the root
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        var outsideDocument = scratch.WriteText("outside/doc.md", CleanDocument);
+        using var contained = Scope.Contained(root, [root]);
+        var linter = new Linter(new LintConfig(), new LinterOptions { Scope = contained });
+        using var trusted = Scope.Trusted(root);
+
+        // Act / Assert: the options scope refuses the document; the explicit trusted scope reads it
+        Assert.Throws<LintConfigurationException>(
+            () => linter.LintFiles([outsideDocument], cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Single(linter.LintFiles(trusted, [outsideDocument], TestContext.Current.CancellationToken).Files);
+
+        // Assert: a base directory must be null or the base of the scope in the options
+        Assert.Throws<ArgumentException>(
+            () => linter.LintFiles(["*.md"], scratch.Path, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentException>(
+            () => linter.LintConfiguredFiles(scratch.Path, TestContext.Current.CancellationToken));
+        Assert.Equal(
+            LintOutcome.NoFilesMatched,
+            linter.LintFiles(["*.md"], root, TestContext.Current.CancellationToken).Outcome);
+    }
+
+    /// <summary>
+    ///     Test that a <c>${VAR}</c> reference in a glossary path is refused under a contained scope, naming the
+    ///     variable, and is expanded by the default access.
+    /// </summary>
+    [Fact]
+    public void Linter_FromYaml_ContainedScopeEnvironmentVariableInGlossaryPath_IsRefused()
+    {
+        // Arrange: a variable that names a folder with a glossary file inside the root
+        const string variable = "STE100MARK_CONFINED_TEST_DIR";
+        using var scratch = ScratchDirectory.Create("ste100mark-confined-test-");
+        var root = scratch.CreateFolder("root");
+        var terms = scratch.CreateFolder("root/terms");
+        scratch.WriteText("root/terms/terms.yaml", ZorbixGlossary);
+        const string yaml = "dictionary:\n  glossary-file: '${" + variable + "}/terms.yaml'\n";
+        using var scope = Scope.Contained(root, [root]);
+        var original = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, terms);
+        try
+        {
+            // Act
+            var ex = Assert.Throws<LintConfigurationException>(
+                () => Linter.FromYaml(yaml, root, new LinterOptions { Scope = scope }));
+            var trusted = Linter.FromYaml(yaml, root);
+
+            // Assert: the refusal names the variable, and the default access expanded it
+            Assert.Contains(variable, ex.Message, StringComparison.Ordinal);
+            Assert.Contains("refused", ex.Message, StringComparison.Ordinal);
+            Assert.NotNull(trusted);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, original);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the linter keeps the scope instance of the options in its copy and does not dispose it.
+    /// </summary>
+    [Fact]
+    public void Linter_Options_CopiesScope_ReferenceKept()
+    {
+        // Arrange
+        using var scope = Scope.Trusted(_directory.FullName);
+
+        // Act
+        var linter = new Linter(new LintConfig(), new LinterOptions { Scope = scope });
+        linter.LintFiles(["*.md"], cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the same instance, still usable
+        Assert.Same(scope, linter.Options.Scope);
+        Assert.False(scope.IsContained);
+        Assert.Equal(_directory.FullName, scope.Resolve("."), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     Returns the content of a valid file of a kind.
+    /// </summary>
+    private static string ContentOf(string kind) => kind switch
+    {
+        "dictionary" => PerformDictionary,
+        "glossary" => ZorbixGlossary,
+        _ => OldThingDeprecated
+    };
+
+    /// <summary>
+    ///     Returns the configuration that names a file of a kind.
+    /// </summary>
+    private static string YamlFor(string kind, string path) => kind switch
+    {
+        "dictionary" => $"dictionary:\n  file: '{path}'\n",
+        "glossary" => $"dictionary:\n  glossary-file: '{path}'\n",
+        _ => $"dictionary:\n  deprecated-file: '{path}'\n"
+    };
+
+    /// <summary>
+    ///     Returns the kind of link to a folder that the platform creates without a privilege.
+    /// </summary>
+    private static LinkKind FolderLinkKind() =>
+        OperatingSystem.IsWindows() ? LinkKind.Junction : LinkKind.SymbolicLinkFolder;
+
+    /// <summary>
+    ///     Creates a link in <paramref name="scratch"/>, or skips the test when the platform or the account cannot.
+    /// </summary>
+    private static void CreateLinkOrSkip(ScratchDirectory scratch, LinkKind kind, string link, string target)
+    {
+        var canCreate = scratch.CanCreateLink(kind, out var reason);
+        Assert.SkipUnless(canCreate, reason);
+        var created = scratch.TryCreateLink(kind, link, target, out _, out var failure);
+        Assert.SkipUnless(created, failure);
     }
 
     /// <summary>

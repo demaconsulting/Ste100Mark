@@ -72,6 +72,20 @@ examples:
       {
           Console.Error.WriteLine($"{ex.FilePath}:{ex.Line}: {ex.Message}");
       }
+  - name: confine
+    kind: snippet
+    language: csharp
+    save-as: Confine.cs
+    description: Read no file outside one folder, the configuration files too.
+    content: |
+      using DemaConsulting.FileScope;
+      using DemaConsulting.Ste100Mark.Core.Linting;
+
+      using var scope = Scope.Contained("C:/work/project", ["C:/work/project"]);
+      var options = new LinterOptions { Scope = scope };
+
+      var linter = Linter.FromDirectory("C:/work/project", options);
+      LintResult result = linter.LintConfiguredFiles();
 ---
 The `DemaConsulting.Ste100Mark.Core` package is the lint engine of the
 `ste100mark` tool. A program in the same process uses it with no subprocess
@@ -120,6 +134,22 @@ the rules as data (more in [[rules]]).
 `LintResult.Outcome` is the exit code of the tool: `Success` (0), `Failed`
 (1), or `NoFilesMatched` (2). With `Strict`, a warning also gives `Failed`.
 A host decides pass or fail with `IsSuccess`.
+
+## Confine the reads
+
+By default the linter reads any file that the configuration names. To keep
+every read inside some folders, make a contained `Scope` of the
+`DemaConsulting.FileScope` package and pass it once in
+`LinterOptions.Scope` (snippet: [[#confine]]). The linter then reads
+everything through it: the configuration file, the dictionary, glossary, and
+deprecated-terms files, the files that `include` and `exclude` select, and
+the documents. A path outside the folders (absolute, with `..`, or through a
+link) and a hard-linked file raise `LintConfigurationException`, and the
+message names the path. A `${VAR}` reference in a glossary path is refused,
+because the environment is not part of the configuration.
+
+You own the scope: the linter never disposes it. A scope that you pass to
+`LintFiles` or `LintConfiguredFiles` wins for that call.
 
 ## Errors and threads
 

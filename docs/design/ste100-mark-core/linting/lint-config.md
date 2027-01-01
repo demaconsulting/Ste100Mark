@@ -152,14 +152,24 @@ YAML keys stay as they were. `DictionarySenseYaml` is also the binding shape of 
 
 #### Key Methods
 
-**FromFile**: Loads a configuration from a YAML file.
+**FromFile(string path)**: Loads a configuration from a YAML file.
 
 - *Parameters*: `string path` - the file, absolute or relative to the current directory.
 - *Returns*: `LintConfig` - a new, fully populated configuration.
 - *Preconditions*: `path` is not null or empty.
 - *Postconditions*: An empty or comment-only file gives the defaults. Relative paths inside the
   file are not resolved here; they resolve against `LinterOptions.ConfigDirectory` when a `Linter` is
-  created. Every call returns an independent instance.
+  created. Every call returns an independent instance. The file is read through a trusted FileScope
+  scope at the working directory that lasts for the call.
+
+**FromFile(Scope scope, string path)**: The same, through a scope of the caller.
+
+- *Parameters*: `Scope scope` - the scope that resolves the path and reads the file; the method does not
+  dispose it; `string path` - absolute, or relative to `Scope.BaseDirectory`.
+- *Preconditions*: `scope` is not null; `path` is not null or empty.
+- *Postconditions*: The result is the one of the path overload. A contained scope refuses a path outside
+  its roots (absolute, with `..`, or through a link) and a hard-linked file, and the refusal is a
+  `LintConfigurationException` that names the path. `SourcePath` keeps the path as written.
 
 **FromYaml**: Loads a configuration from YAML text.
 
@@ -169,8 +179,11 @@ YAML keys stay as they were. `DictionarySenseYaml` is also the binding shape of 
 - *Preconditions*: `yaml` is not null.
 - *Postconditions*: An empty string gives the defaults. No file is read.
 
-`Load` is the internal common path: it treats a `null` path as "no configuration file resolved" and returns the
-defaults, throws when the file does not exist, and otherwise calls the parser. The parser reads the text with
+`Load(path, scope)` is the internal common path: it treats a `null` path as "no configuration file resolved" and returns
+the defaults, creates and later disposes a trusted scope when the caller gives none, asks the scope whether the file
+exists (`Lint configuration file '...' not found.` when it does not), reads the text with `Scope.ReadAllText`, and calls
+the parser. A `PathException` or `PathAccessException` of the scope becomes a `LintConfigurationException`
+(`Lint configuration file '...' is refused: ...`) with the path in `FilePath`. The parser reads the text with
 `YamlLoader.Read` into `LintConfigYaml` (kebab-case keys, a key that no property has is ignored, and the scalar rules of
 the *YamlLoader* unit), maps it into the public model with `ToModel`, and then compiles every profile glob, so that a
 malformed, empty, or rooted glob is reported when the configuration is loaded with the source named, and is not a

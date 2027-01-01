@@ -6,13 +6,13 @@ Software Requirements document.
 
 ### Required Functionality
 
-FileScope is the file selection and path resolution library used by the Linting subsystem, and its
-`Scope` is part of the public API of the library through the file methods of the `Linter` that take
-a scope. It selects the files of a lint run from an ordered list of include and `!` exclude globs,
-matches the profile globs against relative paths in memory, refuses malformed patterns, resolves
-configuration-relative paths, and gives a trusted or a contained scope that reads the files of the
-run. Correct selection, ordering, matching, refusal, resolution, and scoped access confirm that the
-library works for the project's usage.
+FileScope is the file selection, path resolution, and file access library used by the Linting subsystem, and its `Scope`
+is part of the public API of the library through the scope in the options of the `Linter` and the file methods that take
+a scope. It selects the files of a lint run from an ordered list of include and `!` exclude globs, matches the profile
+globs against relative paths in memory, refuses malformed patterns, resolves configuration-relative paths, and gives a
+trusted or a contained scope through which every file of the run is read. A contained scope refuses an absolute path, a
+parent segment, a link, and a hard link outside its roots. Correct selection, ordering, matching, refusal, resolution,
+and scoped access confirm that the library works for the project's usage.
 
 ### Verification Approach
 
@@ -297,3 +297,114 @@ formats both results as JSON.
 
 **Expected**: The two JSON reports are identical, which shows that `Scope.ReadAllText` returns the same text as the
 default file read, and the result holds the one finding.
+
+#### ContainedAccess (`Ste100Mark-OTS-FileScope-ContainedAccess`)
+
+The scenarios of this section use a contained scope for a `root` folder beside an `outside` folder. The links are made
+with the `ScratchDirectory` type of FileScope: a junction on Windows and a symbolic link elsewhere for a folder, and
+a hard link for a file. A scenario that needs a kind of link that the machine cannot create is skipped, and the skip
+is reported, not hidden.
+
+##### Linter_FromYaml_ContainedScopeFileOutsideRoots_ThrowsNamingPath
+
+**Scenario**: A configuration names a dictionary, a glossary, or a deprecated-terms file outside the root, by an
+absolute path or with `..`, and the linter is created with the contained scope in its options, and again without it.
+
+**Expected**: FileScope refuses the path with the scope, the error names the path, and the linter without a scope reads
+the file.
+
+##### Linter_FromYaml_ContainedScopeGlobOutsideRoots_ThrowsNamingFolder
+
+**Scenario**: The same, with a glob for a glossary or a deprecated-terms file.
+
+**Expected**: FileScope reports the glob as refused, and the library turns it into an error that names the folder.
+
+##### Linter_FromYaml_ContainedScopeFileThroughFolderLink_ThrowsNamingPath
+
+**Scenario**: A link inside the root points to the `outside` folder, and the configuration names a file through it,
+with a scope in the `Within` mode and one in the `Block` mode.
+
+**Expected**: FileScope refuses the path in both modes, the error names it, and a trusted access follows the link.
+
+##### Linter_FromYaml_ContainedScopeFileHardLinkedOutside_ThrowsNamingPath
+
+**Scenario**: A file inside the root is a second name for a file outside it, and the configuration names it.
+
+**Expected**: FileScope refuses the hard-linked file, and the error names it.
+
+##### Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder
+
+**Scenario**: An include pattern names a document outside the root, by an absolute path or with `..`.
+
+**Expected**: FileScope refuses the pattern, and the library reports a `LintConfigurationException` that names the
+folder; the same linter without a scope selects the file.
+
+##### Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeThroughLinks_Throws
+
+**Scenario**: An include pattern selects files through a folder link, and another one selects a hard-linked document,
+with both contained modes.
+
+**Expected**: FileScope refuses both, and the library reports a `LintConfigurationException`.
+
+##### Linter_FromDirectory_ContainedScope_ConfinesDiscoveryAndLoad
+
+**Scenario**: A linter is created from the folders inside and outside the root with the contained scope, and from a
+configuration file outside the root.
+
+**Expected**: The configuration file inside is found and loaded, with its dictionary, and the folder and the file
+outside are refused.
+
+##### Linter_FromDirectory_ContainedScopeConfigHardLinked_Throws
+
+**Scenario**: The `.ste100mark.yaml` of the root is a second name for a file outside the root.
+
+**Expected**: FileScope refuses the hard link, and the error names the file.
+
+##### LintConfig_FromFile_ContainedScope_RefusesOutsideAndReportsMissingInside
+
+**Scenario**: `LintConfig.FromFile` loads through a contained scope a file inside the root, a missing file, and files
+outside the root by an absolute path and with `..`.
+
+**Expected**: The file inside loads, the missing file is reported as not found, and the others are refused with the path
+named.
+
+##### LintConfig_FromFile_ContainedScopeHardLinked_Throws
+
+**Scenario**: `LintConfig.FromFile` loads a hard-linked file through a contained scope.
+
+**Expected**: FileScope refuses it, and the error names the file.
+
+##### Load_ContainedScopeFileOutsideRoots_ThrowsNamingPath
+
+**Scenario**: `LintGlossary.Load` reads a glossary or a deprecated-terms file by an absolute path, with `..`, by a glob,
+or with a `${VAR}` reference, through a contained scope.
+
+**Expected**: FileScope refuses each one, and the error names the path or the variable.
+
+##### Load_ContainedScopeFileThroughLink_ThrowsAndTrustedScopeReads
+
+**Scenario**: `LintGlossary.Load` reads a file through a folder link and a hard link, with a contained and with a
+trusted scope.
+
+**Expected**: The contained scope refuses both with the path named, and the trusted scope reads them.
+
+##### Load_ContainedScopeDictionaryOutsideRoots_ThrowsAndTrustedScopeLoads
+
+**Scenario**: `LintDictionary.Load` reads a dictionary file outside the root by an absolute path and with `..`, through
+a contained and a trusted scope.
+
+**Expected**: The contained scope refuses it with the path named, and the trusted scope loads it.
+
+##### Load_ContainedScopeDictionaryThroughLink_Throws
+
+**Scenario**: `LintDictionary.Load` reads a dictionary file through a folder link and as a hard link, through a
+contained scope.
+
+**Expected**: FileScope refuses both, and the error names the path.
+
+##### Load_OverlongNameSegment_ThrowsLintConfigurationException
+
+**Scenario**: A glossary path has a name of 300 characters, and the file is read through a trusted scope.
+
+**Expected**: FileScope refuses the name as too long, which is a behavior of FileScope 0.4.0, and the library reports a
+`LintConfigurationException`.

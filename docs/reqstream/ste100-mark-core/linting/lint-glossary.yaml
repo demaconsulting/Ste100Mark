@@ -63,6 +63,40 @@ sections:
                   - Load_UndefinedEnvironmentVariable_Throws
                   - Load_EmptyFile_YieldsNoTerms
 
+              - id: Ste100MarkCore-LintGlossary-ConfinedPaths
+                title: >-
+                  The LintGlossary class shall read every glossary and deprecated-term file through the
+                  scope that it is given, and shall refuse with a configuration error that names the
+                  path a file or glob outside the roots of a contained scope (an absolute path, a parent
+                  segment, or a link) and a hard-linked file, while a trusted scope reads them as before.
+                justification: |
+                  A host that confines the run must not read a glossary that the configuration places
+                  outside its roots. The refusal must name the path, so the author of the configuration
+                  can fix it, and a trusted scope must keep the behavior of earlier versions.
+                children:
+                  - Ste100Mark-OTS-FileScope-ContainedAccess
+                tests:
+                  - Load_ContainedScopeFileOutsideRoots_ThrowsNamingPath
+                  - Load_ContainedScopeFileThroughLink_ThrowsAndTrustedScopeReads
+                  - Load_ContainedScopeWithBaseAboveConfigDirectory_AnchorsRelativePathsAtConfigDirectory
+                  - Load_OverlongNameSegment_ThrowsLintConfigurationException
+
+              - id: Ste100MarkCore-LintGlossary-EnvironmentVariablesConfined
+                title: >-
+                  The LintGlossary class shall refuse with a configuration error that names the variable
+                  a ${VAR} reference in a glossary or deprecated-term path when the scope is contained,
+                  and shall expand it as before when the scope is trusted.
+                justification: |
+                  The environment is not part of the configuration that a reviewer read, so a contained
+                  scope does not let it choose a path. A trusted scope keeps the expansion that projects
+                  already use.
+                children:
+                  - Ste100Mark-OTS-FileScope-ContainedAccess
+                tests:
+                  - Load_ContainedScopeFileOutsideRoots_ThrowsNamingPath
+                  - Load_TrustedScopeEnvironmentVariable_IsExpanded
+                  - Load_EnvironmentVariable_IsExpanded
+
               - id: Ste100MarkCore-LintGlossary-Unreachable
                 title: >-
                   The LintGlossary class shall report a missing file, an unreachable location, a malformed

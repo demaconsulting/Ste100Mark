@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
 namespace DemaConsulting.Ste100Mark.Core.Tests.Linting;
@@ -584,5 +585,79 @@ public class LintDictionaryTests
         Assert.True(dictionary.TryGetSource("utilize", out var source));
         Assert.Equal("embedded default dictionary", source);
         Assert.False(dictionary.TryGetSource("zorbix", out _));
+    }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a dictionary file outside the roots, written as an absolute path
+    ///     or with <c>..</c>, and that a trusted scope reads it.
+    /// </summary>
+    /// <param name="form">How the path is written: absolute or parent.</param>
+    [Theory]
+    [InlineData("absolute")]
+    [InlineData("parent")]
+    public void Load_ContainedScopeDictionaryOutsideRoots_ThrowsAndTrustedScopeLoads(string form)
+    {
+        // Arrange
+        using var scratch = ScratchDirectory.Create("ste100mark-dict-confined-");
+        var root = scratch.CreateFolder("root");
+        var outside = scratch.WriteText("outside/dict.yaml", "froobnicate:\n  - pos: verb\n    alternatives: [configure]\n");
+        var path = form == "absolute" ? outside : "../outside/dict.yaml";
+        var config = new LintConfig { Dictionary = new DictionaryConfig { File = path } };
+        using var contained = Scope.Contained(root, [root]);
+        using var trusted = Scope.Trusted(root);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintDictionary.Load(config, root, null, contained));
+        var dictionary = LintDictionary.Load(config, root, null, trusted);
+
+        // Assert
+        Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+        Assert.True(dictionary.TryGetEntry("froobnicate", out _));
+    }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a dictionary file through a folder link and a hard link.
+    /// </summary>
+    /// <param name="hardLink">Whether the link is a hard link instead of a link to a folder.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Load_ContainedScopeDictionaryThroughLink_Throws(bool hardLink)
+    {
+        // Arrange: a link inside the root to a dictionary outside it
+        using var scratch = ScratchDirectory.Create("ste100mark-dict-confined-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("outside/dict.yaml", "froobnicate:\n  - pos: verb\n    alternatives: [configure]\n");
+        var folderLink = OperatingSystem.IsWindows() ? LinkKind.Junction : LinkKind.SymbolicLinkFolder;
+        var kind = hardLink ? LinkKind.HardLink : folderLink;
+        Assert.SkipUnless(scratch.CanCreateLink(kind, out var reason), reason);
+        var created = hardLink
+            ? scratch.TryCreateLink(kind, "root/hard.yaml", "outside/dict.yaml", out _, out var failure)
+            : scratch.TryCreateLink(kind, "root/lnk", "outside", out _, out failure);
+        Assert.SkipUnless(created, failure);
+        var path = hardLink ? "hard.yaml" : "lnk/dict.yaml";
+        var config = new LintConfig { Dictionary = new DictionaryConfig { File = path } };
+        using var contained = Scope.Contained(root, [root]);
+
+        // Act / Assert
+        var ex = Assert.Throws<LintConfigurationException>(() => LintDictionary.Load(config, root, null, contained));
+        Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a folder named as the dictionary file is reported as not found, as before.
+    /// </summary>
+    [Fact]
+    public void Load_DictionaryFileIsFolder_ThrowsNotFound()
+    {
+        // Arrange
+        using var scratch = ScratchDirectory.Create("ste100mark-dict-confined-");
+        var root = scratch.CreateFolder("root");
+        scratch.CreateFolder("root/dict.yaml");
+        var config = new LintConfig { Dictionary = new DictionaryConfig { File = "dict.yaml" } };
+
+        // Act / Assert
+        var ex = Assert.Throws<LintConfigurationException>(() => LintDictionary.Load(config, root));
+        Assert.Contains("was not found", ex.Message, StringComparison.Ordinal);
     }
 }

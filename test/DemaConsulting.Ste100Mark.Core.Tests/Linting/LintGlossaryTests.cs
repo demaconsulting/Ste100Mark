@@ -884,4 +884,157 @@ public sealed class LintGlossaryTests : IDisposable
         Assert.Contains("unreachable", ex.Message);
         Assert.DoesNotContain("not found", ex.Message);
     }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a glossary or deprecated-terms file outside the roots (absolute, with
+    ///     <c>..</c>, a glob) and a glossary path with an environment variable, each with a message that names it.
+    /// </summary>
+    /// <param name="deprecated">Whether the path is a deprecated-terms file instead of a glossary file.</param>
+    /// <param name="form">How the path is written: absolute, parent, glob, or variable.</param>
+    [Theory]
+    [InlineData(false, "absolute")]
+    [InlineData(false, "parent")]
+    [InlineData(false, "glob")]
+    [InlineData(false, "variable")]
+    [InlineData(true, "absolute")]
+    [InlineData(true, "parent")]
+    [InlineData(true, "glob")]
+    [InlineData(true, "variable")]
+    public void Load_ContainedScopeFileOutsideRoots_ThrowsNamingPath(bool deprecated, string form)
+    {
+        // Arrange: a file outside the only root of a contained scope
+        using var scratch = ScratchDirectory.Create("ste100mark-glossary-confined-");
+        var root = scratch.CreateFolder("root");
+        var content = deprecated ? "old thing:\n  use: new thing\n" : "Zorbix: A made-up term.\n";
+        var outside = scratch.WriteText("outside/x.yaml", content);
+        var path = form switch
+        {
+            "absolute" => outside,
+            "parent" => "../outside/x.yaml",
+            "glob" => "../outside/*.yaml",
+            _ => "${STE100MARK_GLOSSARY_TEST_UNDEFINED}/x.yaml"
+        };
+        var config = ConfigWith(deprecated, path);
+        using var scope = Scope.Contained(root, [root]);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintGlossary.Load(config, null, scope, root));
+
+        // Assert: the message names the path, or the variable for a reference
+        Assert.Contains(form == "variable" ? "STE100MARK_GLOSSARY_TEST_UNDEFINED" : "outside", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a glossary or deprecated-terms file through a folder link and a
+    ///     hard link, and that the links are read through by a trusted scope.
+    /// </summary>
+    /// <param name="deprecated">Whether the path is a deprecated-terms file instead of a glossary file.</param>
+    /// <param name="hardLink">Whether the link is a hard link instead of a link to a folder.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Load_ContainedScopeFileThroughLink_ThrowsAndTrustedScopeReads(bool deprecated, bool hardLink)
+    {
+        // Arrange: a link inside the root to content outside it
+        using var scratch = ScratchDirectory.Create("ste100mark-glossary-confined-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("outside/x.yaml", deprecated ? "old thing:\n  use: new thing\n" : "Zorbix: A made-up term.\n");
+        var folderLink = OperatingSystem.IsWindows() ? LinkKind.Junction : LinkKind.SymbolicLinkFolder;
+        var kind = hardLink ? LinkKind.HardLink : folderLink;
+        Assert.SkipUnless(scratch.CanCreateLink(kind, out var reason), reason);
+        var created = hardLink
+            ? scratch.TryCreateLink(kind, "root/hard.yaml", "outside/x.yaml", out _, out var failure)
+            : scratch.TryCreateLink(kind, "root/lnk", "outside", out _, out failure);
+        Assert.SkipUnless(created, failure);
+        var path = hardLink ? "hard.yaml" : "lnk/x.yaml";
+        var config = ConfigWith(deprecated, path);
+        using var contained = Scope.Contained(root, [root]);
+        using var trusted = Scope.Trusted(root);
+
+        // Act
+        var ex = Assert.Throws<LintConfigurationException>(() => LintGlossary.Load(config, null, contained, root));
+        var glossary = LintGlossary.Load(config, null, trusted, root);
+
+        // Assert: the contained scope named the path; the trusted scope read the file
+        Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+        Assert.Equal(1, deprecated ? glossary.Deprecated.Count : glossary.Terms.Count);
+    }
+
+    /// <summary>
+    ///     Test that a relative path resolves against the configuration folder, not the base of the scope, and that the
+    ///     scope judges the resolved file: a parent path that lands inside the roots is read, and one that leaves them is refused.
+    /// </summary>
+    [Fact]
+    public void Load_ContainedScopeWithBaseAboveConfigDirectory_AnchorsRelativePathsAtConfigDirectory()
+    {
+        // Arrange: the scope base is the project root, and the configuration folder is below it
+        using var scratch = ScratchDirectory.Create("ste100mark-glossary-confined-");
+        var root = scratch.CreateFolder("root");
+        var configDirectory = scratch.CreateFolder("root/config");
+        scratch.WriteText("root/shared/terms.yaml", "Zorbix: A made-up term.\n");
+        scratch.WriteText("outside/terms.yaml", "Gadget: A made-up device.\n");
+        using var scope = Scope.Contained(root, [root]);
+
+        // Act
+        var inside = LintGlossary.Load(ConfigWith(false, "../shared/terms.yaml"), null, scope, configDirectory);
+        var insideGlob = LintGlossary.Load(ConfigWith(false, "../shared/*.yaml"), null, scope, configDirectory);
+        var ex = Assert.Throws<LintConfigurationException>(
+            () => LintGlossary.Load(ConfigWith(false, "../../outside/terms.yaml"), null, scope, configDirectory));
+
+        // Assert
+        Assert.Equal("Zorbix", Assert.Single(inside.Terms).Term);
+        Assert.Equal("Zorbix", Assert.Single(insideGlob.Terms).Term);
+        Assert.Contains("outside", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a trusted scope expands an environment variable in a glossary path, as before.
+    /// </summary>
+    [Fact]
+    public void Load_TrustedScopeEnvironmentVariable_IsExpanded()
+    {
+        // Arrange
+        const string variable = "STE100MARK_GLOSSARY_TEST_DIR";
+        Write("vars/terms.yaml", "Zorbix: A made-up term.\n");
+        var original = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, Path.Combine(_dir.FullName, "vars"));
+        try
+        {
+            // Act
+            var glossary = LintGlossary.Load(ConfigWith(false, "${" + variable + "}/terms.yaml"), null, _scope);
+
+            // Assert
+            Assert.Equal("Zorbix", Assert.Single(glossary.Terms).Term);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, original);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a name longer than 255 characters is refused with a configuration error that names the path.
+    /// </summary>
+    [Fact]
+    public void Load_OverlongNameSegment_ThrowsLintConfigurationException()
+    {
+        // Arrange
+        var name = new string('a', 300) + ".yaml";
+
+        // Act / Assert
+        var ex = Assert.Throws<LintConfigurationException>(() => LintGlossary.Load(ConfigWith(false, name), null, _scope));
+        Assert.Contains("refused", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Builds a configuration that names one glossary or deprecated-terms path.
+    /// </summary>
+    private static LintConfig ConfigWith(bool deprecated, string path)
+    {
+        var config = new LintConfig();
+        (deprecated ? config.Dictionary.DeprecatedFiles : config.Dictionary.GlossaryFiles).Add(path);
+        return config;
+    }
 }

@@ -75,6 +75,8 @@ constructor loads none of these files and does not validate them.
 - `DetailedFindings` and `ContextLines`: add the evidence for the `json-detailed` report to the dictionary findings.
 - `ConfigDirectory`: the folder against which relative dictionary and glossary paths resolve. The default is the
   current directory.
+- `Scope`: a FileScope `Scope` through which the linter reads every file. The default is `null`, a trusted scope that
+  reads any path (see *Restricting the Folders That Are Read* below).
 
 ## Configuration From YAML
 
@@ -305,24 +307,47 @@ catch (OperationCanceledException)
 
 ### Restricting the Folders That Are Read
 
-By default the linter reads any file that a pattern selects, as the tool does. To sandbox a run, create a
-`Scope` of the `DemaConsulting.FileScope` library, and pass it to the `Scope` overload of `LintFiles` or
-`LintConfiguredFiles`. A contained scope refuses every path outside its folders, and the run raises a
-`LintConfigurationException`. The caller owns the scope: the linter does not dispose it. You never need the overload
-for the normal case, and you do not need to reference FileScope for it.
+By default the linter reads any file that a path or a configuration names, as the tool does. To sandbox a run, create a
+contained `Scope` of the `DemaConsulting.FileScope` library, and pass it once in `LinterOptions.Scope`. The linter then
+reads every file through that scope:
+
+- the configuration file that `Linter.FromConfigFile` and `Linter.FromDirectory` load, and the folder that
+  `Linter.FromDirectory` searches;
+- the dictionary file, the glossary files, and the deprecated-terms files that the configuration names;
+- the files that the `include` and `exclude` patterns select; and
+- the documents that `LintFiles` and `LintConfiguredFiles` read.
+
+A path outside the roots of the scope (an absolute path, a path with `..`, or a path through a link) and a hard-linked
+file raise a `LintConfigurationException` that names the path. Files inside the roots are read in the normal way. A
+`${VAR}` reference in a glossary or deprecated-terms path is refused when the scope is contained, because the
+environment is not part of the configuration that a reviewer read; write the path without it. Without a scope in the
+options, the linter reads any path and expands `${VAR}`, exactly as in earlier versions. A name that is not valid, or
+longer than 255 characters, is refused in both cases.
+
+The caller owns the scope: the linter never disposes it, keeps the same instance in `Linter.Options`, and raises
+`ObjectDisposedException` when it is used after you dispose the scope. Relative paths in the configuration still
+resolve against the folder of the configuration file, and relative patterns against `Scope.BaseDirectory`. When the
+options have a scope, the `baseDirectory` argument of `LintFiles` and `LintConfiguredFiles` must be omitted or name the
+base folder of the scope. You never need a scope for the normal case, and you do not need to reference FileScope for it.
 
 ```csharp
 using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
-Linter linter = Linter.FromDirectory("C:/work/project");
-
 using var scope = Scope.Contained("C:/work/project", ["C:/work/project"]);
-LintResult result = linter.LintConfiguredFiles(scope);
-LintResult selected = linter.LintFiles(scope, ["docs/**/*.md"]);
+var options = new LinterOptions { Scope = scope };
+
+Linter linter = Linter.FromDirectory("C:/work/project", options);
+LintResult result = linter.LintConfiguredFiles();
+LintResult selected = linter.LintFiles(["docs/**/*.md"]);
 ```
 
-The package references FileScope 0.4.0 as the minimum version, so a program that uses the overload can use a newer
+`LintConfig.FromFile(scope, path)` loads a configuration file through a scope in the same way, for a host that builds
+the linter itself. The overloads `LintFiles(scope, patterns)` and `LintConfiguredFiles(scope)` use the scope that you
+pass for that call instead of the scope in the options. A host can use this to read documents that it names itself
+through a trusted scope (`Scope.Trusted(folder)`), while the files that the configuration names stay confined.
+
+The package references FileScope 0.4.0 as the minimum version, so a program that uses a scope can use a newer
 release of the library.
 
 ## Results and Findings

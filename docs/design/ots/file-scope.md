@@ -18,10 +18,13 @@ configuration file. One library defines the glob syntax for every path setting o
   captured once (the working directory, or the configuration file folder), no roots, and no
   operating-system handles; `Scope.BaseDirectory` and `Scope.Resolve(string)` (lexical path
   resolution that throws `PathException`)
-- `Scope.Contained` and `Scope.ReadAllText(string)` - the scope that a
-  library caller passes to the `Scope` overloads of the file methods; a contained scope refuses
-  every path outside its base folder with a `PathException`, and `ReadAllText` reads the text of
-  a file through the scope
+- `Scope.Contained` (and the link modes `LinkMode.Within` and `LinkMode.Block`), `Scope.IsContained`, and
+  `Scope.ReadAllText(string)`, `Scope.FileExists(string)`, and `Scope.FolderExists(string)` - the
+  scope that a library caller passes in `LinterOptions.Scope` or to the `Scope` overloads of the file
+  methods, and the three calls through which the library reads and probes every file; a contained scope
+  refuses a path outside its roots (absolute, with `..`, or through a link) with a `PathException` or
+  a `PathAccessException` (the fault kinds `OutsideRoots`, `LinkRefused`, and `HardLinkRefused`), and a
+  hard-linked file, and it names the path as the caller wrote it
 - `PatternList.Of(IEnumerable<string>)` - an ordered pattern list in which a leading `!` marks an
   exclude, the last matching entry wins, and a path that no include matches is not selected
 - `Scope.Glob(PatternList)` - the files below the base folder that the list selects, as
@@ -34,8 +37,8 @@ configuration file. One library defines the glob syntax for every path setting o
 - `FsPath.Resolve(string baseDirectory, string path)` and `FsPath.Classify(string)` (`PathForm`) -
   static lexical path resolution without a scope, and the form of a path (relative, fully
   qualified, extended-length, network, device, drive-relative, or root-relative)
-- `PathException` - the exception for a malformed pattern or a path form that the platform does not
-  allow
+- `PathException` and `PathAccessException` - the exceptions for a malformed pattern or a path form that the platform
+  does not allow (`PathException`), and for a path that a contained scope refuses (`PathAccessException`)
 
 The design is written for FileScope 0.4.0, the minimum version. Two behavior changes of that release reach this
 project. Every name in a path is checked before any decision, so a name that is empty, a lone `.` or `..` as a name,
@@ -60,26 +63,34 @@ a minor release, so the OTS tests and the build catch a break, and the code is t
 update. The
 `FileScopeBannedApis` build option of the package is not enabled, because the library uses `System.IO` widely.
 
-Each file method of the `Linter` that does not take a `Scope` (`LintFiles` and `LintConfiguredFiles` with a base
-directory) creates one `Scope.Trusted` for the base directory (the working directory when the caller gives none),
-passes it to the selection, and disposes it at the end of the call. The files are then read with the file system of
-the platform, so the text is the one that any other reader gets. The overloads that take a `Scope` anchor the
-patterns at `Scope.BaseDirectory`, select the files through that scope, and read them with `Scope.ReadAllText`, so a
-caller can pass a contained scope (`Scope.Contained`) that refuses every path outside its base folder; the library
-reports such a refusal as a `LintConfigurationException`, and it does not dispose the scope of the caller. The
-`Linter` constructor creates a trusted scope for the configuration directory and passes it to `LintGlossary.Load`.
-The scope is the only place where the working directory is read.
-`Linter.ResolvePatterns` is the one place that calls `Scope.Glob`. It builds the `PatternList`,
-maps a `PathException` to a `LintConfigurationException` that names the problem as a configuration
-error, and fails the run when a diagnostic has the kind `Unreadable` or `Refused`, so that a run
-never reports success for part of a tree that it could not read. The other diagnostic kinds
-(`NoMatch`, `MissingLiteral`, `LinkNotEntered`, `CycleSkipped`, and `DepthLimited`) are ignored:
+Every file that the `Linter` reads goes through a `Scope`; the library reads no file with `System.IO` directly. The
+`Linter` uses the scope in `LinterOptions.Scope` when it is set, and otherwise creates one `Scope.Trusted` for the call
+and disposes it at the end of the call: for the base directory (the working directory when the caller gives none) in the
+file methods that take no `Scope` (`LintFiles` and `LintConfiguredFiles` with a base directory), for the configuration
+directory in the `Linter` constructor, and at the working directory in `LintConfig.FromFile(string)` and the discovery
+of `Linter.FromDirectory`. The text is the one that any other reader gets, because the trusted scope follows links,
+enforces no roots, and reads a file as UTF-8 unless a byte-order mark says otherwise. The overloads that take a `Scope`
+anchor the patterns at `Scope.BaseDirectory`, select the files through that scope, and read them with
+`Scope.ReadAllText`, so a caller can pass a contained scope (`Scope.Contained`) that refuses every path outside its
+roots; the library reports such a refusal as a `LintConfigurationException`, and it does not dispose the scope of the
+caller. A scope in the options is used for the configuration file, the dictionary, glossary, and deprecated-term files,
+the selection, and the documents, and a scope that the caller passes to a call wins for that call. The glossary,
+deprecated-term, and dictionary paths that the configuration names resolve against the configuration directory, so when
+the scope has another base folder the library anchors them in the text with `FsPath.Resolve` before the scope judges
+them; a `${VAR}` reference in them is refused under a contained scope, as the file-access contract of FileScope requires
+for the contained modes. The scope is the only place where the working directory is read. `Linter.ResolvePatterns` is
+the one place that calls `Scope.Glob`. It builds the `PatternList`, maps a `PathException` to a
+`LintConfigurationException` that names the problem as a configuration error, and fails the run when a diagnostic has
+the kind `Unreadable` or `Refused`, so that a run never reports success for part of a tree that it could not read. The
+other diagnostic kinds (`NoMatch`, `MissingLiteral`, `LinkNotEntered`, `CycleSkipped`, and `DepthLimited`) are ignored:
 the library reports an empty selection through its own no-files-matched result.
 
 A profile of the lint configuration compiles its glob once with `GlobPattern.Parse`, caches the compiled pattern,
 and calls `IsMatch` with the relative path of each file. The `Linter` constructor compiles every profile
 glob of its private copy of the configuration, so a malformed glob fails at construction and not during a run.
-`LintDictionary` resolves the project dictionary file with `FsPath.Resolve`.
+`LintDictionary` resolves the project dictionary file with `FsPath.Resolve`, and reads it with `Scope.FileExists` and
+`Scope.ReadAllText`. `LintGlossary` decides with `Scope.FileExists` and `Scope.FolderExists` whether a literal path
+is a file, a missing file, or an unreachable folder.
 
 The following decisions are recorded here because they set what the tool accepts:
 

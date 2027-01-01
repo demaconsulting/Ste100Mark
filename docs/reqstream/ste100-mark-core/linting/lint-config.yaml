@@ -40,6 +40,24 @@ sections:
                   - Load_FullConfigurationFile_ParsesAllSections
                   - Load_NonExistentPath_ThrowsLintConfigurationException
 
+              - id: Ste100MarkCore-LintConfig-YamlFileScope
+                title: >-
+                  The LintConfig class shall load the configuration from a YAML file path through a scope
+                  that the caller gives, shall take a relative path against the base folder of the scope,
+                  and shall refuse with a configuration error that names the path a file that the scope
+                  refuses.
+                justification: |
+                  A host that confines the run reads the configuration file through its scope too. The
+                  scope overload must give the same values as the path overload, so the choice of scope
+                  changes only what is allowed.
+                children:
+                  - Ste100Mark-OTS-FileScope-ContainedAccess
+                tests:
+                  - LintConfig_FromFile_ScopeOverload_SameValuesAsPathOverload
+                  - LintConfig_FromFile_ContainedScope_RefusesOutsideAndReportsMissingInside
+                  - LintConfig_FromFile_ContainedScopeHardLinked_Throws
+                  - LintConfig_FromFile_ScopeOverloadInvalidArguments_ThrowArgumentExceptions
+
               - id: Ste100MarkCore-LintConfig-YamlText
                 title: >-
                   The LintConfig class shall load the configuration from YAML text with a source name for

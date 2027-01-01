@@ -192,6 +192,17 @@ outside the folder raises `LintConfigurationException`. This is tested by
 `Ste100MarkCore_Library_CallerSuppliedScope_LintsInsideAndRefusesOutside`. The base directory and the other
 argument errors are verified in the Linting subsystem verification.
 
+**Ste100MarkCore-System-ConfinedFileAccess**: A host passes one contained scope in the options. A project folder
+that is the only root holds a configuration file, its dictionary, and a document, and the linter that
+`Linter.FromDirectory` creates from the folder reads all three through the scope and reports the dictionary
+finding. A second configuration folder below the root names a dictionary outside the root with `../../`, and the
+linter that is created from it with the same scope raises `LintConfigurationException` that says the file is
+refused and names the path as written, while the same folder without a scope reads the dictionary and reports the
+finding. This is tested by `Ste100MarkCore_ConfinedLinter_OptionsScope_ReadsInsideAndRefusesDictionaryOutside`. A
+trusted scope in the options gives the same report as no scope, as shown by
+`Linter_LintFiles_TrustedOptionsScope_GivesSameReportAsNoScope`. The refusals for each kind of file and of path are
+verified in the Linting subsystem verification.
+
 **Ste100MarkCore-System-ReportParity**: The text and JSON reports of a result are formed by
 `DiagnosticReporter` alone. The text report of a file with one violation gives the finding line and the
 summary line, and the JSON report lists the checked files, the counts, and the diagnostic. These are tested

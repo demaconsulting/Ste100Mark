@@ -25,7 +25,8 @@ the phrase-index cache.
 
 - `_config`: `LintConfig` - the private deep copy of the configuration with every profile glob
   compiled.
-- `_options`: `LinterOptions` - the private copy of the options.
+- `_options`: `LinterOptions` - the private copy of the options. It holds the scope of the caller by
+  reference.
 - `_glossary`: `LintGlossary?` and `_dictionary`: `LintDictionary?` - the project glossary and the
   merged dictionary, both `null` when `dictionary.enabled` is `false`.
 - `_resolver`: `IPartOfSpeechResolver` - the shared resolver, or a resolver built with the tagger
@@ -40,6 +41,13 @@ the phrase-index cache.
 - `ConfigDirectory`: `string?` - the folder against which relative dictionary, glossary, and
   deprecated-term paths resolve; `null` means the current directory when the linter is created. The
   factory methods set it and replace any value that the caller gave.
+- `Scope`: `DemaConsulting.FileScope.Scope?` - default `null`; the scope through which the linter reads
+  every file. `null` means a trusted scope that the linter creates for each call and disposes at the
+  end, which reads any path as earlier versions did. A contained scope confines the configuration
+  file, the dictionary, glossary, and deprecated-term files, the files that the patterns select, and
+  the documents. The caller owns the scope: the linter never disposes it, keeps the same instance in
+  the copy that `Options` returns, and raises `ObjectDisposedException` when it is used after the
+  caller disposed the scope. An explicit scope that is passed to a file method wins for that call.
 - `Strict`: `bool` - default `false`; warn-severity findings fail the run.
 - `AllowEmptySelection`: `bool` - default `false`; an empty file selection is accepted.
 - `DetailedFindings`: `bool` - default `false`; dictionary findings carry `Diagnostic.Detail`.
@@ -76,10 +84,13 @@ equal the exit codes of the command-line tool, so a host can reproduce them with
 - *Preconditions*: `config` is not null.
 - *Postconditions*: The linter is fully built and immutable. The configuration is copied with
   `LintConfig.Snapshot`, which compiles every profile glob. When the dictionary check is enabled,
-  `LintGlossary.Load` reads the inline and file glossary and the deprecated terms through a FileScope
-  scope at the configuration directory, `LintDictionary.Load` builds the effective dictionary with the
-  deprecated terms, and `LintGlossary.ValidateAgainst` rejects an approved term that is also a
-  dictionary entry. When the glossary has tagging entries, a `PartOfSpeechResolver` is created with
+  `LintGlossary.Load` reads the inline and file glossary and the deprecated terms through the scope of
+  the options (or a trusted FileScope scope at the configuration directory when the options have none),
+  `LintDictionary.Load` builds the effective dictionary with the deprecated terms and reads the
+  dictionary file through the same scope, and `LintGlossary.ValidateAgainst` rejects an approved term
+  that is also a dictionary entry. Relative paths always resolve against the configuration directory:
+  when the scope has another base folder, the paths are anchored in the text before the scope judges them
+  (see *LintGlossary*). When the glossary has tagging entries, a `PartOfSpeechResolver` is created with
   the tagger glossary; the multi-word glossary terms are indexed once in a `PhraseIndex`. When the
   dictionary check is disabled, the glossary is not loaded.
 
@@ -90,16 +101,20 @@ effective copy of the options.
 
 - *Parameters*: `string path`, `LinterOptions? options`.
 - *Returns*: `Linter`.
-- *Postconditions*: The file is loaded with `LintConfig.FromFile`, and the `ConfigDirectory` of the
-  options becomes the folder of the file.
+- *Postconditions*: The file is loaded with `LintConfig.FromFile(scope, path)` through the scope of
+  the options, or through a trusted scope at the working directory when the options have none; a
+  relative path is relative to the base folder of that scope. The `ConfigDirectory` of the options
+  becomes the folder of the file.
 
 **FromDirectory**: Creates a linter from the default configuration file of a folder.
 
 - *Parameters*: `string directory`, `LinterOptions? options`.
 - *Returns*: `Linter`.
 - *Postconditions*: `.ste100mark.yaml` is loaded from `directory` when it exists, and the built-in
-  defaults apply otherwise. Only that folder is searched, never its parents, which is the discovery
-  rule of the tool. The `ConfigDirectory` of the options becomes `directory`.
+  defaults apply otherwise. The existence check and the load go through the scope of the options, so a
+  folder or a configuration file outside the roots of a contained scope, and a hard-linked file, raise a
+  `LintConfigurationException` that names the path. Only that folder is searched, never its parents,
+  which is the discovery rule of the tool. The `ConfigDirectory` of the options becomes `directory`.
 
 **FromYaml**: Creates a linter from YAML text.
 
@@ -124,19 +139,27 @@ effective copy of the options.
 - *Returns*: `LintResult`.
 - *Preconditions*: `patterns` has at least one pattern, and no pattern is empty.
 - *Postconditions*: The patterns replace the configured `include` and `exclude` lists for the call.
-  A trusted FileScope scope at the base directory selects the files and `File.ReadAllText` reads them.
+  The files are selected and read through the scope of the options when it is set, and then
+  `baseDirectory` must be `null` or name the base folder of that scope, or an `ArgumentException` is
+  raised, because a scope cannot be re-based and ignoring the argument would change the display paths
+  and the profile matching. Without a scope in the options, a trusted FileScope scope at the base
+  directory selects the files and reads them with `Scope.ReadAllText`.
 
 **LintFiles(scope, patterns, cancellationToken)**: The same, through a scope of the caller.
 
 - *Parameters*: `Scope scope` - the scope that anchors the patterns at `Scope.BaseDirectory`,
   selects the files, and reads them; the linter does not dispose it.
-- *Postconditions*: A contained scope refuses a pattern or a file outside its folder.
+- *Postconditions*: A contained scope refuses a pattern or a file outside its folder. This scope is
+  used for the call instead of the scope in the options, so a host can read the documents that it names
+  itself through a trusted scope while the files of the configuration stay confined.
 
 **LintConfiguredFiles(baseDirectory, cancellationToken)** and **LintConfiguredFiles(scope,
 cancellationToken)**: Lint the files that the configuration selects, with the same two access
 routes as `LintFiles`.
 
-- *Postconditions*: The pattern list is built by `BuildConfiguredPatterns`.
+- *Postconditions*: The pattern list is built by `BuildConfiguredPatterns`. The scope rule of `LintFiles`
+  applies: the scope of the options is used when it is set (with the same `baseDirectory` rule), and an
+  explicit scope wins.
 
 **BuildConfiguredPatterns**: Builds the ordered pattern list from the configuration.
 
@@ -175,10 +198,11 @@ pattern and no symbolic link alias of the base directory is resolved.
 
 **LintSelection**: Selects the files, lints each one, and builds the result.
 
-- *Parameters*: the scope, the ordered patterns, whether to read through the scope, and the
-  cancellation token.
+- *Parameters*: the scope, the ordered patterns, and the cancellation token.
 - *Returns*: `LintResult`.
-- *Postconditions*: The token is checked before the selection and before each file. The display path
+- *Postconditions*: The token is checked before the selection and before each file. `ReadFile` reads
+  every selected file with `Scope.ReadAllText`, so no read bypasses the scope, and maps a `PathException`
+  or a `PathAccessException` to a `LintConfigurationException` that names the file. The display path
   of a file is its path relative to `Scope.BaseDirectory`, written with `/`; the profile globs see
   that path. A selection with no file gives a result whose `NoFilesMatched` is `true` unless the
   options accept an empty selection, and then no rule is evaluated. Without that rule, an empty
@@ -209,18 +233,18 @@ pattern and no symbolic link alias of the base directory is resolved.
 
 #### Error Handling
 
-Every problem that the user can correct raises `LintConfigurationException`: a configuration, a
-dictionary, a glossary, or a deprecated-term file that is missing, malformed, or inconsistent; an
-invalid profile glob; a malformed file pattern; a path that a scope refuses; a part of the tree that
-cannot be read; an `exclude` entry that starts with `!`; and a base directory that is not valid for a
-scope. The configuration problems surface when the linter is created. The file problems surface in
-the file methods. A null argument raises `ArgumentNullException`, an empty or white-space path,
-folder, base directory, display path, or pattern raises `ArgumentException`, and a context-line count
-outside its range raises `ArgumentOutOfRangeException` when `LinterOptions` is created. A canceled
-token raises `OperationCanceledException`, and a linted file that cannot be read raises `IOException`
-or `UnauthorizedAccessException`; those exceptions pass through unchanged. `Linter` catches no
-exception to hide it and sets no exit status: a host that wants the behavior of the tool catches
-`LintConfigurationException`, reports its message, and fails.
+Every problem that the user can correct raises `LintConfigurationException`: a configuration, a dictionary, a glossary,
+or a deprecated-term file that is missing, malformed, or inconsistent; an invalid profile glob; a malformed file
+pattern; a path that a scope refuses (outside the roots, through a link, or a hard link, including a `${VAR}` reference
+in a glossary path under a contained scope); a part of the tree that cannot be read; an `exclude` entry that starts with
+`!`; and a base directory that is not valid for a scope. The configuration problems surface when the linter is created.
+The file problems surface in the file methods. A null argument raises `ArgumentNullException`, an empty or white-space
+path, folder, base directory, display path, or pattern raises `ArgumentException`, and so does a base directory that
+differs from the base folder of the scope in the options. A context-line count outside its range raises
+`ArgumentOutOfRangeException` when `LinterOptions` is created. A canceled token raises `OperationCanceledException`, and
+a linted file that cannot be read raises `IOException` or `UnauthorizedAccessException`; those exceptions pass through
+unchanged. `Linter` catches no exception to hide it and sets no exit status: a host that wants the behavior of the tool
+catches `LintConfigurationException`, reports its message, and fails.
 
 #### Dependencies
 
@@ -236,8 +260,10 @@ exception to hide it and sets no exit status: a host that wants the behavior of 
 - **StructuralRules** and **DictionaryChecker** - produce the diagnostics.
 - **FindingDetail** - builds the detail of a dictionary finding when detailed findings are requested.
 - **Diagnostic** and **Severity** - the finding records that the result holds and counts.
-- **FileScope** (OTS) - selects the files of a pattern list and resolves paths; see *FileScope*.
-- **.NET BCL** - file-system and file-content access.
+- **FileScope** (OTS) - selects the files of a pattern list, resolves paths, and reads every file
+  through a scope, trusted or contained; see *FileScope*.
+- **.NET BCL** - strings, collections, and the path helpers; no file is read with the file system
+  of the platform directly.
 
 #### Callers
 

@@ -3,9 +3,10 @@
 #
 # Requirements for the DemaConsulting.FileScope library, which the Linting subsystem uses to
 # select files from glob patterns, to match profile globs, to resolve paths against an
-# explicit base folder, and to read the files through the scope of the caller. FileScope is
+# explicit base folder, and to read every file through a scope. FileScope is
 # also part of the public API of the Ste100MarkCore library through the scope overloads of the
-# file methods, so the package accepts a patch-compatible version range of it.
+# file methods and the scope in the options, so the package reference is the minimum version
+# of the release that the design documents (0.4.0).
 
 sections:
   - title: OTS Software Requirements
@@ -157,3 +158,35 @@ sections:
             tests:
               - Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
               - Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess
+
+          - id: Ste100Mark-OTS-FileScope-ContainedAccess
+            title: >-
+              FileScope shall refuse, for the reads of a contained scope, a path outside its roots that is
+              written as an absolute path, with a parent segment, or through a link, and a hard-linked
+              file, for a file read, an existence check, and a glob, and shall name the path that it
+              refuses, while a trusted scope reads the same paths.
+            justification: |
+              DemaConsulting.FileScope (Scope.Contained with Scope.ReadAllText, Scope.FileExists,
+              Scope.FolderExists, and Scope.Glob) is what lets a host confine every read of the
+              linter, including the files that a configuration file names. Passing tests confirm that
+              the scope refuses an absolute path, a parent segment, a link to a folder in both contained
+              modes, and a hard link, for a dictionary, a glossary, a deprecated-term file, a glob, a
+              document, and a configuration file, that the refusal names the path, and that a trusted
+              scope reads the same files.
+            tags: [ots]
+            tests:
+              - Linter_FromYaml_ContainedScopeFileOutsideRoots_ThrowsNamingPath
+              - Linter_FromYaml_ContainedScopeGlobOutsideRoots_ThrowsNamingFolder
+              - Linter_FromYaml_ContainedScopeFileThroughFolderLink_ThrowsNamingPath
+              - Linter_FromYaml_ContainedScopeFileHardLinkedOutside_ThrowsNamingPath
+              - Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder
+              - Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeThroughLinks_Throws
+              - Linter_FromDirectory_ContainedScope_ConfinesDiscoveryAndLoad
+              - Linter_FromDirectory_ContainedScopeConfigHardLinked_Throws
+              - LintConfig_FromFile_ContainedScope_RefusesOutsideAndReportsMissingInside
+              - LintConfig_FromFile_ContainedScopeHardLinked_Throws
+              - Load_ContainedScopeFileOutsideRoots_ThrowsNamingPath
+              - Load_ContainedScopeFileThroughLink_ThrowsAndTrustedScopeReads
+              - Load_ContainedScopeDictionaryOutsideRoots_ThrowsAndTrustedScopeLoads
+              - Load_ContainedScopeDictionaryThroughLink_Throws
+              - Load_OverlongNameSegment_ThrowsLintConfigurationException

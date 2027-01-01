@@ -13,6 +13,7 @@ and the JSON report are identical.
 - Write the text or JSON report that the tool writes.
 - Show the Ste100Mark help topics from your own help system.
 - Reuse one immutable linter safely from many threads.
+- Confine every file that the linter reads, the configuration files too, to the folders of one FileScope `Scope`.
 
 ## Installation
 
@@ -41,6 +42,24 @@ LintResult all = linter.LintConfiguredFiles("C:/work/project");
 // Write the same report as the tool, and use the outcome as the exit code.
 Console.WriteLine(DiagnosticReporter.Format(all, new ReportOptions { Format = OutputFormat.Json }));
 return (int)all.Outcome;
+```
+
+## Confining the Files That Are Read
+
+By default the linter reads any file that a path or a configuration names. Pass a contained
+[`Scope`](https://www.nuget.org/packages/DemaConsulting.FileScope) of the `DemaConsulting.FileScope` package once, in
+`LinterOptions.Scope`, and every read goes through it: the configuration file, the dictionary, glossary, and
+deprecated-terms files, the files that `include` and `exclude` select, and the documents. A path outside the roots
+(absolute, with `..`, or through a link), a hard-linked file, and a `${VAR}` reference in a glossary path raise a
+`LintConfigurationException` that names the path. You own the scope; the linter never disposes it.
+
+```csharp
+using DemaConsulting.FileScope;
+using DemaConsulting.Ste100Mark.Core.Linting;
+
+using var scope = Scope.Contained("C:/work/project", ["C:/work/project"]);
+var linter = Linter.FromDirectory("C:/work/project", new LinterOptions { Scope = scope });
+LintResult result = linter.LintConfiguredFiles();
 ```
 
 ## Outcome, Exit Codes, and Several Results

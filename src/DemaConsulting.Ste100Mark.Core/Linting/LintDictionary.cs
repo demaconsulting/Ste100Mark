@@ -213,15 +213,21 @@ internal sealed class LintDictionary
     ///     Deprecated project terms to add as always-reported disallow entries, or
     ///     <see langword="null"/> for none.
     /// </param>
+    /// <param name="scope">
+    ///     The scope that reads the dictionary file, or <see langword="null"/> for a trusted scope at
+    ///     <paramref name="configDirectory"/> that lasts for this call. The caller keeps ownership of a scope that it passes.
+    /// </param>
     /// <returns>A merged, ready-to-query <see cref="LintDictionary"/>.</returns>
     /// <exception cref="LintConfigurationException">
     ///     Thrown when the embedded resource is missing (indicates a packaging defect), or when
-    ///     <see cref="DictionaryConfig.File"/> is set but the file cannot be found or parsed.
+    ///     <see cref="DictionaryConfig.File"/> is set but the file cannot be found, is refused by the scope, or
+    ///     cannot be parsed.
     /// </exception>
     public static LintDictionary Load(
         LintConfig config,
         string configDirectory,
-        IReadOnlyCollection<DeprecatedTerm>? deprecated = null)
+        IReadOnlyCollection<DeprecatedTerm>? deprecated = null,
+        Scope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(configDirectory);
@@ -260,7 +266,7 @@ internal sealed class LintDictionary
                     ex);
             }
 
-            foreach (var entry in LoadDictionaryFile(path))
+            foreach (var entry in LoadDictionaryFile(path, dictionaryConfig.File, configDirectory, scope))
             {
                 entries[entry.Term] = entry;
                 sources[entry.Term] = path;
@@ -380,21 +386,48 @@ internal sealed class LintDictionary
     }
 
     /// <summary>
-    ///     Loads a project-supplied dictionary file from disk.
+    ///     Loads a project-supplied dictionary file through a scope.
     /// </summary>
-    /// <param name="path">Resolved absolute or relative file path.</param>
+    /// <param name="path">The resolved, fully qualified file path.</param>
+    /// <param name="configured">The path as the configuration wrote it.</param>
+    /// <param name="configDirectory">The folder that anchors relative paths; the base of the scope that this method creates.</param>
+    /// <param name="scope">The scope that reads the file, or <see langword="null"/> for a trusted scope at <paramref name="configDirectory"/>.</param>
     /// <returns>Parsed dictionary entries.</returns>
     /// <exception cref="LintConfigurationException">
-    ///     Thrown when the file does not exist or cannot be parsed as valid YAML.
+    ///     Thrown when the file does not exist, is refused by the scope, or cannot be parsed as valid YAML.
     /// </exception>
-    private static IEnumerable<DictionaryEntry> LoadDictionaryFile(string path)
+    private static IEnumerable<DictionaryEntry> LoadDictionaryFile(
+        string path,
+        string configured,
+        string configDirectory,
+        Scope? scope)
     {
-        if (!File.Exists(path))
+        Scope? owned = scope is null ? Scope.Trusted(Path.GetFullPath(configDirectory)) : null;
+        try
         {
-            throw new LintConfigurationException($"Dictionary file '{path}' was not found.", path, null, null, null);
-        }
+            string text;
+            try
+            {
+                var reader = scope ?? owned!;
+                if (!reader.FileExists(path))
+                {
+                    throw new LintConfigurationException($"Dictionary file '{path}' was not found.", path, null, null, null);
+                }
 
-        return ParseDictionaryYaml(File.ReadAllText(path), path);
+                text = reader.ReadAllText(path);
+            }
+            catch (Exception ex) when (ex is PathException or PathAccessException)
+            {
+                throw new LintConfigurationException(
+                    $"Dictionary file '{configured}' ('{path}') is refused: {ex.Message}", path, null, null, ex);
+            }
+
+            return ParseDictionaryYaml(text, path);
+        }
+        finally
+        {
+            owned?.Dispose();
+        }
     }
 
     /// <summary>

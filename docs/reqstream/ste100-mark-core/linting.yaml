@@ -998,6 +998,36 @@ sections:
               - Linter_LintFiles_CanceledToken_ThrowsOperationCanceledException
               - Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
 
+          - id: Ste100MarkCore-Linting-ConfinedFiles
+            title: >-
+              The Linting subsystem shall read every file through a file scope, the scope in the options
+              of the linter when it has one and a trusted scope when it has none, so that a host can
+              confine the configuration file, the dictionary, glossary, and deprecated-term files, the
+              files that the include and exclude patterns select, and the documents to its roots, and
+              shall refuse a file outside the roots with an error that names the path.
+            justification: |
+              A host that lints projects of other people, such as a server or an agent, must not read
+              outside its folders because a configuration names a file there. One scope passed once
+              gives that guarantee for every read, and a trusted default keeps the behavior of earlier
+              versions for every other host.
+            children:
+              - Ste100MarkCore-Linter-OptionsScope
+              - Ste100MarkCore-Linter-ConfinedConfiguration
+              - Ste100MarkCore-Linter-ConfinedConfiguredFiles
+              - Ste100MarkCore-LintConfig-YamlFileScope
+              - Ste100MarkCore-LintGlossary-ConfinedPaths
+              - Ste100MarkCore-LintGlossary-EnvironmentVariablesConfined
+            tests:
+              - Linter_FromYaml_ContainedScopeFileOutsideRoots_ThrowsNamingPath
+              - Linter_FromYaml_ContainedScopeFileThroughFolderLink_ThrowsNamingPath
+              - Linter_FromYaml_ContainedScopeFileHardLinkedOutside_ThrowsNamingPath
+              - Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder
+              - Linter_FromDirectory_ContainedScope_ConfinesDiscoveryAndLoad
+              - Load_ContainedScopeDictionaryOutsideRoots_ThrowsAndTrustedScopeLoads
+              - Load_ContainedScopeDictionaryThroughLink_Throws
+              - Load_DictionaryFileIsFolder_ThrowsNotFound
+              - Linter_LintFiles_TrustedOptionsScope_GivesSameReportAsNoScope
+
           - id: Ste100MarkCore-Linting-ReportParity
             title: >-
               The Linting subsystem shall format the text report and the JSON reports of a lint result

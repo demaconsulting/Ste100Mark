@@ -66,6 +66,32 @@ public sealed class LinterOptions
     public string? ConfigDirectory { get; init; }
 
     /// <summary>
+    ///     Gets the <see cref="DemaConsulting.FileScope.Scope"/> through which the <see cref="Linter"/> reads every
+    ///     file; <see langword="null"/> (the default) means a trusted scope that the linter creates for each call,
+    ///     which reads any path, as earlier versions did.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     A contained scope (<c>Scope.Contained</c>) confines the whole run. The linter reads through it the
+    ///     configuration file that <see cref="Linter.FromConfigFile"/> and <see cref="Linter.FromDirectory"/> load,
+    ///     the dictionary, glossary, and deprecated-terms files that the configuration names, the files that the
+    ///     include and exclude lists select, and the documents: a path outside the roots (absolute, with
+    ///     <c>..</c>, or through a link), a hard-linked file, and a <c>${VAR}</c> reference in a glossary or
+    ///     deprecated-terms path are refused with a <see cref="LintConfigurationException"/> that names the path.
+    ///     An explicit scope that is passed to <see cref="Linter.LintFiles(DemaConsulting.FileScope.Scope, IEnumerable{string}, CancellationToken)"/>
+    ///     or <see cref="Linter.LintConfiguredFiles(DemaConsulting.FileScope.Scope, CancellationToken)"/> is used
+    ///     for that call instead of this one.
+    ///     </para>
+    ///     <para>
+    ///     The caller owns the scope: the linter never disposes it, and a linter that is used after the caller
+    ///     disposed the scope raises <see cref="ObjectDisposedException"/>. Relative paths of the configuration still
+    ///     resolve against <see cref="ConfigDirectory"/>, and relative patterns of the file methods against
+    ///     <see cref="DemaConsulting.FileScope.Scope.BaseDirectory"/>.
+    ///     </para>
+    /// </remarks>
+    public DemaConsulting.FileScope.Scope? Scope { get; init; }
+
+    /// <summary>
     ///     Gets a value indicating whether <see cref="Severity.Warn"/> findings fail the run.
     ///     Default <see langword="false"/>.
     /// </summary>

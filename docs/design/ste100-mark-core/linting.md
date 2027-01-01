@@ -199,7 +199,9 @@ flowchart TD
 - *Constraints*: A null configuration is rejected with `ArgumentNullException`, and an empty path,
   folder, or base directory with `ArgumentException`. Every problem in the configuration, the
   dictionary, the glossary, the deprecated terms, or a profile glob raises
-  `LintConfigurationException` here and never later during a lint call.
+  `LintConfigurationException` here and never later during a lint call. With a scope in the
+  `LinterOptions`, the configuration file, the dictionary, glossary, and deprecated-term files are
+  read through it, and a file outside its roots raises `LintConfigurationException` that names the path.
 
 **Linter.Lint**: Lints one Markdown string held in memory.
 
@@ -218,7 +220,9 @@ flowchart TD
 - *Contract*: `LintFiles` applies the glob patterns of the caller, and `LintConfiguredFiles` applies
   the `include` and `exclude` patterns of the configuration. Relative patterns are anchored at the
   base directory (the current directory when it is omitted, or `Scope.BaseDirectory` for the scope
-  overloads), and the display paths and the profile globs are written relative to it. The call checks
+  overloads), and the display paths and the profile globs are written relative to it. With a scope in
+  the `LinterOptions` the calls without a scope use that scope, a base directory must then be omitted or
+  name its base folder, and a scope that the caller passes to a call wins for that call. The call checks
   the cancellation token before the selection and between files. The result lists the checked files
   in a deterministic order and reports an empty selection through `LintResult.NoFilesMatched` unless
   the options accept it.
@@ -244,7 +248,8 @@ flowchart TD
 - *Role*: Provider.
 - *Contract*: Read a `.ste100mark.yaml` file or YAML text into a `LintConfig`. An empty or
   comment-only document gives the defaults. They read the YAML only; the files that the
-  configuration names are read when a `Linter` is created.
+  configuration names are read when a `Linter` is created. `LintConfig.FromFile(Scope, string)` reads
+  the file through a scope of the caller.
 - *Constraints*: A missing file, a YAML parse error, a value of the wrong type, and an invalid profile
   glob raise `LintConfigurationException`; a parse error carries the file, the line, and the column.
 
@@ -276,14 +281,14 @@ sequence of the construction phase, which runs once for each linter, is:
    `LintConfig.FromFile` and `LintConfig.FromYaml` have already read the YAML into the
    internal YAML binding shapes and mapped them to the public model, so that the YAML and the code
    routes meet in one model.
-2. When `dictionary.enabled` is not `false`, `LintGlossary.Load` reads the project glossary and the
-   deprecated terms (the inline entries and the files, with a FileScope scope at the configuration
-   directory), then `LintDictionary.Load` merges the embedded illustrative dictionary (unless
-   disabled), the optional project dictionary file, inline `disallow` entries, the deprecated terms,
-   and the `allow`/`ignore` removal lists. `LintGlossary.ValidateAgainst` rejects an approved term
-   that is also a dictionary entry. When the glossary has tagging entries, the linter creates its
-   own `PartOfSpeechResolver`; otherwise it uses the shared one. The multi-word glossary terms are
-   indexed once in a `PhraseIndex`. When the dictionary check is disabled, none of this is loaded.
+2. When `dictionary.enabled` is not `false`, `LintGlossary.Load` reads the project glossary and the deprecated terms
+   (the inline entries and the files, through the FileScope scope in the options, or a trusted scope at the
+   configuration directory when there is none), then `LintDictionary.Load` merges the embedded illustrative dictionary
+   (unless disabled), the optional project dictionary file, inline `disallow` entries, the deprecated terms, and the
+   `allow`/`ignore` removal lists. `LintGlossary.ValidateAgainst` rejects an approved term that is also a dictionary
+   entry. When the glossary has tagging entries, the linter creates its own `PartOfSpeechResolver`; otherwise it uses
+   the shared one. The multi-word glossary terms are indexed once in a `PhraseIndex`. When the dictionary check is
+   disabled, none of this is loaded.
 
 The collaboration sequence of a lint call, which can run many times and on several threads, is:
 
@@ -295,8 +300,9 @@ The collaboration sequence of a lint call, which can run many times and on sever
    A malformed pattern, an unreadable location, or a refused path raises `LintConfigurationException`.
    Immediately afterward the result knows whether the selection is empty: with no file checked and
    `AllowEmptySelection` not set, the `LintResult` reports `NoFilesMatched`, no rule is evaluated, and
-   the outcome is `NoFilesMatched`. The files are read as UTF-8 text, directly for the default access
-   and through the scope for a scope that the caller supplied.
+   the outcome is `NoFilesMatched`. The files are read as text through a FileScope scope and never
+   directly: the scope in the options when it is set, the scope that the caller passes to the call, or a
+   trusted scope that the call creates, so a contained scope confines every read.
 4. For each document, `Linter` resolves the mode, rules, allowed terms, and allowed phrases through
    `LintConfig.ResolveMode`, `ResolveRules`, `ResolveAllowedTerms`, and `ResolveAllowedPhrases`,
    applying the profiles that match the display path. The display path is relative to the base

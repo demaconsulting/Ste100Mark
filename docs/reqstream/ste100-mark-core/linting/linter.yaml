@@ -142,17 +142,83 @@ sections:
               - id: Ste100MarkCore-Linter-ScopeOverload
                 title: >-
                   The Linter class shall accept a scope from the caller that selects and reads the
-                  files, so that a contained scope refuses the paths outside its folder, and shall give
-                  the result of the default access when the scope is trusted.
+                  files, so that a contained scope refuses the paths outside its folder, shall give
+                  the result of the default access when the scope is trusted, and shall use that scope
+                  for the call instead of the scope in the options.
                 justification: |
                   A host that must not read outside one folder needs the linter to read through a scope
                   that enforces the limit. A trusted scope must give the same result as the default, so
-                  the choice of scope changes only what is allowed.
+                  the choice of scope changes only what is allowed. A host that reads the documents that
+                  it names itself through a trusted scope, while the options keep the files of the
+                  configuration confined, needs the scope of the call to win.
                 children:
                   - Ste100Mark-OTS-FileScope-ScopeAccess
                 tests:
                   - Linter_LintFiles_ContainedScope_LintsInsideAndRefusesOutside
                   - Linter_LintConfiguredFiles_TrustedScope_GivesSameResultAsDefaultAccess
+                  - Linter_LintFiles_ExplicitTrustedScope_OverridesContainedOptionsScope
+
+              - id: Ste100MarkCore-Linter-OptionsScope
+                title: >-
+                  The Linter class shall read every file through the scope in its options, and through a
+                  trusted scope that it creates for the call when the options have none, so that no read
+                  bypasses a scope and the default behavior is the one of earlier versions.
+                justification: |
+                  A host confines the linter by passing one scope once, in the options, and the linter
+                  must not read a file by another route. With no scope the run must behave exactly as
+                  before, so a trusted scope in the options gives the same report as no scope, a path
+                  outside the configuration folder is still read, and the linter keeps the scope of the
+                  caller without disposing it.
+                children:
+                  - Ste100Mark-OTS-FileScope-ContainedAccess
+                tests:
+                  - Linter_LintFiles_TrustedOptionsScope_GivesSameReportAsNoScope
+                  - Linter_FromYaml_ContainedScopeInside_LoadsAndLints
+                  - Linter_Options_CopiesScope_ReferenceKept
+                  - Linter_LintFiles_ExplicitTrustedScope_OverridesContainedOptionsScope
+                  - Ste100MarkCore_ConfinedLinter_OptionsScope_ReadsInsideAndRefusesDictionaryOutside
+
+              - id: Ste100MarkCore-Linter-ConfinedConfiguration
+                title: >-
+                  The Linter class shall find and read the configuration file through the scope in its
+                  options, and shall refuse with a configuration error that names the path a folder or
+                  a file outside the roots of a contained scope and a hard-linked file.
+                justification: |
+                  The configuration file is the first file that a run reads, and it names the others. A
+                  host that confines the run must confine the discovery of the file too, or a folder
+                  outside the roots could supply the configuration.
+                children:
+                  - Ste100Mark-OTS-FileScope-ContainedAccess
+                tests:
+                  - Linter_FromDirectory_ContainedScope_ConfinesDiscoveryAndLoad
+                  - Linter_FromDirectory_ContainedScopeConfigHardLinked_Throws
+                  - LintConfig_FromFile_ContainedScope_RefusesOutsideAndReportsMissingInside
+
+              - id: Ste100MarkCore-Linter-ConfinedConfiguredFiles
+                title: >-
+                  The Linter class shall read the dictionary file, the glossary files, the
+                  deprecated-term files, the files that the include and exclude patterns select, and
+                  the documents through the scope in its options, and shall refuse with a configuration
+                  error that names the path any of them that is outside the roots of a contained scope
+                  (an absolute path, a parent segment, or a link) or is a hard link, and any `${VAR}`
+                  reference in a glossary or deprecated-term path.
+                justification: |
+                  The configuration of a project is not always as trusted as the host that runs the
+                  linter. A host that confines the run needs every file that the configuration names to
+                  stay inside its roots, and a clear error that names the path instead of a partial run.
+                  A reference to the environment is not part of the configuration that a reviewer read,
+                  so a contained scope does not expand it.
+                children:
+                  - Ste100Mark-OTS-FileScope-ContainedAccess
+                tests:
+                  - Linter_FromYaml_ContainedScopeFileOutsideRoots_ThrowsNamingPath
+                  - Linter_FromYaml_ContainedScopeGlobOutsideRoots_ThrowsNamingFolder
+                  - Linter_FromYaml_ContainedScopeFileThroughFolderLink_ThrowsNamingPath
+                  - Linter_FromYaml_ContainedScopeFileHardLinkedOutside_ThrowsNamingPath
+                  - Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeOutside_ThrowsNamingFolder
+                  - Linter_LintConfiguredFiles_ContainedOptionsScopeIncludeThroughLinks_Throws
+                  - Linter_FromYaml_ContainedScopeEnvironmentVariableInGlossaryPath_IsRefused
+                  - Linter_LintFiles_ExplicitTrustedScope_OverridesContainedOptionsScope
 
               - id: Ste100MarkCore-Linter-Outcome
                 title: >-
@@ -183,9 +249,9 @@ sections:
               - id: Ste100MarkCore-Linter-Options
                 title: >-
                   The Linter class shall take strict mode, the acceptance of an empty selection, the
-                  detail of findings, the context lines, and the configuration directory as options,
-                  with documented defaults, and shall reject a number of context lines outside the
-                  allowed range.
+                  detail of findings, the context lines, the configuration directory, and the scope of
+                  file access as options, with documented defaults (no scope), and shall reject a number
+                  of context lines outside the allowed range.
                 justification: |
                   These settings belong to the run and not to the project file. They have safe defaults
                   so a host that sets none still gets the default behavior of the tool.
@@ -197,7 +263,8 @@ sections:
               - id: Ste100MarkCore-Linter-Immutable
                 title: >-
                   The Linter class shall copy the configuration and the options when it creates a linter,
-                  so that a later change to the objects of the caller does not change the linter.
+                  keeping the scope of the options by reference, so that a later change to the objects of
+                  the caller does not change the linter.
                 justification: |
                   A linter that a host shares must behave the same for its whole life. A caller that
                   reuses and edits its configuration object must not change a linter that other threads
@@ -205,6 +272,7 @@ sections:
                 tests:
                   - Linter_Constructor_ConfigurationEditedAfterwards_DoesNotAffectLinter
                   - Linter_Options_ReflectsEffectiveOptionsAndIsNotTheCallersInstance
+                  - Linter_Options_CopiesScope_ReferenceKept
                   - Linter_Constructor_NullConfiguration_ThrowsArgumentNullException
 
               - id: Ste100MarkCore-Linter-ThreadSafe

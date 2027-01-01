@@ -85,6 +85,11 @@ directory of the run: the current folder unless the caller names another.
 The file paths in `dictionary` are relative to the folder of the
 configuration file.
 
+A host can confine these files to some folders with a scope in
+`LinterOptions.Scope` (more in [[library]]). The files that `include` and
+`dictionary` name must then stay inside the folders, and a `${VAR}` reference
+in a glossary path is refused.
+
 ## Globs
 
 The globs of `include`, `exclude`, and `profiles`, and the paths of a

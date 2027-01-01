@@ -365,9 +365,12 @@ public class Ste100MarkHelpTests
                 .Concat(CodeSpan.Matches(card.Body).Select(m => m.Groups[1].Value)));
 
         // Act: every PascalCase name in a code span or a C# snippet must be a public API name, a name of the
-        // snippets from the BCL, or a namespace name
+        // snippets from the BCL, the FileScope names of the confine snippet, or a namespace name
         string[] bclAndNamespaces =
-            ["Console", "WriteLine", "Add", "Error", "CancellationToken", "DemaConsulting", "Ste100Mark", "Core", "Linting", "Help"];
+        [
+            "Console", "WriteLine", "Add", "Error", "CancellationToken", "DemaConsulting", "Ste100Mark", "Core", "Linting",
+            "Help", "FileScope", "Contained"
+        ];
         var names = PascalCaseName.Matches(text).Select(m => m.Value).Distinct(StringComparer.Ordinal).ToList();
         var unknown = names
             .Where(n => !typeNames.Contains(n) && !memberNames.Contains(n) && !bclAndNamespaces.Contains(n))

@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.Ste100Mark.Core.Linting;
 
 namespace DemaConsulting.Ste100Mark.Core.Tests.Linting;
@@ -396,6 +397,91 @@ public sealed class LintConfigApiTests : IDisposable
         var ex = Assert.Throws<LintConfigurationException>(() => new Linter(invalid, options));
         Assert.Contains("Zorbix", ex.Message, StringComparison.Ordinal);
         Assert.Contains("definition", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that loading a configuration file through a scope reads the same values as the path overload, with a
+    ///     relative path taken against the base folder of the scope.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromFile_ScopeOverload_SameValuesAsPathOverload()
+    {
+        // Arrange: a configuration file below the scope base
+        File.WriteAllText(Path.Combine(_directory.FullName, "sub.yaml"), FullYaml);
+        using var scope = Scope.Trusted(_directory.FullName);
+
+        // Act
+        var byScope = LintConfig.FromFile(scope, "sub.yaml");
+        var byPath = LintConfig.FromFile(Path.Combine(_directory.FullName, "sub.yaml"));
+
+        // Assert
+        Assert.Equal(byPath.Include, byScope.Include);
+        Assert.Equal(byPath.DefaultMode, byScope.DefaultMode);
+        Assert.Equal(byPath.Dictionary.GlossaryFiles, byScope.Dictionary.GlossaryFiles);
+        Assert.Equal("sub.yaml", byScope.SourcePath);
+    }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a configuration file outside its roots (absolute, with <c>..</c>) and a
+    ///     missing file is reported as not found inside them.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromFile_ContainedScope_RefusesOutsideAndReportsMissingInside()
+    {
+        // Arrange: a configuration file outside the only root
+        using var scratch = ScratchDirectory.Create("ste100mark-config-confined-");
+        var root = scratch.CreateFolder("root");
+        var outside = scratch.WriteText("outside/config.yaml", "rules:\n  max-words-procedure: 18\n");
+        scratch.WriteText("root/config.yaml", "rules:\n  max-words-procedure: 18\n");
+        using var scope = Scope.Contained(root, [root]);
+
+        // Act
+        var absolute = Assert.Throws<LintConfigurationException>(() => LintConfig.FromFile(scope, outside));
+        var parent = Assert.Throws<LintConfigurationException>(() => LintConfig.FromFile(scope, "../outside/config.yaml"));
+        var missing = Assert.Throws<LintConfigurationException>(() => LintConfig.FromFile(scope, "missing.yaml"));
+        var inside = LintConfig.FromFile(scope, "config.yaml");
+
+        // Assert
+        Assert.Contains("refused", absolute.Message, StringComparison.Ordinal);
+        Assert.Equal(outside, absolute.FilePath);
+        Assert.Contains("../outside/config.yaml", parent.Message, StringComparison.Ordinal);
+        Assert.Contains("not found", missing.Message, StringComparison.Ordinal);
+        Assert.Equal(18, inside.Rules.MaxWordsProcedure);
+    }
+
+    /// <summary>
+    ///     Test that a contained scope refuses a hard-linked configuration file.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromFile_ContainedScopeHardLinked_Throws()
+    {
+        // Arrange: a second name inside the root for a file outside it
+        using var scratch = ScratchDirectory.Create("ste100mark-config-confined-");
+        var root = scratch.CreateFolder("root");
+        scratch.WriteText("outside/config.yaml", "rules:\n  max-words-procedure: 18\n");
+        Assert.SkipUnless(scratch.CanCreateLink(LinkKind.HardLink, out var reason), reason);
+        var created = scratch.TryCreateLink(LinkKind.HardLink, "root/hard.yaml", "outside/config.yaml", out _, out var failure);
+        Assert.SkipUnless(created, failure);
+        using var scope = Scope.Contained(root, [root]);
+
+        // Act / Assert
+        var ex = Assert.Throws<LintConfigurationException>(() => LintConfig.FromFile(scope, "hard.yaml"));
+        Assert.Contains("hard.yaml", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the scope overload checks its arguments.
+    /// </summary>
+    [Fact]
+    public void LintConfig_FromFile_ScopeOverloadInvalidArguments_ThrowArgumentExceptions()
+    {
+        // Arrange
+        using var scope = Scope.Trusted(_directory.FullName);
+
+        // Act / Assert
+        Assert.Throws<ArgumentNullException>(() => LintConfig.FromFile((Scope)null!, "a.yaml"));
+        Assert.Throws<ArgumentNullException>(() => LintConfig.FromFile(scope, null!));
+        Assert.Throws<ArgumentException>(() => LintConfig.FromFile(scope, " "));
     }
 
     /// <summary>
